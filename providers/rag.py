@@ -1,5 +1,6 @@
 """Local document ingestion and semantic retrieval for the agent."""
 import hashlib
+import gc
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -129,16 +130,19 @@ def index_fingerprint(document_path, model_path):
     return (documents, model)
 
 
-def load_index(document_path, model_path):
+def load_index(document_path, model_path, device="GPU"):
+    if device not in ("GPU", "CPU"):
+        raise ValueError("Embedding device must be GPU or CPU.")
     key = index_fingerprint(document_path, model_path)
     if isinstance(key, float):
-        return DocumentIndex(resolve_document_path(document_path), model_path)
+        return DocumentIndex(resolve_document_path(document_path), model_path, device=device)
+    key = (key, device)
     with _index_lock:
         if key in _index_cache:
             _index_cache.move_to_end(key)
             return _index_cache[key]
-        index = DocumentIndex(resolve_document_path(document_path), model_path)
-        if index_fingerprint(document_path, model_path) != key:
+        index = DocumentIndex(resolve_document_path(document_path), model_path, device=device)
+        if (index_fingerprint(document_path, model_path), device) != key:
             raise ValueError("Documents or embedding model changed during indexing. Run again.")
         _index_cache[key] = index
         while len(_index_cache) > MAX_CACHED_INDEXES:
@@ -211,7 +215,7 @@ def _chunks(text, size=800, overlap=150):
 
 
 class DocumentIndex:
-    def __init__(self, path, model_path, model=None):
+    def __init__(self, path, model_path, model=None, device="GPU"):
         if not model_path and model is None:
             raise ValueError("In LLM RAG Config, select an embedding model or enter a local "
                              "Sentence Transformers model directory.")
@@ -224,24 +228,41 @@ class DocumentIndex:
                         raise ValueError("Document collection exceeds the {} chunk limit.".format(MAX_CHUNKS))
         if not self.chunks:
             raise ValueError("No extractable text found. Scanned PDFs require OCR before indexing.")
+        self.model_path = model_path
+        self.device = device
+        self.model = model
         if model is None:
             if not Path(model_path).expanduser().is_dir():
                 raise ValueError("Embedding model directory not found: {}. In LLM RAG Config, "
                                  "download the selected model or choose a valid local model directory."
                                  .format(model_path))
-            from sentence_transformers import SentenceTransformer
-            model = SentenceTransformer(str(Path(model_path).expanduser()), device="cpu",
-                                        local_files_only=True, trust_remote_code=False)
-        self.model = model
         import numpy as np
-        self.vectors = np.asarray(model.encode([c[2] for c in self.chunks], normalize_embeddings=True,
-                                               show_progress_bar=False))
+        self.vectors = np.asarray(self._encode([c[2] for c in self.chunks]))
+
+    def _encode(self, texts):
+        if self.model is not None:
+            return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+        from sentence_transformers import SentenceTransformer
+        import comfy.model_management as model_management
+        device = "cpu" if self.device == "CPU" else model_management.get_torch_device()
+        if self.device == "GPU" and getattr(device, "type", str(device).split(":")[0]) == "cpu":
+            raise RuntimeError("No GPU is available for embeddings. Select CPU in LLM RAG Config.")
+        model = None
+        try:
+            model = SentenceTransformer(str(Path(self.model_path).expanduser()), device=str(device),
+                                        local_files_only=True, trust_remote_code=False)
+            return model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+        finally:
+            del model
+            gc.collect()
+            if self.device == "GPU":
+                model_management.soft_empty_cache()
 
     def search(self, query, top_k=5):
         if not isinstance(query, str) or not query.strip():
             return "Provide a non-empty search query."
         import numpy as np
-        vector = np.asarray(self.model.encode([query], normalize_embeddings=True, show_progress_bar=False)[0])
+        vector = np.asarray(self._encode([query])[0])
         scored = []
         for index, score in enumerate(self.vectors @ vector):
             if np.isfinite(score):

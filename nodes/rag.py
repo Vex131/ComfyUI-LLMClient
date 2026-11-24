@@ -46,8 +46,10 @@ class LLMRagConfig(io.ComfyNode):
             inputs=[
                 io.DynamicCombo.Input("embedding_model", options=options,
                                       tooltip="Preset sizes are approximate download sizes."),
-                io.Int.Input("top_k", default=5, min=1, max=20, advanced=True,
+                io.Int.Input("top_k", default=5, min=1, max=20,
                              tooltip="Maximum document passages returned for each search."),
+                io.Combo.Input("device", options=["GPU", "CPU"], default="GPU",
+                               tooltip="Device used to compute document and query embeddings."),
             ],
             outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config to configure document search.")],
         )
@@ -64,7 +66,7 @@ class LLMRagConfig(io.ComfyNode):
             return float("nan")
 
     @classmethod
-    def execute(cls, embedding_model, top_k=5):
+    def execute(cls, embedding_model, top_k=5, device="GPU"):
         model_path = rag.resolve_model(embedding_model["embedding_model"],
                                        embedding_model.get("embedding_model_path", ""))
-        return io.NodeOutput({"embedding_model_path": model_path, "top_k": top_k})
+        return io.NodeOutput({"embedding_model_path": model_path, "top_k": top_k, "device": device})

@@ -171,10 +171,14 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
             await node.execute(model, "question", documents={"document_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3}})
-            build.assert_called_once_with("docs", "model")
+            build.assert_called_once_with("docs", "model", "GPU")
             tool = loop.call_args.kwargs["tool_impls"]["search_documents"]
             self.assertEqual(await tool({"query": "search"}, session), "source passage")
             index.search.assert_called_once_with("search", 3)
+            await node.execute(model, "question", documents={"document_path": "docs"},
+                               agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3,
+                                                            "device": "CPU"}})
+            build.assert_called_with("docs", "model", "CPU")
 
     async def test_documents_require_rag_config(self):
         nodes = load_nodes()

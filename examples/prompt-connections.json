@@ -1,0 +1,479 @@
+{
+  "id": "ee833ebf-7f46-4f4a-9023-8b7af99bb700",
+  "revision": 0,
+  "last_node_id": 5,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LLMProvider",
+      "pos": [
+        0,
+        70
+      ],
+      "size": [
+        300,
+        140
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "8a738a425e8242641eb5225252be39b12587245a",
+        "Node name for S&R": "LLMProvider"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:8080/v1",
+        "(run Test Connection)",
+        "Test Connection",
+        "Manage API Keys"
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "(run Test Connection)",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LLMChat",
+      "pos": [
+        370,
+        70
+      ],
+      "size": [
+        390,
+        345
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "link": 1
+        },
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "shape": 7,
+          "type": "LLM_MODEL_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "context_management",
+          "name": "context_management",
+          "shape": 7,
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vision",
+          "name": "vision",
+          "type": "COMBO",
+          "widget": {
+            "name": "vision"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reasoning_effort",
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "widget": {
+            "name": "reasoning_effort"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory",
+          "name": "memory",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "memory"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sessions",
+          "name": "sessions",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sessions"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "STRING",
+          "links": [
+            2
+          ]
+        },
+        {
+          "localized_name": "reasoning",
+          "name": "reasoning",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "stats",
+          "name": "stats",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "8a738a425e8242641eb5225252be39b12587245a",
+        "Node name for S&R": "LLMChat"
+      },
+      "widgets_values": [
+        "Write prompts for a lighthouse in a storm. Return only a JSON object with two string keys: positive_prompt and negative_prompt.",
+        "auto",
+        "medium",
+        -1,
+        "randomize",
+        "",
+        false,
+        "",
+        "",
+        null
+      ],
+      "widgets_values_named": {
+        "prompt": "Write prompts for a lighthouse in a storm. Return only a JSON object with two string keys: positive_prompt and negative_prompt.",
+        "vision": "auto",
+        "reasoning_effort": "medium",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "system_prompt": "",
+        "memory": false,
+        "sessions": "",
+        "session_menu": "",
+        "session_layout_space": null
+      }
+    },
+    {
+      "id": 3,
+      "type": "LLMPatternExtract",
+      "pos": [
+        830,
+        70
+      ],
+      "size": [
+        390,
+        156
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text_input",
+          "name": "text_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": 2
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "patterns",
+          "name": "patterns",
+          "type": "STRING",
+          "widget": {
+            "name": "patterns"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "on_missing",
+          "name": "on_missing",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "on_missing"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "positive_prompt",
+          "localized_name": "field_1",
+          "name": "positive_prompt",
+          "type": "STRING",
+          "links": [
+            3
+          ]
+        },
+        {
+          "label": "negative_prompt",
+          "localized_name": "field_2",
+          "name": "negative_prompt",
+          "type": "STRING",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "8a738a425e8242641eb5225252be39b12587245a",
+        "Node name for S&R": "LLMPatternExtract"
+      },
+      "widgets_values": [
+        "",
+        "json",
+        "positive_prompt =\nnegative_prompt =",
+        "block"
+      ],
+      "widgets_values_named": {
+        "text": "",
+        "mode": "json",
+        "patterns": "positive_prompt =\nnegative_prompt =",
+        "on_missing": "block"
+      }
+    },
+    {
+      "id": 4,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1300,
+        60
+      ],
+      "size": [
+        350,
+        160
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": null
+        }
+      ],
+      "title": "CLIP Text Encode (Positive)",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.45.6",
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": ""
+      }
+    },
+    {
+      "id": 5,
+      "type": "CLIPTextEncode",
+      "pos": [
+        1300,
+        300
+      ],
+      "size": [
+        350,
+        160
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": null
+        }
+      ],
+      "title": "CLIP Text Encode (Negative)",
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.45.6",
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": ""
+      }
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      2,
+      0,
+      "LLM_PROVIDER"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "STRING"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      1,
+      "STRING"
+    ],
+    [
+      4,
+      3,
+      1,
+      5,
+      1,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        416,
+        110
+      ]
+    }
+  },
+  "version": 0.4
+}

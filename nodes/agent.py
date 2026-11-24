@@ -161,7 +161,7 @@ class LLMAgent(io.ComfyNode):
             if not rag_config:
                 raise ValueError("Connect LLM RAG Config to LLM Agent Config to search documents.")
             index = await asyncio.to_thread(rag.load_index, documents["document_path"],
-                                            rag_config["embedding_model_path"])
+                                            rag_config["embedding_model_path"], rag_config.get("device", "GPU"))
             async def search_documents(args, session):
                 return await asyncio.to_thread(index.search, args.get("query", ""),
                                                rag_config["top_k"])

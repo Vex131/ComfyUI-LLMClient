@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import sys
 import os
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -139,7 +140,7 @@ class DocumentSearchTests(unittest.TestCase):
             model.mkdir()
             (model / "config.json").write_text("{}", encoding="utf-8")
             rag._index_cache.clear()
-            with patch.object(rag, "DocumentIndex", side_effect=lambda *args: object()) as build:
+            with patch.object(rag, "DocumentIndex", side_effect=lambda *args, **kwargs: object()) as build:
                 first = rag.load_index(str(docs), str(model))
                 self.assertIs(first, rag.load_index(str(docs), str(model)))
                 self.assertEqual(build.call_count, 1)
@@ -156,6 +157,121 @@ class DocumentSearchTests(unittest.TestCase):
                 (model / "config.json").write_text('{"changed":true}', encoding="utf-8")
                 self.assertIsNot(rag.load_index(str(docs), str(model)), second)
                 self.assertEqual(build.call_count, 4)
+
+    def test_embedding_model_is_released_after_index_and_query(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "doc.txt")
+            path.write_text("apple", encoding="utf-8")
+            references = []
+            devices = []
+            cleanup = []
+
+            class Model(FakeModel):
+                def __init__(self, path, device, **kwargs):
+                    devices.append(device)
+                    references.append(weakref.ref(self))
+
+            management = SimpleNamespace(get_torch_device=lambda: "cuda:0",
+                                         soft_empty_cache=lambda: cleanup.append(True))
+            modules = {"sentence_transformers": SimpleNamespace(SentenceTransformer=Model),
+                       "comfy": SimpleNamespace(model_management=management),
+                       "comfy.model_management": management}
+            with patch.dict(sys.modules, modules):
+                index = rag.DocumentIndex(str(path), directory, device="GPU")
+                self.assertIsNone(references[-1]())
+                self.assertIn("apple", index.search("apple"))
+                self.assertIsNone(references[-1]())
+                self.assertEqual(devices, ["cuda:0", "cuda:0"])
+                self.assertEqual(len(cleanup), 2)
+                rag.DocumentIndex(str(path), directory, device="CPU")
+                self.assertEqual(devices[-1], "cpu")
+                self.assertEqual(len(cleanup), 2)
+
+    def test_model_released_when_encoding_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "doc.txt")
+            path.write_text("apple", encoding="utf-8")
+            cleanup = []
+            class Model:
+                def __init__(self, *args, **kwargs):
+                    pass
+                def encode(self, *args, **kwargs):
+                    raise ValueError("encode failed")
+            management = SimpleNamespace(get_torch_device=lambda: "cuda:0",
+                                         soft_empty_cache=lambda: cleanup.append(True))
+            with patch.dict(sys.modules, {"sentence_transformers": SimpleNamespace(SentenceTransformer=Model),
+                                         "comfy": SimpleNamespace(model_management=management),
+                                         "comfy.model_management": management}):
+                with self.assertRaisesRegex(ValueError, "encode failed"):
+                    rag.DocumentIndex(str(path), directory)
+            self.assertEqual(cleanup, [True])
+
+    def test_encode_device_and_cleanup_without_retaining_model(self):
+        instances = []
+        calls = []
+        class Model:
+            def __init__(self, path, device, **kwargs):
+                calls.append((path, device, kwargs))
+                instances.append(weakref.ref(self))
+            def encode(self, texts, **kwargs):
+                return [[1.0]]
+        management = SimpleNamespace(get_torch_device=lambda: "cuda:0",
+                                     soft_empty_cache=lambda: calls.append("cleanup"))
+        modules = {"sentence_transformers": SimpleNamespace(SentenceTransformer=Model),
+                   "comfy": SimpleNamespace(model_management=management),
+                   "comfy.model_management": management}
+        index = object.__new__(rag.DocumentIndex)
+        index.model = None
+        index.model_path = "model"
+        with patch.dict(sys.modules, modules):
+            for device in ("GPU", "CPU"):
+                index.device = device
+                self.assertEqual(index._encode(["query"]), [[1.0]])
+                self.assertIsNone(instances[-1]())
+            self.assertEqual(calls[0][1], "cuda:0")
+            self.assertEqual(calls[1], "cleanup")
+            self.assertEqual(calls[2][1], "cpu")
+            self.assertEqual(len(calls), 3)
+            management.get_torch_device = lambda: "cpu"
+            index.device = "GPU"
+            with self.assertRaisesRegex(RuntimeError, "Select CPU"):
+                index._encode(["query"])
+
+    def test_encode_cleans_cache_on_failure(self):
+        calls = []
+        class Model:
+            def __init__(self, *args, **kwargs):
+                pass
+            def encode(self, *args, **kwargs):
+                raise ValueError("encode failed")
+        management = SimpleNamespace(get_torch_device=lambda: "cuda:0",
+                                     soft_empty_cache=lambda: calls.append("cleanup"))
+        index = object.__new__(rag.DocumentIndex)
+        index.model = None
+        index.model_path = "model"
+        index.device = "GPU"
+        with patch.dict(sys.modules, {"sentence_transformers": SimpleNamespace(SentenceTransformer=Model),
+                                     "comfy": SimpleNamespace(model_management=management),
+                                     "comfy.model_management": management}):
+            with self.assertRaisesRegex(ValueError, "encode failed"):
+                index._encode(["query"])
+        self.assertEqual(calls, ["cleanup"])
+
+    def test_index_cache_distinguishes_embedding_devices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            docs = Path(directory, "doc.txt")
+            docs.write_text("text", encoding="utf-8")
+            model = Path(directory, "model")
+            model.mkdir()
+            rag._index_cache.clear()
+            with patch.object(rag, "DocumentIndex", side_effect=lambda *args, **kwargs: object()) as build:
+                gpu = rag.load_index(str(docs), str(model))
+                cpu = rag.load_index(str(docs), str(model), "CPU")
+                self.assertIsNot(gpu, cpu)
+                self.assertIs(gpu, rag.load_index(str(docs), str(model), "GPU"))
+                self.assertEqual(build.call_count, 2)
+                with self.assertRaisesRegex(ValueError, "GPU or CPU"):
+                    rag.load_index(str(docs), str(model), "bad")
 
 
 if __name__ == "__main__":
