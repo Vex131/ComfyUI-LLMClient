@@ -97,6 +97,33 @@ class ProviderNameTests(unittest.TestCase):
         self.assertEqual(sender.call_args.kwargs["sid"], "client")
         self.assertEqual(sender.call_args.args[1]["downloaded"], 40)
 
+    def test_embedding_download_with_disabled_progress_bar(self):
+        routes = load_routes(SimpleNamespace())
+        sender = MagicMock()
+        routes.PromptServer.instance.send_sync = sender
+        label = next(iter(rag.PRESET_MODELS))
+
+        async def body():
+            return {"model": label, "client_id": "client", "download_id": "download"}
+
+        class DisabledTqdm:
+            def update(self, amount=1):
+                return None
+
+        def download(**kwargs):
+            kwargs["tqdm_class"]().update(40)
+
+        hub = ModuleType("huggingface_hub")
+        hub.snapshot_download = download
+        utils = ModuleType("huggingface_hub.utils")
+        utils.tqdm = DisabledTqdm
+        with patch.dict(sys.modules, {"huggingface_hub": hub, "huggingface_hub.utils": utils}), \
+             patch.object(rag, "model_root", return_value=Path("models")), \
+             patch.object(rag, "model_options", return_value=[]):
+            response = asyncio.run(routes.download_embedding_model(SimpleNamespace(json=body)))
+        self.assertEqual(response.status, 200)
+        sender.assert_not_called()
+
     def test_searxng_configuration_validates_and_resets_search_cache(self):
         data = {}
         store = SimpleNamespace(

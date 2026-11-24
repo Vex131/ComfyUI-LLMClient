@@ -70,7 +70,7 @@ async def download_embedding_model(request: web.Request) -> web.Response:
             def update(self, n=1):
                 result = super().update(n)
                 now = time.monotonic()
-                if (self.unit == "B" and isinstance(client_id, str) and isinstance(download_id, str)
+                if (getattr(self, "unit", None) == "B" and isinstance(client_id, str) and isinstance(download_id, str)
                         and now - getattr(self, "_last_notice", 0) >= 0.2):
                     self._last_notice = now
                     PromptServer.instance.send_sync("llmclient-download-progress", {
