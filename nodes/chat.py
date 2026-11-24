@@ -29,10 +29,10 @@ class LLMChat(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 LLMProviderType.Input("model", tooltip="Provider and model selected by LLM Provider."),
+                LLMModelConfigType.Input("model_config", optional=True, tooltip="Unconnected = provider defaults"),
                 io.String.Input("system_prompt", multiline=True, default="", optional=True,
                                 tooltip="Optional instructions that set the model's role and behavior."),
                 io.String.Input("prompt", multiline=True, default="", tooltip="Message to send to the model."),
-                LLMModelConfigType.Input("model_config", optional=True, tooltip="Unconnected = provider defaults"),
                 LLMContextManagementType.Input("context_management", optional=True),
                 io.Image.Input("image", optional=True, tooltip="Optional image for a vision model; only the first image in a batch is used."),
                 io.Combo.Input(
