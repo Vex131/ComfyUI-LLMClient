@@ -3,3 +3,6 @@ __pycache__/
 providers.json
 node.zip
 .serena
+# Repo packing (auto-added by generate-repo-zip.bat)
+generate-repo-zip.bat
+ComfyUI-LLMClient.zip

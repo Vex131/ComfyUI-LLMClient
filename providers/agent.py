@@ -5,6 +5,24 @@ import re
 from .client import build_chat_payload, normalize_root, provider_http_error, stream_post
 
 TOOL_SCHEMAS = {
+    "search_local_models": {
+        "type": "function",
+        "function": {
+            "name": "search_local_models",
+            "description": "Search installed model filenames and locally indexed metadata/sidecars. "
+                           "Try related terms separately. Repeat if index_complete is false; "
+                           "use next_offset for more results.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "category": {"type": "string", "description": "all, checkpoints, diffusion_models, loras, embeddings, clip, text_encoders, vae, controlnet, or upscale_models."},
+                    "query": {"type": "string", "description": "Words to match in filename or indexed metadata; blank browses."},
+                    "offset": {"type": "integer", "description": "Result offset, starting at 0."},
+                    "limit": {"type": "integer", "description": "Page size, 1 to 50 (default 25)."},
+                },
+            },
+        },
+    },
     "search_documents": {
         "type": "function",
         "function": {

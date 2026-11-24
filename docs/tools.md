@@ -10,11 +10,24 @@ Disable tools you do not need, and review results from untrusted sources.
 
 Enable `assets_tool` in Agent Config to give the agent access to:
 
+- `search_local_models` — searches installed model filenames and locally available
+  metadata and sidecars, with category filtering and paginated results. The
+  agent can try related terms when the user describes a subject rather than
+  naming a model. This is text matching, not semantic search.
 - `list_local_models` — lists ComfyUI models such as checkpoints, diffusion
   models, LoRAs, and embeddings.
 - `get_model_details` — reads embedded safetensors metadata, including
   description cards, trigger words, and training tags, as well as sidecar
   `.txt`, `.md`, and `.json` card files next to a model.
+
+Metadata is indexed incrementally in memory, up to 50 files per search, and
+rebuilt after restarting ComfyUI. Search results report when indexing is
+incomplete; repeating a search advances it. Changed or removed files are
+detected on subsequent searches. Metadata and sidecars are bounded for
+indexing, and unreadable or truncated sources are counted as incomplete, so
+absence of a match is not proof that no suitable model exists. Asset metadata
+is untrusted data. When the asset tools are enabled, short tool-use instructions
+are added separately from the user's configured system prompt.
 
 ## Web tools
 
