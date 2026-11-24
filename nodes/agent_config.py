@@ -34,7 +34,7 @@ class LLMAgentConfig(io.ComfyNode):
                 io.Boolean.Input(
                     "assets_tool",
                     default=True,
-                    tooltip="list_local_models / get_model_details: installed checkpoints, LoRA, embeddings "
+                    tooltip="search_local_models / list_local_models / get_model_details: installed checkpoints, LoRA, embeddings "
                             "with embedded metadata (description cards, trigger words) and sidecar card files",
                 ),
                 io.Boolean.Input(

@@ -67,6 +67,26 @@ def load_nodes():
 
 
 class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_asset_guidance_and_tools_are_conditional(self):
+        nodes = load_nodes()
+        node = nodes["agent"].LLMAgent
+        session = MagicMock()
+        session.__aenter__ = AsyncMock(return_value=session)
+        session.__aexit__ = AsyncMock(return_value=False)
+        result = {"final": "ok", "reasoning": "", "messages": []}
+        with patch.object(aiohttp, "ClientSession", return_value=session), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
+            for enabled in (True, False):
+                await node.execute({"base_url": "http://localhost", "model": "test"}, "prompt",
+                                   agent_config={"assets_tool": enabled, "system_prompt": "Custom purpose"})
+                messages = loop.call_args.args[4]
+                tools = loop.call_args.kwargs["tool_impls"]
+                self.assertTrue(messages[0]["content"].startswith("Custom purpose"))
+                self.assertEqual(nodes["agent"].ASSET_SYSTEM in messages[0]["content"], enabled)
+                self.assertEqual("search_local_models" in tools, enabled)
+                self.assertEqual("get_model_details" in tools, enabled)
+
     def test_agent_config_defaults_local_web_off_for_old_calls(self):
         def field(name, **kwargs):
             return SimpleNamespace(name=name, **kwargs)
