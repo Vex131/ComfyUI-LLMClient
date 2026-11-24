@@ -1,0 +1,663 @@
+{
+  "id": "5e26a572-3062-4628-b54c-c032ea6d90d3",
+  "revision": 0,
+  "last_node_id": 7,
+  "last_link_id": 6,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LLMProvider",
+      "pos": [
+        50,
+        70
+      ],
+      "size": [
+        390,
+        130
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
+        "Node name for S&R": "LLMProvider"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:8080/v1",
+        "(run Test Connection)",
+        "Test Connection",
+        "Manage API Keys"
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "(run Test Connection)",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LLMLoadDocuments",
+      "pos": [
+        50,
+        270
+      ],
+      "size": [
+        390,
+        106
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "document_path",
+          "name": "document_path",
+          "type": "STRING",
+          "widget": {
+            "name": "document_path"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "documents",
+          "name": "documents",
+          "type": "LLM_DOCUMENTS",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
+        "Node name for S&R": "LLMLoadDocuments"
+      },
+      "widgets_values": [
+        "",
+        "Choose document to upload",
+        "Choose folder to upload"
+      ],
+      "widgets_values_named": {
+        "document_path": "",
+        "upload_document": "Choose document to upload",
+        "upload_folder": "Choose folder to upload"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LLMRagConfig",
+      "pos": [
+        50,
+        460
+      ],
+      "size": [
+        390,
+        106
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "embedding_model",
+          "name": "embedding_model",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "embedding_model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "top_k",
+          "name": "top_k",
+          "type": "INT",
+          "widget": {
+            "name": "top_k"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "rag_config",
+          "name": "rag_config",
+          "type": "LLM_RAG_CONFIG",
+          "links": [
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
+        "Node name for S&R": "LLMRagConfig"
+      },
+      "widgets_values": [
+        "Small | MiniLM-L6-v2 | 23M params | ~91 MB",
+        4,
+        "Download selected embedding model"
+      ],
+      "widgets_values_named": {
+        "embedding_model": "Small | MiniLM-L6-v2 | 23M params | ~91 MB",
+        "top_k": 4,
+        "download_embedding": "Download selected embedding model"
+      }
+    },
+    {
+      "id": 4,
+      "type": "LLMModelConfig",
+      "pos": [
+        500,
+        70
+      ],
+      "size": [
+        390,
+        178
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "temperature",
+          "name": "temperature",
+          "type": "FLOAT",
+          "widget": {
+            "name": "temperature"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "top_p",
+          "name": "top_p",
+          "type": "FLOAT",
+          "widget": {
+            "name": "top_p"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "top_k",
+          "name": "top_k",
+          "type": "INT",
+          "widget": {
+            "name": "top_k"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "max_tokens",
+          "name": "max_tokens",
+          "type": "INT",
+          "widget": {
+            "name": "max_tokens"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "timeout_seconds",
+          "name": "timeout_seconds",
+          "type": "INT",
+          "widget": {
+            "name": "timeout_seconds"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "max_context",
+          "name": "max_context",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "max_context"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "type": "LLM_MODEL_CONFIG",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "llmclient_model_config_layout": 2,
+        "cnr_id": "comfyui-llmclient",
+        "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
+        "Node name for S&R": "LLMModelConfig"
+      },
+      "widgets_values": [
+        0.5,
+        0.9,
+        -1,
+        384,
+        -1,
+        300
+      ],
+      "widgets_values_named": {
+        "temperature": 0.5,
+        "top_p": 0.9,
+        "top_k": -1,
+        "max_tokens": 384,
+        "max_context": -1,
+        "timeout_seconds": 300
+      }
+    },
+    {
+      "id": 5,
+      "type": "LLMAgentConfig",
+      "pos": [
+        500,
+        340
+      ],
+      "size": [
+        390,
+        232
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "rag_config",
+          "name": "rag_config",
+          "shape": 7,
+          "type": "LLM_RAG_CONFIG",
+          "link": 3
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "output_format",
+          "name": "output_format",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_hint",
+          "name": "json_hint",
+          "type": "STRING",
+          "widget": {
+            "name": "json_hint"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "assets_tool",
+          "name": "assets_tool",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "assets_tool"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "web_tool",
+          "name": "web_tool",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "web_tool"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tool_mode",
+          "name": "tool_mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "tool_mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "max_iterations",
+          "name": "max_iterations",
+          "type": "INT",
+          "widget": {
+            "name": "max_iterations"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "agent_config",
+          "name": "agent_config",
+          "type": "LLM_AGENT_CONFIG",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
+        "Node name for S&R": "LLMAgentConfig"
+      },
+      "widgets_values": [
+        "Search the supplied documents first. Ground every answer in the source and distinguish uncertainty.",
+        "text",
+        "",
+        false,
+        false,
+        "auto",
+        5
+      ],
+      "widgets_values_named": {
+        "system_prompt": "Search the supplied documents first. Ground every answer in the source and distinguish uncertainty.",
+        "output_format": "text",
+        "json_hint": "",
+        "assets_tool": false,
+        "web_tool": false,
+        "tool_mode": "auto",
+        "max_iterations": 5
+      }
+    },
+    {
+      "id": 6,
+      "type": "LLMAgent",
+      "pos": [
+        1000,
+        70
+      ],
+      "size": [
+        430,
+        312
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "link": 1
+        },
+        {
+          "localized_name": "agent_config",
+          "name": "agent_config",
+          "shape": 7,
+          "type": "LLM_AGENT_CONFIG",
+          "link": 5
+        },
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "shape": 7,
+          "type": "LLM_MODEL_CONFIG",
+          "link": 4
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "documents",
+          "name": "documents",
+          "shape": 7,
+          "type": "LLM_DOCUMENTS",
+          "link": 2
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vision",
+          "name": "vision",
+          "type": "COMBO",
+          "widget": {
+            "name": "vision"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reasoning_effort",
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "widget": {
+            "name": "reasoning_effort"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory",
+          "name": "memory",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "memory"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sessions",
+          "name": "sessions",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "sessions"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "STRING",
+          "links": [
+            6
+          ]
+        },
+        {
+          "localized_name": "reasoning",
+          "name": "reasoning",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
+        "Node name for S&R": "LLMAgent"
+      },
+      "widgets_values": [
+        "Summarize the key points in the supplied document and cite the relevant passages.",
+        "auto",
+        "none",
+        -1,
+        "randomize",
+        false,
+        "",
+        "",
+        null
+      ],
+      "widgets_values_named": {
+        "prompt": "Summarize the key points in the supplied document and cite the relevant passages.",
+        "vision": "auto",
+        "reasoning_effort": "none",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "memory": false,
+        "sessions": "",
+        "session_menu": "",
+        "session_layout_space": null
+      }
+    },
+    {
+      "id": 7,
+      "type": "easy showAnything",
+      "pos": [
+        1480,
+        70
+      ],
+      "size": [
+        500,
+        330
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "anything",
+          "name": "anything",
+          "shape": 7,
+          "type": "*",
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "*",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-easy-use",
+        "ver": "1.3.6",
+        "Node name for S&R": "easy showAnything"
+      },
+      "widgets_values": [
+        ""
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      6,
+      0,
+      "LLM_PROVIDER"
+    ],
+    [
+      2,
+      2,
+      0,
+      6,
+      4,
+      "LLM_DOCUMENTS"
+    ],
+    [
+      3,
+      3,
+      0,
+      5,
+      0,
+      "LLM_RAG_CONFIG"
+    ],
+    [
+      4,
+      4,
+      0,
+      6,
+      2,
+      "LLM_MODEL_CONFIG"
+    ],
+    [
+      5,
+      5,
+      0,
+      6,
+      1,
+      "LLM_AGENT_CONFIG"
+    ],
+    [
+      6,
+      6,
+      0,
+      7,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        65,
+        135
+      ]
+    }
+  },
+  "version": 0.4
+}
