@@ -41,6 +41,8 @@ class LLMAgent(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 LLMProviderType.Input("model", tooltip="Provider and model selected by LLM Provider."),
+                LLMModelConfigType.Input("model_config", optional=True,
+                                         tooltip="Unconnected = provider defaults"),
                 LLMAgentConfigType.Input(
                     "agent_config",
                     optional=True,
@@ -49,8 +51,6 @@ class LLMAgent(io.ComfyNode):
                 ),
                 io.String.Input("prompt", multiline=True, default="",
                                 tooltip="The task for the agent"),
-                LLMModelConfigType.Input("model_config", optional=True,
-                                         tooltip="Unconnected = provider defaults"),
                 LLMContextManagementType.Input("context_management", optional=True),
                 io.Image.Input("image", optional=True, tooltip="Optional image for a vision model; only the first image in a batch is used."),
                 LLMDocumentsType.Input("documents", optional=True,
