@@ -39,8 +39,8 @@ test("agent web access stays below web tools, keeps prompt space and migrates ol
         setSize(size) { this.size = size; }, setDirtyCanvas() {} };
     extensions.find(e => e.name === "LLMClient.WorkflowMigration").nodeCreated(node);
     extensions.find(e => e.name === "LLMClient.AgentWebAccess").nodeCreated(node);
-    assert.equal(widgets[5].name, "allow_local_web");
     const web = widgets.find(w => w.name === "web_tool");
+    assert.equal(widgets[widgets.indexOf(web) + 1].name, "allow_local_web");
     web.callback(true);
     assert.equal(node.size[1], 324);
     web.callback(false);

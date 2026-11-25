@@ -44,9 +44,9 @@ function fixture(name, type) {
 test("optional host controls are visually reordered before positional serialization", () => {
     const node = create("LLMAgentConfig");
     assert.deepEqual(node.widgets.map(w => w.name), [
-        "system_prompt", "output_format", "json_hint", "assets_tool", "inspect_workflow_tool",
-        "web_tool", "allow_local_web", "tool_registration", "tool_mode", "max_iterations",
-        "include_workflow_context",
+        "system_prompt", "output_format", "json_hint", "include_workflow_context",
+        "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
+        "web_tool", "allow_local_web", "max_iterations",
     ]);
 });
 
@@ -96,7 +96,7 @@ test("serialized v2 fixture migrates, preserves links and notice, and reopens", 
 });
 
 for (const strategy of ["dynamic", "static", "discovery"]) {
-    test(`registration ${strategy} survives a version 3 roundtrip`, () => {
+    test(`registration ${strategy} survives a version 4 roundtrip`, () => {
         const { node } = fixture("agent_layout_v2", "LLMAgentConfig");
         node.widgets.find(w => w.name === "tool_registration").value = strategy;
         const saved = node.widgets.filter(w => w.serialize !== false);
@@ -116,6 +116,29 @@ test("v2 named invalid registration values fall back to dynamic", () => {
     }
 });
 
+test("version 3 preserves all positional values and connected sockets through migration and save", () => {
+    const node = create("LLMAgentConfig");
+    node.inputs.push({ name: "system_prompt", link: 77, widget: { name: "system_prompt" } });
+    const inputs = structuredClone(node.inputs);
+    load(node, { properties: { llmclient_agent_config_layout: 3 },
+        widgets_values: ["saved prompt", "json", "answer", false, true, false, true,
+            "discovery", "native", 23, true] });
+    const expected = {
+        system_prompt: "saved prompt", output_format: "json", json_hint: "answer",
+        include_workflow_context: true, tool_registration: "discovery", tool_mode: "native",
+        assets_tool: false, inspect_workflow_tool: true, web_tool: false, allow_local_web: true,
+        max_iterations: 23,
+    };
+    assert.deepEqual(values(node), expected);
+    assert.deepEqual(node.inputs, inputs);
+    assert.equal(node.properties.llmclient_agent_config_layout, 4);
+    const reopened = create("LLMAgentConfig");
+    reopened.inputs = structuredClone(node.inputs);
+    load(reopened, { properties: { ...node.properties }, widgets_values: node.widgets.map(w => w.value) });
+    assert.deepEqual(values(reopened), expected);
+    assert.deepEqual(reopened.inputs, inputs);
+});
+
 for (const [version, data] of [
     [undefined, ["prompt", "json", "keys", false, true, "json", 9, true, true, "auto", "unused"]],
     [1, ["prompt", "json", "keys", false, true, true, "json", 9, true, "auto", "unused"]],
@@ -129,7 +152,7 @@ for (const [version, data] of [
     assert.equal(v.allow_local_web, true); assert.equal(v.tool_mode, "json");
     assert.equal(v.max_iterations, 9); assert.equal(v.include_workflow_context, true);
     assert.equal(v.tool_registration, "dynamic");
-    assert.equal(node.properties.llmclient_agent_config_layout, 3);
+    assert.equal(node.properties.llmclient_agent_config_layout, 4);
     assert.equal(node.inputs[0].link, 42);
 });
 
@@ -163,7 +186,7 @@ test("named values override positional including explicit false and roundtrip", 
 
 test("named object and web callback restore conditional sizing", () => {
     const node = create("LLMAgentConfig");
-    assert.deepEqual(node.widgets.slice(3, 7).map(w => w.name),
+    assert.deepEqual(node.widgets.slice(6, 10).map(w => w.name),
         ["assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web"]);
     load(node, { widgets_values: { system_prompt: "kept", workflow_tool: true, workflow_context: "auto", web_tool: false } });
     assert.equal(values(node).system_prompt, "kept");

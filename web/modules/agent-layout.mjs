@@ -9,26 +9,18 @@ app.registerExtension({
     nodeCreated(node) {
         if (node.comfyClass !== "LLMAgentConfig") return;
         const widgets = node.widgets || [];
-        const registration = getWidget(node, "tool_registration");
-        const mode = getWidget(node, "tool_mode");
-        if (registration && mode && widgets.indexOf(registration) !== widgets.indexOf(mode) - 1) {
-            widgets.splice(widgets.indexOf(registration), 1);
-            widgets.splice(widgets.indexOf(mode), 0, registration);
+        const order = ["system_prompt", "output_format", "json_hint", "include_workflow_context",
+            "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
+            "web_tool", "allow_local_web", "max_iterations"];
+        const ordered = order.map(name => getWidget(node, name)).filter(Boolean);
+        const slots = widgets.map((widget, index) => ordered.includes(widget) ? index : -1)
+            .filter(index => index !== -1);
+        for (let i = 0; i < slots.length; i++) {
+            widgets[slots[i]] = ordered[i];
         }
         const web = getWidget(node, "web_tool");
         const local = getWidget(node, "allow_local_web");
         if (!web || !local) return;
-        const assets = getWidget(node, "assets_tool");
-        const inspect = getWidget(node, "inspect_workflow_tool");
-        if (assets && inspect && widgets.indexOf(inspect) !== widgets.indexOf(assets) + 1) {
-            widgets.splice(widgets.indexOf(inspect), 1);
-            widgets.splice(widgets.indexOf(assets) + 1, 0, inspect);
-        }
-        const from = widgets.indexOf(local);
-        if (from >= 0 && from !== widgets.indexOf(web) + 1) {
-            widgets.splice(from, 1);
-            widgets.splice(widgets.indexOf(web) + 1, 0, local);
-        }
         const originalType = local.type;
         const originalSize = local.computeSize;
         let visible = !!web.value;
