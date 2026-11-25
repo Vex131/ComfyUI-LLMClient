@@ -71,3 +71,16 @@ The advanced `tool_mode` setting controls how the agent calls tools:
 `max_iterations` limits the agent loop and defaults to 18. When the budget runs
 out, the agent gets one final tools-off turn to answer; a truncated answer is
 prefixed `[max iterations reached]`.
+
+## Inspect the current workflow
+
+The `inspect_workflow` tool is available only when
+**LLM Agent Config → `inspect_workflow_tool`** is enabled (off by default).
+Enable it for workflow-dependent tasks; unlike automatic context, the Agent
+can choose when to inspect and which section/scope to request. It returns a bounded,
+sanitized projection of the execution graph, not arbitrary widget values.
+Results are sent to the configured LLM provider. Chat has no tool loop; use its
+separate advanced `include_workflow_context` Boolean for automatic request
+context instead. See the
+[workflow context guide](workflow-context.md) for the complete request schema,
+scope behavior, confidence, limits, and examples.

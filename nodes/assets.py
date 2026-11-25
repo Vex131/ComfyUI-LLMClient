@@ -1,5 +1,5 @@
-import os
 import json
+import os
 import threading
 from datetime import datetime
 
@@ -132,6 +132,63 @@ def _index_text(path):
             except OSError:
                 incomplete = True
     return sources, incomplete
+
+
+def workflow_identity(category, name):
+    """Reuse the asset index, returning only recognized model-family hints.
+
+    Embedded/sidecar declarations are untrusted claims, never verified identity
+    or prompting instructions. No card text or paths leave this function.
+    """
+    from ..providers.workflow_profiles import match_profile
+
+    if category not in CATEGORY_MAP:
+        return {}
+    # Require a registered relative filename, not an arbitrary filesystem path.
+    if not isinstance(name, str) or name.startswith(("/", "\\")) or ":" in name \
+            or any(part in ("", ".", "..") for part in name.replace("\\", "/").split("/")):
+        return {}
+    cat, path = None, None
+    for source in CATEGORY_MAP[category]:
+        try:
+            registered = next((item for item in folder_paths.get_filename_list(source)
+                               if item.replace("\\", "/") == name.replace("\\", "/")), None)
+            if registered is not None:
+                cat, path = source, folder_paths.get_full_path(source, registered)
+                break
+        except KeyError:
+            continue
+    if not path:
+        return {}
+    try:
+        signature = _signature(path)
+        key = os.path.normcase(path)
+        with _index_lock:
+            cached = _index.get(key)
+            if cached is None or cached[1] != signature:
+                sources, partial = _index_text(path)
+                cached = (cat, signature, sources, partial)
+                _index[key] = cached
+            sources = list(cached[2])
+        hints = set()
+        allowed = ("modelspec.architecture", "ss_base_model_version", "base_model", "architecture")
+        for _, text in sources:
+            try:
+                metadata = json.loads(text)
+            except (ValueError, TypeError):
+                continue
+            if not isinstance(metadata, dict):
+                continue
+            for field in allowed:
+                value = metadata.get(field)
+                profile = match_profile(value)
+                if profile:
+                    hints.add(profile["name"])
+        if len(hints) == 1:
+            return {"family_hint": hints.pop(), "source": "untrusted_asset_metadata"}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {}
 
 
 def search_assets(category="all", query="", offset=0, limit=SEARCH_PAGE_SIZE):

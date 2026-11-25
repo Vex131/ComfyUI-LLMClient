@@ -1,0 +1,155 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const extensions = [];
+vm.runInNewContext(fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, ""),
+    { app: { registerExtension: e => extensions.push(e) }, api: {}, console, setTimeout });
+const migration = extensions.find(e => e.name === "LLMClient.WorkflowMigration");
+const web = extensions.find(e => e.name === "LLMClient.AgentWebAccess");
+// Comfy's v1 object-info groups required inputs before optional inputs.
+const agentNames = ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool",
+    "tool_mode", "max_iterations", "inspect_workflow_tool", "allow_local_web", "include_workflow_context"];
+const chatNames = ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate",
+    "system_prompt", "memory", "sessions", "include_workflow_context"];
+function create(comfyClass) {
+    const widgets = (comfyClass === "LLMChat" ? chatNames : agentNames).map(name =>
+        ({ name, value: null, type: "text", computeSize: () => [100, 20] }));
+    const node = { comfyClass, widgets, properties: {}, inputs: [{ name: "rag_config", link: 42 }],
+        size: [300, 200], setSize(size) { this.size = size; }, setDirtyCanvas() {},
+        addWidget(type, name, value) { const w = { type, name, value }; widgets.push(w); return w; } };
+    migration.nodeCreated(node);
+    if (comfyClass === "LLMAgentConfig") web.nodeCreated(node);
+    return node;
+}
+function load(node, info) {
+    // LiteGraph restores values first, then calls onConfigure.
+    if (Array.isArray(info.widgets_values)) info.widgets_values.forEach((v, i) => {
+        if (node.widgets[i]) node.widgets[i].value = v;
+    });
+    node.properties = { ...info.properties };
+    node.onConfigure(info);
+}
+function values(node) { return Object.fromEntries(node.widgets.map(w => [w.name, w.value])); }
+function fixture(name, type) {
+    const workflow = JSON.parse(fs.readFileSync(`tests/fixtures/${name}.json`, "utf8"));
+    const info = workflow.nodes.find(n => n.type === type);
+    const node = create(type);
+    node.inputs = structuredClone(info.inputs);
+    node.outputs = structuredClone(info.outputs);
+    load(node, info);
+    return { workflow, info, node };
+}
+
+for (const [version, data] of [
+    [undefined, ["prompt", "json", "keys", false, true, "json", 9, true, true, "auto", "unused"]],
+    [1, ["prompt", "json", "keys", false, true, true, "json", 9, true, "auto", "unused"]],
+]) test(`agent old layout ${version ?? 0} restores values without shifts`, () => {
+    const node = create("LLMAgentConfig");
+    load(node, { properties: { llmclient_agent_config_layout: version }, widgets_values: data });
+    const v = values(node);
+    assert.equal(v.system_prompt, "prompt"); assert.equal(v.output_format, "json");
+    assert.equal(v.json_hint, "keys"); assert.equal(v.assets_tool, false);
+    assert.equal(v.inspect_workflow_tool, true); assert.equal(v.web_tool, true);
+    assert.equal(v.allow_local_web, true); assert.equal(v.tool_mode, "json");
+    assert.equal(v.max_iterations, 9); assert.equal(v.include_workflow_context, true);
+    assert.equal(node.properties.llmclient_agent_config_layout, 2);
+    assert.equal(node.inputs[0].link, 42);
+});
+
+test("chat manual preference retained as metadata with notice, never prompt", () => {
+    const node = create("LLMChat");
+    load(node, { widgets_values: ["request", "auto", "high", 11, "randomize", "system", true, "session", "manual", "profile"] });
+    const v = values(node);
+    assert.equal(v.system_prompt, "system"); assert.equal(v.prompt, "request");
+    assert.equal(v.seed, 11); assert.equal(v.control_after_generate, "randomize");
+    assert.equal(v.memory, true); assert.equal(v.sessions, "session");
+    assert.equal(v.include_workflow_context, false);
+    assert.equal(node.properties.llmclient_legacy_target_model, "profile");
+    assert.match(v["Legacy workflow preference"], /Move this preference to your prompt/);
+    assert.equal(node.widgets.at(-1).serialize, false);
+});
+
+test("named values override positional including explicit false and roundtrip", () => {
+    const node = create("LLMAgentConfig");
+    load(node, { properties: { llmclient_agent_config_layout: 1 },
+        widgets_values: ["x", "text", "", true, true, true, "auto", 18, true, "auto", ""],
+        widgets_values_named: { inspect_workflow_tool: false, include_workflow_context: false, web_tool: false } });
+    assert.equal(values(node).inspect_workflow_tool, false);
+    assert.equal(values(node).include_workflow_context, false);
+    assert.equal(values(node).web_tool, false);
+    assert.equal(node.widgets.find(w => w.name === "allow_local_web").type, "hidden");
+    const saved = node.widgets.filter(w => w.serialize !== false).map(w => w.value);
+    const next = create("LLMAgentConfig");
+    load(next, { properties: { ...node.properties }, widgets_values: saved });
+    assert.deepEqual(values(next), values(node));
+});
+
+test("named object and web callback restore conditional sizing", () => {
+    const node = create("LLMAgentConfig");
+    assert.deepEqual(node.widgets.slice(3, 7).map(w => w.name),
+        ["assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web"]);
+    load(node, { widgets_values: { system_prompt: "kept", workflow_tool: true, workflow_context: "auto", web_tool: false } });
+    assert.equal(values(node).system_prompt, "kept");
+    assert.equal(values(node).inspect_workflow_tool, true);
+    assert.equal(values(node).include_workflow_context, true);
+    const w = node.widgets.find(w => w.name === "web_tool");
+    const local = node.widgets.find(w => w.name === "allow_local_web");
+    assert.equal(local.type, "hidden");
+    w.value = true; w.callback();
+    assert.equal(local.type, "text"); assert.equal(node.size[1], 224);
+});
+
+test("serialized pre-awareness workflow keeps all fields and RAG slot", () => {
+    const { workflow, node } = fixture("agent_pre_awareness", "LLMAgentConfig");
+    const v = values(node);
+    assert.equal(v.system_prompt, "Pre-awareness system prompt");
+    assert.equal(v.output_format, "json"); assert.equal(v.json_hint, "positive, negative");
+    assert.equal(v.assets_tool, false); assert.equal(v.inspect_workflow_tool, false);
+    assert.equal(v.web_tool, true); assert.equal(v.allow_local_web, true);
+    assert.equal(v.tool_mode, "json"); assert.equal(v.max_iterations, 9);
+    assert.equal(v.include_workflow_context, false);
+    assert.equal(node.inputs[0].name, "rag_config"); assert.equal(node.inputs[0].link, 1);
+    assert.deepEqual(workflow.links[0], [1, 1, 0, 2, 0, "LLM_RAG_CONFIG"]);
+    assert.equal(node.outputs[0].type, "LLM_AGENT_CONFIG");
+});
+
+test("serialized initial agent manual preference survives a current-layout roundtrip", () => {
+    const { node } = fixture("agent_initial_context", "LLMAgentConfig");
+    const v = values(node);
+    assert.equal(v.system_prompt, "Initial context system prompt");
+    assert.equal(v.output_format, "json"); assert.equal(v.json_hint, "answer, seed");
+    assert.equal(v.assets_tool, true); assert.equal(v.inspect_workflow_tool, true);
+    assert.equal(v.web_tool, false); assert.equal(v.allow_local_web, true);
+    assert.equal(v.tool_mode, "native"); assert.equal(v.max_iterations, 13);
+    assert.equal(v.include_workflow_context, false);
+    assert.equal(node.properties.llmclient_legacy_target_model, "MOSS-Image SFT");
+    assert.equal(node.inputs[0].link, 1);
+    const serializable = node.widgets.filter(w => w.serialize !== false);
+    const next = create("LLMAgentConfig");
+    load(next, { properties: { ...node.properties }, widgets_values: serializable.map(w => w.value),
+        widgets_values_named: Object.fromEntries(serializable.map(w => [w.name, w.value])) });
+    assert.deepEqual(values(next), v);
+    assert.equal(next.properties.llmclient_legacy_target_model, "MOSS-Image SFT");
+});
+
+test("serialized initial chat preserves seed control, prompts, sessions, and preference", () => {
+    const { node } = fixture("chat_initial_context", "LLMChat");
+    const v = values(node);
+    assert.equal(v.system_prompt, "Chat system prompt"); assert.equal(v.prompt, "Chat user prompt");
+    assert.equal(v.vision, "enabled"); assert.equal(v.reasoning_effort, "high");
+    assert.equal(v.seed, 12345); assert.equal(v.control_after_generate, "increment");
+    assert.equal(v.memory, true); assert.equal(v.sessions, "saved-session");
+    assert.equal(v.include_workflow_context, false);
+    assert.equal(node.properties.llmclient_legacy_target_model, "Flux profile");
+    assert.deepEqual(node.inputs.map(i => i.name), ["model", "model_config", "context_management", "image"]);
+});
+
+test("old agent without local-web widget defaults it off after positional restoration", () => {
+    const node = create("LLMAgentConfig");
+    load(node, { widgets_values: ["old", "text", "", true, true, "auto", 17] });
+    assert.equal(values(node).allow_local_web, false);
+    assert.equal(values(node).max_iterations, 17);
+    assert.equal(values(node).inspect_workflow_tool, false);
+});

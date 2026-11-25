@@ -76,6 +76,18 @@ optional context management can compact history. See
 [conversation memory](docs/conversation-memory.md) for storage, compaction,
 reasoning, and statistics details.
 
+## Workflow-aware assistance
+
+The Agent can optionally inspect a bounded, sanitized view of the current
+execution graph, or Chat/Agent can attach temporary workflow context to a
+request. Both are disabled by default; inspection is recommended for
+workflow-dependent Agent tasks, while automatic context is an explicit opt-in.
+This helps an LLM tailor image/video
+prompts or explain connected model and generation settings; it does not run
+or change the image-generation workflow. See the
+[workflow context guide](docs/workflow-context.md) for setup, tool examples,
+privacy boundaries, limits, and known gaps.
+
 ## Model memory
 
 On a shared GPU, use **LLM Unload** before image or video generation and
@@ -109,8 +121,11 @@ See the [node reference](docs/nodes.md), [agent tools](docs/tools.md),
 - [Chat starter](examples/llm-chat-starter.json)
 - [Agent and document search starter](examples/llm-agent-rag-starter.json)
 - [Split an LLM response into prompt inputs](examples/prompt-connections.md)
+- [Workflow-aware Agent API request](examples/workflow-context-api.json) (headless API payload; see the [guide](docs/workflow-context.md))
 
-Download the workflow JSON files and open them in ComfyUI.
+Download the workflow JSON files and open them in ComfyUI. The
+workflow-context API example is a headless `/prompt` payload, not a GUI
+workflow; see its [guide](docs/workflow-context.md#example).
 
 ![ComfyUI nodes splitting LLM output into separate inputs](assets/images/prompt-connections.png)
 

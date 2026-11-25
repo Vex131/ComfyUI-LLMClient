@@ -30,6 +30,9 @@ The reply is available as an output when generation finishes; it is not displaye
 - `memory` and `sessions` — optionally save and continue a conversation; see
   [Conversation memory](conversation-memory.md).
 - `context_management` — optional long-conversation compaction settings.
+- `include_workflow_context` — advanced Boolean, off by default. When enabled,
+  appends bounded, sanitized current execution context to the outbound system
+  message. This is separate from the Agent inspection tool.
 - Outputs: `output`, `reasoning` (thinking trace when the model emits one),
   and `stats` (request and token statistics).
 
@@ -44,10 +47,16 @@ Purpose and tools for the LLM Agent.
   object; pair with LLM Pattern Extract). `json_hint` lists the required
   keys, e.g. `positive, negative, seed, steps, cfg, sampler, scheduler`.
 - `assets_tool`, `web_tool`, and `allow_local_web` — control access to local
-  model and web tools.
+  model and web tools. `inspect_workflow_tool` enables the independent,
+  read-only graph-inspection tool and defaults off; it is recommended for
+  workflow-dependent tasks because the Agent can request only relevant details.
+- `include_workflow_context` — advanced Boolean, off by default; adds compact
+  execution context to the request without an agent tool loop.
 - `tool_mode` and `max_iterations` — advanced tool-calling settings.
 
 See [agent tools](tools.md) for available tools, configuration, and security.
+See the [workflow context guide](workflow-context.md) for inspection schemas,
+scope, examples, and limitations.
 
 ### LLM Agent
 
@@ -60,6 +69,9 @@ The final answer is available when the run finishes; text is not displayed live.
   text-only; `enabled` forces it, and `disable` rejects images. Only the first image in a batch is sent.
 - `memory` and `sessions` — optionally save and continue a conversation.
 - `context_management` — optional long-conversation compaction settings.
+- Workflow inspection/context are configured on **LLM Agent Config**; Chat
+  does not run an agent loop or expose an inspection tool. Chat has only the
+  advanced `include_workflow_context` control.
 - Outputs: `output` (final answer), `reasoning`, and `session` — the full
   transcript (JSON) of every assistant turn, tool call and tool result.
   Wire `output`/`session` to any text viewer. When an image is connected,

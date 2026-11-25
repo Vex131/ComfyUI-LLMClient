@@ -1,12 +1,14 @@
-import json
 import asyncio
+import json
 
 import aiohttp
 import comfy.model_management
 from comfy_api.latest import ComfyAPISync, io
 
 from .. import config
-from ..providers import agent, client, context, memory as conversation_memory, rag, stats, webfetch, websearch
+from ..providers import agent, client, context, rag, stats, webfetch, websearch
+from ..providers import memory as conversation_memory
+from ..providers import workflow_context as wc
 from . import assets
 from .agent_config import LLMAgentConfigType
 from .chat import _image_data_url
@@ -52,8 +54,8 @@ class LLMAgent(io.ComfyNode):
                 LLMAgentConfigType.Input(
                     "agent_config",
                     optional=True,
-                    tooltip="Unconnected = generic agent with all tools enabled (use LLM Agent Config to "
-                            "set a purpose, output format and tools)",
+                    tooltip="Unconnected = generic agent with asset/web tools (workflow inspection is opt-in). Use LLM Agent Config to "
+                            "set a purpose, output format and tools",
                 ),
                 io.String.Input("prompt", multiline=True, default="",
                                 tooltip="The task for the agent"),
@@ -78,7 +80,7 @@ class LLMAgent(io.ComfyNode):
                 io.String.Input("sessions", default="", advanced=True, optional=True,
                                 tooltip="Selected session; use the sessions menu to create or switch sessions."),
             ],
-            hidden=[io.Hidden.unique_id],
+            hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[
                 io.String.Output("output", tooltip="Final answer of the run"),
                 io.String.Output("reasoning", tooltip="Thinking trace across turns, when the model emits one"),
@@ -131,8 +133,16 @@ class LLMAgent(io.ComfyNode):
                     system += " Required keys: {}.".format(keys)
 
         messages = [{"role": "system", "content": system}]
-        if entry is not None:
-            messages.extend(conversation_memory.messages(entry))
+        history = conversation_memory.messages(entry) if entry is not None else []
+        tool_enabled = wc.tool_enabled(cfg)
+        include_context = wc.include_context(cfg.get("include_workflow_context"), cfg.get("workflow_context", "disabled"))
+        aware = wc.enabled(include_context, tool_enabled)
+        historical = wc.has_historical_inspection(history)
+        messages.extend(wc.historical_messages(history) if aware or historical else history)
+        inspection = wc.inspection_for(getattr(cls, "hidden", None), assets.workflow_identity) if aware else None
+        execution_context = wc.RequestContext(
+            wc.automatic_context(inspection, include_context),
+            tool=tool_enabled, historical=historical)
         content = prompt
         if image is not None:
             if vision in ("disable", "no"):
@@ -169,6 +179,14 @@ class LLMAgent(io.ComfyNode):
             return await websearch.search(session, args.get("query", ""))
 
         tool_impls = {}
+        if tool_enabled:
+            def inspect_tool(args, session):
+                try:
+                    return inspection.inspect(args)
+                except Exception:
+                    return {"schema_version": 1, "status": "unavailable",
+                            "warnings": ["Workflow inspection unavailable; continue without guessing."]}
+            tool_impls["inspect_workflow"] = inspect_tool
         if documents:
             rag_config = cfg.get("rag_config")
             if not rag_config:
@@ -207,9 +225,10 @@ class LLMAgent(io.ComfyNode):
             prepare_messages = None
             if context_management and context_management.get("enabled"):
                 compactor = context.Compactor(context_management, sampling,
-                                              entry.get("context_checkpoint") if entry else None,
-                                              entry.get("context_usage_anchor") if entry else None,
+                                              (wc.checkpoint_for(entry) if aware or historical else entry.get("context_checkpoint")) if entry else None,
+                                              entry.get("context_usage_anchor") if entry and not aware and not historical else None,
                                               run_stats.model_key)
+                execution_context.reserve(compactor)
 
                 async def summarize(summary_messages, allowance, tools):
                     payload = client.build_chat_payload(model_id, summary_messages, sampling, seed)
@@ -226,8 +245,11 @@ class LLMAgent(io.ComfyNode):
 
                 async def prepare_messages(full_messages, tools):
                     compactor.anchor = run_stats.last_anchor() or compactor.anchor
-                    return await compactor.prepare(full_messages, summarize, tools)
+                    return execution_context.attach(await compactor.prepare(full_messages, summarize, tools))
 
+            if prepare_messages is None and execution_context.messages:
+                async def prepare_messages(full_messages, tools):
+                    return execution_context.attach(full_messages)
             options = {"prepare_messages": prepare_messages} if prepare_messages else {}
             result = await agent.run_loop(
                 session, base_url, api_key, model_id, messages,
@@ -245,7 +267,8 @@ class LLMAgent(io.ComfyNode):
         if entry is not None:
             if compactor is not None:
                 entry["context_checkpoint"] = compactor.checkpoint
-                entry["context_usage_anchor"] = run_stats.last_anchor()
+                entry["workflow_history_version"] = 2
+                entry["context_usage_anchor"] = run_stats.last_anchor() if not aware and not historical else None
             conversation_memory.append(entry, result["messages"][current_turn_start:])
             entry.setdefault("runs", []).append({"system_prompt": messages[0]["content"], "model": model_id,
                                                   "reasoning": result["reasoning"], "final": result["final"]})

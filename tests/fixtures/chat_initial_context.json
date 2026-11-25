@@ -1,0 +1,33 @@
+{
+  "last_node_id": 1,
+  "last_link_id": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LLMChat",
+      "pos": [30, 30],
+      "size": [420, 500],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {"name": "model", "type": "LLM_PROVIDER", "link": null},
+        {"name": "model_config", "type": "LLM_MODEL_CONFIG", "link": null},
+        {"name": "context_management", "type": "LLM_CONTEXT_MANAGEMENT", "link": null},
+        {"name": "image", "type": "IMAGE", "link": null}
+      ],
+      "outputs": [
+        {"name": "output", "type": "STRING", "links": null, "slot_index": 0},
+        {"name": "reasoning", "type": "STRING", "links": null, "slot_index": 1},
+        {"name": "stats", "type": "STRING", "links": null, "slot_index": 2}
+      ],
+      "properties": {},
+      "widgets_values": ["Chat user prompt", "enabled", "high", 12345, "increment", "Chat system prompt", true, "saved-session", "manual", "Flux profile"]
+    }
+  ],
+  "links": [],
+  "groups": [],
+  "config": {},
+  "extra": {},
+  "version": 0.4
+}
