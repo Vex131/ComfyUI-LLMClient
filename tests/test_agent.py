@@ -38,6 +38,39 @@ def tool_call_chunks(name, arguments, call_id="call_1", content="working"):
 
 
 class ChatTurnTests(unittest.TestCase):
+    def test_overflow_recovery_does_not_repeat_completed_tool(self):
+        from providers.client import ContextOverflowError
+
+        async def run():
+            calls = []
+            requests = []
+            async def dispatch(name, args, session):
+                calls.append(name)
+                return "tool result"
+            async def turn(session, base, key, payload, **kwargs):
+                requests.append(json.loads(json.dumps(payload)))
+                if len(requests) == 1:
+                    return "", "", [{"id": "id", "name": "visible", "arguments": "{}"}]
+                if len(requests) == 2:
+                    raise ContextOverflowError("overflow")
+                return "done", "", []
+            async def recover(messages, tools):
+                self.assertEqual(messages[-1]["content"], "tool result")
+                return [{"role": "system", "content": "shortened"}] + messages[1:]
+
+            messages = [{"role": "system", "content": "long"},
+                        {"role": "user", "content": "question"}]
+            with patch.object(agent, "chat_turn", side_effect=turn):
+                result = await agent.run_loop(None, "", "", "m", messages,
+                    registered_tools=agent.tool_schemas(["visible"]), dispatcher=dispatch,
+                    tool_mode="native", recover_messages=recover)
+            self.assertEqual(result["final"], "done")
+            self.assertEqual(calls, ["visible"])
+            self.assertEqual(len(requests), 3)
+            self.assertEqual(requests[1]["tools"], requests[2]["tools"])
+            self.assertEqual(requests[2]["messages"][-1]["content"], "tool result")
+        asyncio.run(run())
+
     def test_legacy_run_loop_enforces_registered_schema_surface(self):
         async def run():
             called = []

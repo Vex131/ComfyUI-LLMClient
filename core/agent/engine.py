@@ -2,10 +2,12 @@ import copy
 import json
 import re
 
+from ..context import RequestMessages
+
 try:
-    from ...providers.client import build_chat_payload, normalize_root, provider_http_error, stream_post
+    from ...providers.client import ContextOverflowError, build_chat_payload, normalize_root, provider_http_error, stream_post
 except ImportError:
-    from providers.client import build_chat_payload, normalize_root, provider_http_error, stream_post
+    from providers.client import ContextOverflowError, build_chat_payload, normalize_root, provider_http_error, stream_post
 
 try:
     from ...tools import ToolContext, ToolDefinition, ToolRegistry, regular_names
@@ -197,7 +199,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                    sampling=None, seed: int = -1, tool_impls=None,
                    max_iterations: int = 8, tool_mode: str = "auto",
                    on_chunk=None, should_interrupt=None, prepare_messages=None, stats=None,
-                   dispatcher=None, registered_tools=None) -> dict:
+                   dispatcher=None, registered_tools=None, validate_request=None, recover_messages=None) -> dict:
     tool_impls = tool_impls or {}
     schemas = list(registered_tools) if registered_tools is not None else tool_schemas(tool_impls)
     if dispatcher is None:
@@ -209,7 +211,33 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
     last_text = ""
     reasoning_total = ""
     fell_back = False
+    recovered = False
     iterations = 0
+    closing_request = False
+
+    async def generate(payload, active_tools):
+        nonlocal recovered
+        try:
+            return await chat_turn(session, base_url, api_key, payload,
+                                   on_chunk=on_chunk, should_interrupt=should_interrupt,
+                                   **({"stats": stats} if stats else {}))
+        except ContextOverflowError:
+            if recovered or recover_messages is None:
+                raise
+            recovered = True
+            source = (RequestMessages(messages, (len(messages) - 1,))
+                      if closing_request else messages)
+            retry_messages = await recover_messages(source, active_tools)
+            if react:
+                retry_messages = _react_messages(retry_messages, schemas)
+            elif tool_mode == "json" or (tool_mode == "auto" and not schemas):
+                retry_messages = project_native_history(retry_messages)
+            if retry_messages == payload["messages"]:
+                raise
+            retry = dict(payload, messages=retry_messages)
+            return await chat_turn(session, base_url, api_key, retry,
+                                   on_chunk=on_chunk, should_interrupt=should_interrupt,
+                                   **({"stats": stats} if stats else {}))
     for iteration in range(1, max(1, max_iterations) + 1):
         iterations = iteration
         if should_interrupt is not None and should_interrupt():
@@ -223,10 +251,12 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
         if tools:
             payload["tools"] = list(tools)
             payload["tool_choice"] = "auto"
+        if validate_request:
+            validate_request(payload)
         try:
-            text, reasoning, calls = await chat_turn(session, base_url, api_key, payload,
-                                                     on_chunk=on_chunk, should_interrupt=should_interrupt,
-                                                     **({"stats": stats} if stats else {}))
+            text, reasoning, calls = await generate(payload, tools)
+        except ContextOverflowError:
+            raise
         except RuntimeError as exc:
             if tools and tool_mode == "auto" and not fell_back and "tool" in str(exc).lower():
                 fell_back = True
@@ -285,16 +315,20 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             messages.append({"role": "user",
                              "content": "Iteration budget exhausted. Produce your complete final "
                                         "answer now, without tool calls."})
-            request_messages = await prepare_messages(messages, []) if prepare_messages else messages
+            closing_request = True
+            source = RequestMessages(messages, (len(messages) - 1,))
+            request_messages = await prepare_messages(source, []) if prepare_messages else messages
             if react:
                 request_messages = _react_messages(request_messages, schemas)
             elif tool_mode == "json" or (tool_mode == "auto" and not schemas):
                 request_messages = project_native_history(request_messages)
             closing = dict(build_chat_payload(model, request_messages, sampling or {}, seed))
+            if validate_request:
+                validate_request(closing)
             try:
-                text, reasoning, _ = await chat_turn(session, base_url, api_key, closing,
-                                                     on_chunk=on_chunk, should_interrupt=should_interrupt,
-                                                     **({"stats": stats} if stats else {}))
+                text, reasoning, _ = await generate(closing, [])
+            except ContextOverflowError:
+                raise
             except RuntimeError:
                 text = ""
             else:
