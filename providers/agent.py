@@ -5,6 +5,31 @@ import re
 from .client import build_chat_payload, normalize_root, provider_http_error, stream_post
 
 TOOL_SCHEMAS = {
+    "inspect_workflow": {
+        "type": "function",
+        "function": {
+            "name": "inspect_workflow",
+            "description": "Inspect the current ComfyUI workflow, read-only. When queued frontend "
+                           "metadata is available, also inspect configured bypassed, muted and omitted "
+                           "nodes; configuration is not confirmed runtime state. Discover "
+                           "generation models consuming this agent's output, conditioning, LoRAs, "
+                           "generation settings, prompting guidance and structure. Use when workflow "
+                           "information improves the answer. Ambiguity and unresolved values are explicit.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "section": {"type": "string", "enum": [
+                        "summary", "models", "prompting", "conditioning", "loras",
+                        "generation", "topology", "node"], "default": "summary"},
+                    "scope": {"type": "string", "enum": [
+                        "related", "upstream", "downstream", "workflow"], "default": "related"},
+                    "node_id": {"type": ["string", "null"], "maxLength": 80},
+                    "include_profiles": {"type": "boolean", "default": True},
+                },
+                "additionalProperties": False,
+            },
+        },
+    },
     "search_local_models": {
         "type": "function",
         "function": {
@@ -225,7 +250,10 @@ async def _call_tool(impls, name: str, args, session) -> str:
     except Exception as exc:
         return "TOOL ERROR: {}: {}".format(type(exc).__name__, exc)
     if not isinstance(result, str):
-        result = json.dumps(result)
+        # Match the inspection engine's measured JSON representation exactly;
+        # pretty-print whitespace must not enlarge its bounded result on wire.
+        result = (json.dumps(result, separators=(",", ":")) if name == "inspect_workflow"
+                  else json.dumps(result))
     return result[:MAX_TOOL_RESULT]
 
 
@@ -288,7 +316,8 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 final = str(obj["final"])
                 break
             if obj and obj.get("tool"):
-                result = await _call_tool(tool_impls, str(obj["tool"]), obj.get("args") or {}, session)
+                args = obj.get("args", {})
+                result = await _call_tool(tool_impls, str(obj["tool"]), args, session)
                 messages.append({"role": "user", "content": "TOOL_RESULT({}): {}".format(obj["tool"], result)})
                 continue
             final = text
@@ -300,7 +329,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             try:
                 args = json.loads(c["arguments"] or "{}")
             except ValueError:
-                args = {}
+                args = {"_invalid_json": True} if c["name"] == "inspect_workflow" else {}
             result = await _call_tool(tool_impls, c["name"], args, session)
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
     else:

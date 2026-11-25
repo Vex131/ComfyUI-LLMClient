@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "moss-image",
+      "name": "MOSS-Image",
+      "revision": "1",
+      "aliases": ["MOSS Image", "MOSS-Image Base", "MOSS-Image SFT"],
+      "filename_markers": ["moss image"],
+      "guidance": [
+        "For ordinary images use a cohesive natural-language caption describing visible content and spatial relationships; preserve the requested subject, counts, style and exclusions.",
+        "Preserve intended visible text exactly, including language, punctuation, capitalization and line breaks; distinguish text to render from quoted reference material.",
+        "MOSS-Image-Base also supports tag sequences. Its guide recommends the order quality, score, meta, year, character, series, artist, general.",
+        "The Base guide recommends English but supports other languages. It recommends negative tags; the official Python API defaults to an empty negative prompt. Negative prompting depends on the workflow."
+      ],
+      "sources": ["https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md", "https://github.com/OpenMOSS/MOSS-Image/blob/main/skills/moss-image-prompt-enhancer/SKILL.md", "https://github.com/OpenMOSS/MOSS-Image"]
+    },
+    {
+      "id": "qwen-image",
+      "name": "Qwen-Image",
+      "revision": "1",
+      "aliases": ["Qwen Image"],
+      "filename_markers": ["qwen image"],
+      "guidance": ["The official text-to-image example uses a descriptive scene caption and quotes visible text. Its example uses an empty negative prompt when there is no specific concept to remove."],
+      "sources": ["https://huggingface.co/Qwen/Qwen-Image"]
+    },
+    {
+      "id": "wan-2-1",
+      "name": "Wan2.1",
+      "revision": "1",
+      "aliases": ["Wan 2.1", "Wan 2 1"],
+      "filename_markers": ["wan2.1", "wan 2.1"],
+      "guidance": ["The official text-to-video examples describe subjects, actions and setting in natural language. The repository recommends prompt extension to enrich details.", "The first-last-frame model was trained primarily on Chinese text-video pairs; its authors recommend Chinese prompts for that task."],
+      "sources": ["https://github.com/Wan-Video/Wan2.1"]
+    },
+    {
+      "id": "ltx-video",
+      "name": "LTX-Video",
+      "revision": "1",
+      "aliases": ["LTX Video"],
+      "filename_markers": ["ltx video"],
+      "guidance": ["The LTX-Video model card recommends elaborate English prompts and illustrates a detailed description of the scene."],
+      "sources": ["https://huggingface.co/Lightricks/LTX-Video"]
+    },
+    {
+      "id": "noobai-xl-1",
+      "name": "NoobAI XL 1.0",
+      "revision": "1",
+      "aliases": ["NoobAI XL 1.0"],
+      "filename_markers": ["noobai xl 1.0"],
+      "guidance": ["The NoobAI XL 1.0 model card describes native tag captions ordered as count, character, series, artists, special tags, general tags, then other tags."],
+      "sources": ["https://huggingface.co/Laxhar/noobai-XL-1.0"]
+    },
+    {
+      "id": "sd-1-5",
+      "name": "Stable Diffusion 1.5",
+      "revision": "1",
+      "aliases": ["SD 1.5", "SD1.5", "SD15", "Stable Diffusion v1.5"],
+      "filename_markers": ["stable diffusion v1 5", "stable diffusion 1 5", "sd15", "sd 1 5"],
+      "guidance": ["The Stable Diffusion v1.5 model card uses a short natural-language image description. It notes that training captions were mainly English and that non-English prompts work less well."],
+      "sources": ["https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5"]
+    },
+    {
+      "id": "sdxl",
+      "name": "SDXL",
+      "revision": "1",
+      "aliases": ["Stable Diffusion XL", "SDXL 1.0", "Stable Diffusion XL 1.0"],
+      "filename_markers": ["sdxl", "stable diffusion xl"],
+      "guidance": ["The SDXL 1.0 base model card demonstrates short natural-language descriptions of subjects, actions and settings. Fine-tuned checkpoints may have different prompting conventions."],
+      "sources": ["https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"]
+    },
+    {
+      "id": "pony-v6-xl",
+      "name": "Pony Diffusion V6 XL",
+      "revision": "1",
+      "aliases": ["Pony V6", "Pony V6 XL"],
+      "filename_markers": ["pony diffusion v6", "pony v6", "ponydiffusionv6xl"],
+      "guidance": ["The Pony Diffusion V6 XL card describes a combination of natural language and tags, with the score prefix score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up.", "Its author says negative prompts are unnecessary in most cases. This guidance is specific to V6, not all Pony versions."],
+      "sources": ["https://civitai.com/models/257749/pony-diffusion-v6-xl"]
+    },
+    {
+      "id": "illustrious-xl-v0-1",
+      "name": "Illustrious XL v0.1",
+      "revision": "1",
+      "aliases": ["Illustrious XL", "Illustrious", "Illustrious XL 0.1"],
+      "filename_markers": ["illustrious xl", "illustriousxl"],
+      "guidance": ["The Illustrious XL v0.1 card shows comma-separated descriptive tags, supports quality tags, and recommends avoiding conflicting composition tags. It notes that the base model has no default style."],
+      "sources": ["https://huggingface.co/OnomaAIResearch/Illustrious-xl-early-release-v0"]
+    },
+    {
+      "id": "wan-2-2",
+      "name": "Wan2.2",
+      "revision": "1",
+      "aliases": ["Wan 2.2", "Wan 2 2"],
+      "filename_markers": ["wan2.2", "wan 2.2"],
+      "guidance": ["The Wan2.2 T2V-A14B card uses a natural-language description of subjects, action and setting; it recommends prompt extension to enrich details."],
+      "sources": ["https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B"]
+    },
+    {
+      "id": "flux-2",
+      "name": "FLUX.2",
+      "revision": "1",
+      "aliases": ["FLUX 2", "FLUX.2 dev", "FLUX.2 pro", "FLUX.2 max"],
+      "filename_markers": ["flux2", "flux 2"],
+      "guidance": ["The official FLUX.2 pro and max guide suggests describing subject, action, style and context, and quoting intended visible text with its placement.", "The pro and max guide says negative prompts are not supported; describe the desired result instead. Behavior can depend on the specific model and workflow."],
+      "sources": ["https://docs.bfl.ai/guides/prompting_guide_flux2"]
+    },
+    {
+      "id": "z-image",
+      "name": "Z-Image",
+      "revision": "1",
+      "aliases": ["Z Image", "Z-Image Turbo", "Z-Image Base"],
+      "filename_markers": ["z image", "zimage"],
+      "guidance": ["The Z-Image-Turbo team recommends detailed prompts and states that Turbo does not use negative prompts. The Z-Image base model supports negative prompting; do not transfer Turbo-specific behavior to the base."],
+      "sources": ["https://huggingface.co/Tongyi-MAI/Z-Image-Turbo", "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo/discussions/8"]
+    },
+    {
+      "id": "hunyuan-video",
+      "name": "HunyuanVideo",
+      "revision": "1",
+      "aliases": ["Hunyuan Video"],
+      "filename_markers": ["hunyuanvideo", "hunyuan video"],
+      "guidance": ["The HunyuanVideo text-to-video example describes an action and style in natural language. Its prompt rewrite documentation discusses composition, lighting and camera movement, while noting rewritten prompts can lose semantic details."],
+      "sources": ["https://huggingface.co/tencent/HunyuanVideo"]
+    },
+    {
+      "id": "ltx-2",
+      "name": "LTX-2",
+      "revision": "1",
+      "aliases": ["LTX 2", "LTX-Video 2"],
+      "filename_markers": ["ltx 2", "ltx2", "ltx video 2"],
+      "guidance": ["The official LTX-2 repository recommends a literal, chronological description in a single paragraph, starting with the main action and including relevant movement, appearance, environment, camera, lighting and colors.", "LTX-2 can generate synchronized audio and video. The model card's non-distilled example uses a negative prompt; behavior varies by pipeline and checkpoint."],
+      "sources": ["https://github.com/Lightricks/LTX-2", "https://huggingface.co/Lightricks/LTX-2"]
+    },
+    {
+      "id": "minimax-h3",
+      "name": "MiniMax H3",
+      "revision": "1",
+      "aliases": ["MiniMax-H3", "MiniMax H3 Base"],
+      "filename_markers": ["minimax h3", "minimaxh3"],
+      "guidance": ["MiniMax H3 is an audio-video generation system. Its official text/keyframe guide describes three sections: integrated_multimodal_description, overall_soundscape and non_diegetic_music.", "For these modes the guide preserves spoken words and visible text verbatim and describes visible or audible details. Reference modes have distinct instructions."],
+      "sources": ["https://huggingface.co/MiniMaxAI/MiniMax-H3", "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md"]
+    },
+    {
+      "id": "flux-1",
+      "name": "FLUX.1",
+      "revision": "1",
+      "aliases": ["FLUX 1", "FLUX.1 dev", "FLUX.1 schnell"],
+      "filename_markers": ["flux1", "flux 1"],
+      "guidance": ["The official FLUX.1 text-to-image example uses a natural-language description of a subject and visible text."],
+      "sources": ["https://github.com/black-forest-labs/flux/blob/main/docs/text-to-image.md"]
+    }
+  ]
+}

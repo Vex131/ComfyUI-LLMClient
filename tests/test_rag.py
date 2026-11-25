@@ -1,11 +1,15 @@
+import os
+import sys
 import tempfile
 import unittest
-import sys
-import os
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+# Import the native extension outside patch.dict(sys.modules): rollback would
+# otherwise unload it, and NumPy cannot be initialized twice on Python 3.13.
+import numpy as np  # noqa: F401
 
 from providers import rag
 

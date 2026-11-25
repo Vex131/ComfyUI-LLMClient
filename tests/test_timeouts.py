@@ -1,18 +1,18 @@
 import asyncio
-import json
 import importlib.util
-from pathlib import Path
+import json
 import sys
 import tempfile
-from types import ModuleType, SimpleNamespace
 import unittest
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import agent, client, context, memory, rag, stats
+from providers import agent, client, context, memory, rag, stats, workflow_context
 
 
 def load_nodes():
@@ -27,7 +27,8 @@ def load_nodes():
         Boolean=SimpleNamespace(Input=field),
         Image=SimpleNamespace(Input=field), Combo=SimpleNamespace(Input=field),
         Custom=lambda name: SimpleNamespace(Input=field, Output=field),
-        Hidden=SimpleNamespace(unique_id="UNIQUE_ID"),
+        Hidden=SimpleNamespace(unique_id="UNIQUE_ID", prompt="PROMPT", dynprompt="DYNPROMPT",
+                               extra_pnginfo="EXTRA_PNGINFO"),
     )
     names = (
         "timeout_test", "timeout_test.nodes", "timeout_test.providers",
@@ -43,11 +44,13 @@ def load_nodes():
     modules["timeout_test.providers"].agent = agent
     modules["timeout_test.providers"].rag = rag
     modules["timeout_test.providers"].memory = memory
+    modules["timeout_test.providers"].workflow_context = workflow_context
     modules["timeout_test.providers"].webfetch = MagicMock()
     modules["timeout_test.providers"].websearch = MagicMock()
     modules["timeout_test.nodes.provider"].LLMProviderType = SimpleNamespace(Input=field)
     modules["timeout_test.nodes.agent_config"].LLMAgentConfigType = SimpleNamespace(Input=field)
     modules["timeout_test.nodes.rag"].LLMDocumentsType = SimpleNamespace(Input=field, Output=field)
+    modules["timeout_test.nodes.assets"].workflow_identity = lambda category, name: {}
     modules["comfy"].model_management = modules["comfy.model_management"]
     modules["comfy.model_management"].processing_interrupted = lambda: False
     modules["comfy.model_management"].throw_exception_if_processing_interrupted = lambda: None
@@ -94,16 +97,19 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                              String=SimpleNamespace(Input=field), Combo=SimpleNamespace(Input=field),
                              Boolean=SimpleNamespace(Input=field), Int=SimpleNamespace(Input=field),
                              Custom=lambda name: SimpleNamespace(Output=field),
-                             NodeOutput=lambda *values: values)
+                             NodeOutput=lambda *values: values,
+                             Hidden=SimpleNamespace(unique_id="UNIQUE_ID", prompt="PROMPT"))
         modules = {name: ModuleType(name) for name in
-                   ("cfg_test", "cfg_test.nodes", "cfg_test.nodes.rag", "comfy_api", "comfy_api.latest")}
+                   ("cfg_test", "cfg_test.nodes", "cfg_test.nodes.rag", "cfg_test.providers",
+                    "comfy_api", "comfy_api.latest")}
         modules["cfg_test.nodes.rag"].LLMRagConfigType = SimpleNamespace(Input=field)
+        modules["cfg_test.providers"].workflow_context = workflow_context
         modules["comfy_api.latest"].io = io
         spec = importlib.util.spec_from_file_location(
             "cfg_test.nodes.agent_config", Path(__file__).resolve().parents[1] / "nodes" / "agent_config.py")
         module = importlib.util.module_from_spec(spec)
-        with patch.dict(sys.modules, modules):
-            spec.loader.exec_module(module)
+        self.enterContext(patch.dict(sys.modules, modules))
+        spec.loader.exec_module(module)
         node = module.LLMAgentConfig
         switch = next(item for item in node.define_schema().inputs if item.name == "allow_local_web")
         self.assertFalse(switch.default)

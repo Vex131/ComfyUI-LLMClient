@@ -74,6 +74,63 @@ function setButtonLabel(button, text) {
     }
 }
 
+// Restore by name after LiteGraph's positional restoration, which otherwise shifts
+// later values when controls are inserted or removed.
+app.registerExtension({
+    name: "LLMClient.WorkflowMigration",
+    nodeCreated(node) {
+        const agent = node.comfyClass === "LLMAgentConfig";
+        if (!agent && node.comfyClass !== "LLMChat") return;
+        const marker = agent ? "llmclient_agent_config_layout" : "llmclient_chat_layout";
+        let notice;
+        const showNotice = () => {
+            const preference = node.properties?.llmclient_legacy_target_model;
+            if (preference === undefined || notice || !node.addWidget) return;
+            notice = node.addWidget("text", "Legacy workflow preference",
+                `Previously manual: ${preference || "(empty)"}. Move this preference to your prompt if needed; it is no longer applied automatically.`,
+                () => {}, {});
+            notice.serialize = false;
+            node.setDirtyCanvas?.(true, true);
+        };
+        const configured = node.onConfigure;
+        node.onConfigure = function (info, ...args) {
+            const result = configured?.call(this, info, ...args);
+            const version = info?.properties?.[marker];
+            if (version !== 2) {
+                const positional = Array.isArray(info?.widgets_values) ? info.widgets_values : [];
+                const named = { ...(info?.widgets_values && !Array.isArray(info.widgets_values) ? info.widgets_values : {}),
+                    ...info?.widgets_values_named };
+                const names = agent
+                    ? (version === 1
+                        ? ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "workflow_tool", "workflow_context", "target_model"]
+                        : ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool", "tool_mode", "max_iterations", "allow_local_web", "workflow_tool", "workflow_context", "target_model"])
+                    : ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate", "system_prompt", "memory", "sessions", "workflow_context", "target_model"];
+                const values = Object.fromEntries(names.map((name, i) => [name, positional[i]]));
+                Object.assign(values, named);
+                for (const name of names) {
+                    const widget = getWidget(node, name);
+                    if (widget && values[name] !== undefined) widget.value = values[name];
+                }
+                if (agent && values.allow_local_web === undefined)
+                    getWidget(node, "allow_local_web").value = false;
+                const tool = getWidget(node, "inspect_workflow_tool");
+                if (tool) tool.value = values.inspect_workflow_tool ?? (values.workflow_tool === true);
+                const context = getWidget(node, "include_workflow_context");
+                if (context) context.value = values.include_workflow_context ?? (values.workflow_context === "auto");
+                node.properties ||= {};
+                if (values.workflow_context === "manual")
+                    node.properties.llmclient_legacy_target_model = values.target_model ?? "";
+            }
+            node.properties ||= {};
+            node.properties[marker] = 2;
+            showNotice();
+            return result;
+        };
+        node.properties ||= {};
+        node.properties[marker] = 2;
+    },
+});
+
 async function testConnection(node, button, prefix) {
     const baseUrl = getWidget(node, "base_url")?.value ?? "";
 
@@ -131,6 +188,12 @@ app.registerExtension({
         const local = getWidget(node, "allow_local_web");
         if (!web || !local) return;
         const widgets = node.widgets || [];
+        const assets = getWidget(node, "assets_tool");
+        const inspect = getWidget(node, "inspect_workflow_tool");
+        if (assets && inspect && widgets.indexOf(inspect) !== widgets.indexOf(assets) + 1) {
+            widgets.splice(widgets.indexOf(inspect), 1);
+            widgets.splice(widgets.indexOf(assets) + 1, 0, inspect);
+        }
         const from = widgets.indexOf(local);
         if (from >= 0 && from !== widgets.indexOf(web) + 1) {
             widgets.splice(from, 1);
@@ -160,23 +223,9 @@ app.registerExtension({
         node.onConfigure = function (...args) {
             const result = configured?.apply(this, args);
             const info = args[0];
-            if (!info?.properties?.llmclient_agent_config_layout && Array.isArray(info?.widgets_values)) {
-                const oldNames = ["system_prompt", "output_format", "json_hint", "assets_tool",
-                    "web_tool", "tool_mode", "max_iterations", "allow_local_web"];
-                for (const [index, name] of oldNames.entries()) {
-                    const widget = getWidget(node, name);
-                    const value = info.widgets_values_named?.[name] ?? info.widgets_values[index]
-                        ?? (name === "allow_local_web" ? false : undefined);
-                    if (widget && value !== undefined) widget.value = value;
-                }
-            }
-            node.properties ||= {};
-            node.properties.llmclient_agent_config_layout = 1;
             refresh();
             return result;
         };
-        node.properties ||= {};
-        node.properties.llmclient_agent_config_layout = 1;
         refresh();
     },
 });

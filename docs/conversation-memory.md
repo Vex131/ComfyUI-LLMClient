@@ -32,6 +32,42 @@ especially for images and tool schemas. If the current
 input is too large, or a summary cannot fit, the node reports an error. With a
 fixed seed, ComfyUI may reuse a cached result; use `-1` to force a new run.
 
+### Workflow context and inspection
+
+Chat and Agent can attach workflow-aware data to a request without adding it to
+saved conversation memory. `inspect_workflow_tool` enables the Agent's
+on-demand tool; `include_workflow_context` separately enables automatic
+context on Chat or Agent Config. Both are disabled by default. A compact,
+deterministic instruction/context suffix is appended to the single effective
+system message (or used as the system message if none exists). No synthetic
+user message is created. It is not written to session history, transcript,
+node widgets, or compaction checkpoints; the configured widget text remains
+unchanged.
+
+Conversation decision history remains append-only: complete native or JSON
+tool-call/result pairs are preserved together. Static instructions identify
+old inspection exchanges as historical, while fresh inspection establishes
+current facts. Existing compaction continues to respect safe pair boundaries.
+Disabling `inspect_workflow_tool` stops new calls, but does not remove previously
+stored inspection results: complete historical exchanges can still be sent on
+later turns. Use a fresh conversation to exclude those stored results.
+Old workflow-awareness checkpoints are invalidated once using a version marker;
+new compatible version-2 checkpoints can be reused because their compaction
+boundaries refer to the same append-only history. Dynamic context is never persisted
+or summarized. Provider usage anchors are separate: they reuse measured input
+token counts only for a compatible outbound prefix. Anchor reuse remains disabled
+for workflow-aware or workflow-history sessions, even when a compaction checkpoint
+is reusable. Context budget is reserved
+before attachment; stats measure the actual outbound request.
+
+**Caching:** on the current ComfyUI executor, graph data is unavailable during
+input fingerprinting. Enabling workflow context on Chat, or either workflow
+option on Agent Config, therefore disables cached output reuse for those
+opted-in executions, even if the graph is unchanged. Disabled settings retain
+normal fixed-seed cache behavior. This is not a global cache disable and does
+not remove provider prompt/KV cache costs from a changed system prefix. See the
+[workflow context guide](workflow-context.md#cache-behavior) for details.
+
 On Windows with Python 3.13.7, the extension applies the targeted CPython
 gh-160429 transport-cleanup backport to the ComfyUI process. It leaves other
 Python versions and already-modified asyncio transports unchanged.

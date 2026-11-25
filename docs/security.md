@@ -42,3 +42,22 @@ can reach it can add or delete vault entries (existing keys are only ever
 read back masked). Do not store keys on a machine whose ComfyUI is
 exposed to an untrusted network (`--listen 0.0.0.0`), and be cautious
 running untrusted workflows on such a machine.
+
+## Workflow inspection and context
+
+Workflow inspection (`inspect_workflow_tool`) and automatic context
+(`include_workflow_context`) are independent opt-ins, both off by default.
+Inspection combines execution-time hidden prompt data on the server with a
+sanitized frontend graph projection when available; execution data is
+authoritative and the frontend snapshot supplements it. It exposes only
+selected identities, typed links, approved settings, and bounded topology. It does not return
+arbitrary prompt text, arbitrary node inputs, credentials, asset descriptions,
+trigger words, or sidecar contents. Recognized local asset metadata can provide
+an untrusted family hint; inferred family is not proof of architecture.
+
+When enabled, sanitized inspection results or temporary context are sent to the
+selected LLM provider. Treat filenames, model names, user text and family hints
+as untrusted data, and use a provider appropriate for that information. These
+features do not mutate graph widgets or saved workflows. See the
+[workflow context guide](workflow-context.md) for precisely what is included,
+what is excluded, bounded requests, and cache behavior.

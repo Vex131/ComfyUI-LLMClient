@@ -1,4 +1,5 @@
 from comfy_api.latest import io
+
 from .rag import LLMRagConfigType
 
 LLMAgentConfigType = io.Custom("LLM_AGENT_CONFIG")
@@ -38,10 +39,18 @@ class LLMAgentConfig(io.ComfyNode):
                             "with embedded metadata (description cards, trigger words) and sidecar card files",
                 ),
                 io.Boolean.Input(
+                    "inspect_workflow_tool", default=False,
+                    optional=True, tooltip="Allow read-only, sanitized workflow inspection. Results are sent to the selected LLM provider.",
+                ),
+                io.Boolean.Input(
                     "web_tool",
                     default=True,
                     tooltip="web_search / web_fetch: look up model cards, trigger words or docs online",
                 ),
+                io.Boolean.Input("allow_local_web", display_name="allow local network access",
+                                 default=False, optional=True,
+                                 tooltip="Allow web_fetch to access this computer and private networks. "
+                                          "Enable only for trusted workflows and networks."),
                 io.Combo.Input(
                     "tool_mode",
                     options=["auto", "native", "json"],
@@ -55,17 +64,24 @@ class LLMAgentConfig(io.ComfyNode):
                              tooltip="Maximum model/tool rounds per agent run before requesting a final answer."),
                 LLMRagConfigType.Input("rag_config", optional=True,
                                       tooltip="Connect LLM RAG Config when using documents."),
-                io.Boolean.Input("allow_local_web", display_name="allow local network access",
-                                 default=False, optional=True,
-                                 tooltip="Allow web_fetch to access this computer and private networks. "
-                                         "Enable only for trusted workflows and networks."),
+                io.Boolean.Input("include_workflow_context", default=False, optional=True, advanced=True,
+                                 tooltip="Include sanitized execution context sent to the provider."),
             ],
+            hidden=[io.Hidden.unique_id, io.Hidden.prompt],
             outputs=[LLMAgentConfigType.Output("agent_config", tooltip="Connect these instructions and tool settings to LLM Agent.")],
         )
 
     @classmethod
     def execute(cls, system_prompt, output_format, json_hint, assets_tool, web_tool, tool_mode,
-                max_iterations, rag_config=None, allow_local_web=False) -> io.NodeOutput:
+                 max_iterations, rag_config=None, allow_local_web=False, workflow_tool=None,
+                 workflow_context=None, target_model="", inspect_workflow_tool=None,
+                 include_workflow_context=None) -> io.NodeOutput:
+        from ..providers import workflow_context as wc
+        legacy = wc.legacy_settings_for(getattr(cls, "hidden", None))
+        if workflow_tool is None:
+            workflow_tool = legacy.get("workflow_tool", False)
+        if workflow_context is None:
+            workflow_context = legacy.get("workflow_context", "disabled")
         return io.NodeOutput(
             {
                 "system_prompt": system_prompt,
@@ -77,5 +93,21 @@ class LLMAgentConfig(io.ComfyNode):
                 "max_iterations": max_iterations,
                 "rag_config": rag_config,
                 "allow_local_web": allow_local_web,
+                "inspect_workflow_tool": wc.tool_enabled({"inspect_workflow_tool": inspect_workflow_tool}
+                                                         if inspect_workflow_tool is not None else {"workflow_tool": workflow_tool}),
+                "include_workflow_context": wc.include_context(include_workflow_context, workflow_context),
             }
         )
+
+    @classmethod
+    def fingerprint_inputs(cls, workflow_tool=None, workflow_context=None,
+                           inspect_workflow_tool=None, include_workflow_context=None, **kwargs):
+        from ..providers import workflow_context as wc
+        # Fingerprinting receives no dynamic prompt, so absent canonical inputs
+        # may hide legacy opt-ins that the host filtered out.
+        if ((inspect_workflow_tool is None and workflow_tool is None) or
+                (include_workflow_context is None and workflow_context is None)):
+            return float("nan")
+        tool = wc.tool_enabled({"inspect_workflow_tool": inspect_workflow_tool}
+                               if inspect_workflow_tool is not None else {"workflow_tool": workflow_tool})
+        return wc.cache_fingerprint(False, wc.include_context(include_workflow_context, workflow_context), tool)
