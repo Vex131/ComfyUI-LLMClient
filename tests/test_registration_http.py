@@ -39,7 +39,8 @@ class RegistrationHTTPTests(unittest.TestCase):
                         {"base_url": base, "model": "m"}, "hello",
                         {"tool_registration": "static", "tool_mode": "native",
                          "assets_tool": enabled, "web_tool": enabled},
-                        None, "medium", -1, None, "auto", entry, None, {"enabled": True})
+                         {"max_context": 100000, "max_output_tokens": 1000},
+                         "medium", -1, None, "auto", entry, None, {"enabled": True})
 
         app = web.Application()
         app.router.add_post("/v1/chat/completions", handler)
@@ -173,7 +174,7 @@ class RegistrationHTTPTests(unittest.TestCase):
                     self.assertNotEqual(off["messages"][1], on["messages"][1])
                     if mode != "json":
                         self.assertEqual(off["tools"], on["tools"])
-                        self.assertEqual(len(off["tools"]), 7 if strategy == "static" else 3)
+                        self.assertEqual(len(off["tools"]), 6 if strategy == "static" else 3)
                 if mode == "json":
                     self.assertNotIn("tools", on)
 

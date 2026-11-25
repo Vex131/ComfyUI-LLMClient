@@ -1,3 +1,5 @@
+import asyncio
+
 from comfy_api.latest import io
 
 from ..providers import rag
@@ -11,23 +13,26 @@ class LoadDocuments(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="LLMLoadDocuments",
-            display_name="Load Documents",
+            display_name="Load Files",
             category="LLM Client",
             inputs=[
-                io.String.Input("document_path", default="", tooltip="File or folder on the ComfyUI server; use the upload buttons for files on your device."),
+                io.String.Input("file_path", default="", optional=True, tooltip="File or folder on the ComfyUI server; use upload buttons for local files. Chat and direct Agent send full extracted text and source IDs to the generation provider; RAG sends retrieved passages and source IDs."),
+                io.String.Input("document_path", optional=True, advanced=True,
+                                tooltip="Legacy API alias for file_path."),
             ],
-            outputs=[LLMDocumentsType.Output("documents", tooltip="Connect to LLM Agent to enable document search.")],
+            outputs=[LLMDocumentsType.Output("files", tooltip="Connect to LLM Chat or LLM Agent.")],
         )
 
     @classmethod
-    def fingerprint_inputs(cls, document_path=None, **kwargs):
-        if document_path is None:
+    async def fingerprint_inputs(cls, file_path=None, document_path=None, **kwargs):
+        path = rag.compatible_value(file_path, document_path, "file_path", "document_path")
+        if path is None:
             return float("nan")
-        return rag.document_fingerprint(document_path)
+        return await asyncio.to_thread(rag.document_fingerprint, path)
 
     @classmethod
-    def execute(cls, document_path):
-        return io.NodeOutput({"document_path": document_path})
+    def execute(cls, file_path=None, document_path=None, **kwargs):
+        return io.NodeOutput({"file_path": rag.compatible_value(file_path, document_path, "file_path", "document_path")})
 
 
 class LLMRagConfig(io.ComfyNode):
@@ -51,13 +56,17 @@ class LLMRagConfig(io.ComfyNode):
                 io.Combo.Input("device", options=["GPU", "CPU"], default="GPU",
                                tooltip="Device used to compute document and query embeddings."),
             ],
-            outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config to configure document search.")],
+            outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config to search files. Retrieved passages and source IDs are sent to the generation provider.")],
         )
 
     @classmethod
-    def fingerprint_inputs(cls, embedding_model=None, **kwargs):
+    async def fingerprint_inputs(cls, embedding_model=None, **kwargs):
         if not isinstance(embedding_model, dict):
             return float("nan")
+        return await asyncio.to_thread(cls._fingerprint_model, embedding_model)
+
+    @staticmethod
+    def _fingerprint_model(embedding_model):
         try:
             path = rag.resolve_model(embedding_model["embedding_model"],
                                      embedding_model.get("embedding_model_path", ""))

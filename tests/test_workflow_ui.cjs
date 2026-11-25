@@ -251,3 +251,161 @@ test("old agent without local-web widget defaults it off after positional restor
     assert.equal(values(node).max_iterations, 17);
     assert.equal(values(node).inspect_workflow_tool, false);
 });
+
+test("file loader migrates positional and named paths and converted sockets without losing links", () => {
+    for (const saved of [
+        { widgets_values: ["input:old"] },
+        { widgets_values: { document_path: "input:old" } },
+        { widgets_values_named: { file_path: "input:old", document_path: "input:old" } },
+    ]) {
+        const path = { name: "file_path", value: "" };
+        const node = { comfyClass: "LLMLoadDocuments", widgets: [path], properties: {},
+            inputs: [{ name: "document_path", link: 17, widget: { name: "document_path" } }],
+            outputs: [{ name: "documents", type: "LLM_DOCUMENTS", links: [42] }] };
+        migration.nodeCreated(node);
+        node.onConfigure(saved);
+        assert.equal(path.value, "input:old");
+        assert.deepEqual(node.inputs, [{ name: "file_path", link: 17, widget: { name: "file_path" } }]);
+        assert.deepEqual(node.outputs, [{ name: "files", type: "LLM_DOCUMENTS", links: [42] }]);
+        const reopened = { comfyClass: "LLMLoadDocuments", widgets: [{ name: "file_path", value: "" }],
+            inputs: structuredClone(node.inputs), outputs: structuredClone(node.outputs) };
+        migration.nodeCreated(reopened);
+        reopened.onConfigure({ widgets_values: [path.value] });
+        assert.equal(reopened.widgets[0].value, "input:old");
+        assert.deepEqual(reopened.inputs, node.inputs);
+        assert.deepEqual(reopened.outputs, node.outputs);
+    }
+});
+
+test("conflicting named file paths are rejected rather than selected", () => {
+    const node = { comfyClass: "LLMLoadDocuments", widgets: [{ name: "file_path", value: "" }] };
+    migration.nodeCreated(node);
+    assert.throws(() => node.onConfigure({ widgets_values: { document_path: "old" },
+        widgets_values_named: { file_path: "new" } }), /Conflicting file_path and document_path/);
+    assert.equal(node.widgets[0].value, "");
+});
+
+test("agent documents socket is renamed in place preserving ordinal and links", () => {
+    const node = { comfyClass: "LLMAgent", inputs: [
+        { name: "model", link: 1 }, { name: "documents", link: 42 }, { name: "image", link: 9 },
+    ] };
+    migration.nodeCreated(node);
+    node.onConfigure({});
+    assert.deepEqual(node.inputs, [
+        { name: "model", link: 1 }, { name: "files", link: 42 }, { name: "image", link: 9 },
+    ]);
+});
+
+test("serialized file socket labels migrate without changing custom labels or titles", () => {
+    const loader = { comfyClass: "LLMLoadDocuments", title: "My loader",
+        widgets: [{ name: "file_path", value: "" }],
+        inputs: [{ name: "document_path", localized_name: "document_path", link: 12,
+            widget: { name: "document_path" } }],
+        outputs: [{ name: "documents", localized_name: "documents", links: [42] }] };
+    migration.nodeCreated(loader);
+    loader.onConfigure({ widgets_values: ["input:old"] });
+    assert.equal(loader.title, "My loader");
+    assert.deepEqual(loader.inputs[0], { name: "file_path", localized_name: "file_path", link: 12,
+        widget: { name: "file_path" } });
+    assert.deepEqual(loader.outputs[0], { name: "files", localized_name: "files", links: [42] });
+    const agent = { comfyClass: "LLMAgent", title: "My agent", inputs: [
+        { name: "documents", localized_name: "My references", link: 42 },
+    ] };
+    migration.nodeCreated(agent);
+    agent.onConfigure({});
+    assert.equal(agent.title, "My agent");
+    assert.deepEqual(agent.inputs[0], { name: "files", localized_name: "My references", link: 42 });
+    agent.inputs[0].localized_name = "documents";
+    agent.onConfigure({});
+    assert.equal(agent.inputs[0].localized_name, "files");
+    loader.outputs[0].localized_name = "My output";
+    loader.inputs[0].localized_name = "My path";
+    loader.onConfigure({});
+    assert.equal(loader.outputs[0].localized_name, "My output");
+    assert.equal(loader.inputs[0].localized_name, "My path");
+});
+
+test("duplicate legacy and canonical file sockets are rejected without altering links", () => {
+    for (const [comfyClass, inputs] of [
+        ["LLMAgent", [{ name: "documents", link: 1 }, { name: "files", link: 2 }]],
+        ["LLMLoadDocuments", [
+            { name: "document_path", link: 3, widget: { name: "document_path" } },
+            { name: "file_path", link: 4, widget: { name: "file_path" } },
+        ]],
+    ]) {
+        const original = structuredClone(inputs);
+        const node = { comfyClass, inputs: [], widgets: [{ name: "file_path", value: "" }] };
+        migration.nodeCreated(node);
+        node.inputs = inputs;
+        assert.throws(() => node.onConfigure({}), /Conflicting .* input sockets/);
+        assert.deepEqual(node.inputs, original);
+    }
+});
+
+test("API-only aliases are removed from new node UI and prompt serialization", () => {
+    const canonical = { name: "file_path", value: "input:files", options: {} };
+    const alias = { name: "document_path", value: "", options: {} };
+    const loader = { comfyClass: "LLMLoadDocuments", widgets: [canonical, alias],
+        inputs: [{ name: "file_path", link: 4, widget: { name: "file_path" } },
+            { name: "document_path", link: null, widget: { name: "document_path" } }] };
+    migration.nodeCreated(loader);
+    assert.deepEqual(loader.widgets.map(w => w.name), ["file_path"]);
+    assert.equal(alias.serialize, false);
+    assert.equal(alias.options.serialize, false);
+    assert.deepEqual(loader.inputs.map(i => i.name), ["file_path"]);
+    // Comfy graphToPrompt honors options.serialize, independently of workflow serialize.
+    const prompt = Object.fromEntries([canonical, alias].filter(w => w.options?.serialize !== false)
+        .map(w => [w.name, w.value]));
+    assert.deepEqual(prompt, { file_path: "input:files" });
+    loader.onConfigure({ widgets_values: ["input:old", "old button", "old folder button"] });
+    assert.equal(canonical.value, "input:old");
+    const agent = { comfyClass: "LLMAgent", inputs: [
+        { name: "model", link: 1 }, { name: "files", link: 42 }, { name: "sessions", link: null },
+        { name: "documents", link: null },
+    ] };
+    migration.nodeCreated(agent);
+    agent.onConfigure({});
+    assert.deepEqual(agent.inputs.map(i => [i.name, i.link]), [
+        ["model", 1], ["files", 42], ["sessions", null],
+    ]);
+});
+
+test("new Agent removes its API alias before appended widget-backed inputs", () => {
+    const inputs = [
+        { name: "model", link: null }, { name: "files", link: null },
+        { name: "documents", link: null },
+        ...["prompt", "vision", "seed", "memory", "sessions"].map(name => ({
+            name, link: null, widget: { name },
+        })),
+    ];
+    const node = { comfyClass: "LLMAgent", inputs };
+    migration.nodeCreated(node);
+    assert.deepEqual(node.inputs.map(input => input.name),
+        ["model", "files", "prompt", "vision", "seed", "memory", "sessions"]);
+    node.onConfigure({});
+    assert.equal(typeof node.onConfigure, "function");
+    // Loaded workflows still reject ambiguity instead of renumbering saved links.
+    node.inputs = [
+        { name: "files", link: 42 }, { name: "documents", link: null },
+        { name: "prompt", link: 43, widget: { name: "prompt" } },
+    ];
+    assert.throws(() => node.onConfigure({}), /Conflicting .* input sockets/);
+    assert.equal(node.inputs[2].link, 43);
+});
+
+test("current Chat example restores authoritative named values across host widget ordering", () => {
+    const example = JSON.parse(fs.readFileSync("examples/llm-chat-files-starter.json", "utf8"));
+    const info = example.nodes.find(node => node.type === "LLMChat");
+    const node = create("LLMChat");
+    load(node, info);
+    const restored = values(node);
+    for (const [name, value] of Object.entries(info.widgets_values_named))
+        assert.equal(restored[name], value, name);
+    assert.equal(restored.vision, "auto");
+    assert.equal(restored.seed, -1);
+    const reopened = create("LLMChat");
+    load(reopened, { properties: { ...node.properties },
+        widgets_values: node.widgets.map(widget => widget.value),
+        widgets_values_named: restored });
+    assert.deepEqual(values(reopened), restored);
+});

@@ -208,17 +208,20 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(aiohttp, "ClientSession", return_value=session), \
              patch.object(client, "resolve_key", return_value="key"), \
              patch.object(rag, "load_index", return_value=index) as build, \
+             patch.object(rag, "run_cpu_task", new_callable=AsyncMock, return_value=index) as cpu, \
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
             await node.execute(model, "question", documents={"document_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3}})
             build.assert_called_once_with("docs", "model", "GPU")
+            cpu.assert_not_awaited()
             dispatch = loop.call_args.kwargs["dispatcher"]
             self.assertEqual(await dispatch("search_documents", {"query": "search"}, session), "source passage")
             index.search.assert_called_once_with("search", 3)
             await node.execute(model, "question", documents={"document_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3,
                                                             "device": "CPU"}})
-            build.assert_called_with("docs", "model", "CPU")
+            cpu.assert_awaited_once_with(build, "docs", "model", "CPU")
+            build.assert_called_once_with("docs", "model", "GPU")
 
     async def test_non_dynamic_missing_rag_is_unavailable_not_authorized(self):
         node = load_nodes()["agent"].LLMAgent
@@ -228,6 +231,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         result = {"final": "ok", "reasoning": "", "messages": []}
         with patch.object(aiohttp, "ClientSession", return_value=session), \
              patch.object(client, "resolve_key", return_value=""), \
+             patch.object(rag, "extract_documents", return_value=[("a.txt", [("", "reference")])]), \
              patch.object(rag, "load_index") as load, \
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
             for strategy in ("static", "discovery"):
@@ -255,13 +259,57 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                     agent_config={"tool_registration": "static",
                                   "rag_config": {"embedding_model_path": "model", "top_k": 3}})
 
-    async def test_documents_require_rag_config(self):
+    async def test_documents_without_rag_are_direct(self):
         nodes = load_nodes()
-        with patch.object(client, "resolve_key", return_value="key"):
-            with self.assertRaisesRegex(ValueError, "LLM RAG Config"):
-                await nodes["agent"].LLMAgent.execute(
-                    {"base_url": "http://localhost", "model": "test"},
-                    "question", documents={"document_path": "docs"})
+        session = MagicMock()
+        session.__aenter__ = AsyncMock(return_value=session)
+        session.__aexit__ = AsyncMock(return_value=False)
+        with patch.object(aiohttp, "ClientSession", return_value=session), \
+             patch.object(client, "resolve_key", return_value="key"), \
+             patch.object(rag, "extract_documents", return_value=[("a.txt", [("", "reference")])]), \
+             patch.object(rag, "load_index") as index, \
+             patch.object(agent, "run_loop", new_callable=AsyncMock,
+                          return_value={"final": "ok", "reasoning": "", "messages": []}) as loop:
+            await nodes["agent"].LLMAgent.execute(
+                {"base_url": "http://localhost", "model": "test"},
+                "question", documents={"document_path": "docs"})
+            index.assert_not_called()
+            messages = await loop.call_args.kwargs["prepare_messages"](
+                [{"role": "user", "content": "question"}], [])
+            self.assertIn("reference", str(messages))
+
+    async def test_files_invalid_rag_never_falls_back(self):
+        node = load_nodes()["agent"].LLMAgent
+        with patch.object(client, "resolve_key", return_value=""), \
+             patch.object(rag, "extract_documents") as direct, \
+             patch.object(rag, "load_index") as index:
+            for strategy in ("dynamic", "static", "discovery"):
+                with self.assertRaisesRegex(ValueError, "Invalid LLM RAG Config"):
+                    await node.execute({"base_url": "http://localhost", "model": "m"}, "q",
+                                       files={"file_path": "a"}, agent_config={
+                                           "rag_config": {}, "tool_registration": strategy})
+            direct.assert_not_called()
+            index.assert_not_called()
+
+    async def test_chat_files_are_transient_and_budgeted(self):
+        node = load_nodes()["chat"].LLMChat
+        entry = {"messages": []}
+        session = MagicMock()
+        session.__aenter__ = AsyncMock(return_value=session)
+        session.__aexit__ = AsyncMock(return_value=False)
+        with patch.object(aiohttp, "ClientSession", return_value=session), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(rag, "extract_documents", return_value=[("a.txt", [("", "private data")])]), \
+             patch.object(client, "chat_stream", new_callable=AsyncMock, return_value=("ok", "")) as call:
+            await node._execute({"base_url": "http://localhost", "model": "m"}, "system", "question",
+                                None, {}, "auto", "medium", -1, entry, files={"file_path": "x"})
+            self.assertIn("private data", str(call.call_args.args[3]["messages"]))
+            self.assertNotIn("private data", json.dumps(entry))
+            await node._execute({"base_url": "http://localhost", "model": "m"}, "system", "question",
+                                None, {"max_context": 20}, "auto", "medium", -1, None,
+                                files={"file_path": "x"})
+            self.assertEqual(call.await_count, 2)
+            self.assertIn("private data", str(call.call_args.args[3]["messages"]))
 
     async def test_chat_and_agent_memory_conversations(self):
         nodes = load_nodes()
@@ -330,7 +378,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
             requests.append(payload)
             if "Summarize the earlier conversation" in str(payload["messages"][-1].get("content")):
                 return "summary", ""
-            return "reply " + "y" * 300, ""
+            return "reply " + "y" * 1200, ""
 
         config = {"max_context": 3000, "max_output_tokens": 300}
         policy = {"enabled": True, "strategy": "compaction", "buffer": "30%",
@@ -341,7 +389,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(client, "resolve_key", return_value="key"), \
              patch.object(client, "chat_stream", new_callable=AsyncMock, side_effect=stream):
             for i in range(4):
-                await chat.execute(model, "rules", str(i) + "x" * 300, model_config=config,
+                await chat.execute(model, "rules", str(i) + "x" * 1200, model_config=config,
                                    memory=True, sessions=session_id, context_management=policy)
             saved = json.loads(memory._session_path("chat", session_id).read_text(encoding="utf-8"))
             self.assertEqual(len(saved["messages"]), 8)

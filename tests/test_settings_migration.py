@@ -116,9 +116,9 @@ class ChatLegacySettingsTests(unittest.IsolatedAsyncioTestCase):
             await node.execute({"base_url": "http://localhost", "model": "m"}, "system", "prompt",
                                workflow_context="manual")
             self.assertIs(execute.call_args.args[-1], False)
-        self.assertTrue(math.isnan(node.fingerprint_inputs()))
-        self.assertFalse(node.fingerprint_inputs(include_workflow_context=False))
-        self.assertTrue(math.isnan(node.fingerprint_inputs(workflow_context="auto")))
+        self.assertTrue(math.isnan(await node.fingerprint_inputs()))
+        self.assertFalse(await node.fingerprint_inputs(include_workflow_context=False))
+        self.assertTrue(math.isnan(await node.fingerprint_inputs(workflow_context="auto")))
 
 
 if __name__ == "__main__":

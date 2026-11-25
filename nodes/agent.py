@@ -60,8 +60,8 @@ class LLMAgent(io.ComfyNode):
                                 tooltip="The task for the agent"),
                 LLMContextManagementType.Input("context_management", optional=True),
                 io.Image.Input("image", optional=True, tooltip="Optional image for a vision model; only the first image in a batch is used."),
-                LLMDocumentsType.Input("documents", optional=True,
-                                       tooltip="Connect a Load Documents node for document search."),
+                LLMDocumentsType.Input("files", optional=True,
+                                       tooltip="Without RAG config, full extracted text and source IDs are sent to the generation provider; with RAG, retrieved passages and source IDs are sent."),
                 io.Combo.Input(
                     "vision", options=["auto", "enabled", "disable"], default="auto", advanced=True,
                     tooltip="auto checks known capabilities; enabled forces image input; disable rejects connected images.",
@@ -77,7 +77,9 @@ class LLMAgent(io.ComfyNode):
                 io.Boolean.Input("memory", default=False, optional=True,
                                  tooltip="Save and continue the selected session in ComfyUI's user directory."),
                 io.String.Input("sessions", default="", advanced=True, optional=True,
-                                tooltip="Selected session; use the sessions menu to create or switch sessions."),
+                                 tooltip="Selected session; use the sessions menu to create or switch sessions."),
+                LLMDocumentsType.Input("documents", optional=True, advanced=True,
+                                       tooltip="Legacy API alias for files."),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[
@@ -94,7 +96,8 @@ class LLMAgent(io.ComfyNode):
     @classmethod
     async def execute(cls, model, prompt, agent_config=None, model_config=None, reasoning_effort="medium",
                       seed=-1, image=None, vision="auto", memory=False, sessions="",
-                      documents=None, context_management=None) -> io.NodeOutput:
+                      documents=None, context_management=None, files=None, **kwargs) -> io.NodeOutput:
+        documents = rag.compatible_value(files, documents, "files", "documents")
         run_stats = stats.RunStats((model_config or {}).get("max_context", -1),
                                    context.model_scope(model, reasoning_effort))
         if memory:
@@ -105,8 +108,35 @@ class LLMAgent(io.ComfyNode):
                                   seed, image, vision, None, documents, context_management, run_stats)
 
     @classmethod
-    def fingerprint_inputs(cls, memory=False, seed=-1, **kwargs):
-        return conversation_memory.fingerprint(memory, seed)
+    async def fingerprint_inputs(cls, memory=False, seed=-1, files=None, documents=None, agent_config=None, **kwargs):
+        return await asyncio.to_thread(cls._fingerprint_files, memory, seed, files, documents, agent_config)
+
+    @staticmethod
+    def _fingerprint_files(memory, seed, files, documents, agent_config):
+        fingerprint = conversation_memory.fingerprint(memory, seed)
+        descriptor = rag.compatible_value(files, documents, "files", "documents")
+        if descriptor is None:
+            return fingerprint
+        if not isinstance(descriptor, dict):
+            return float("nan")
+        file_fingerprint = rag.document_fingerprint(rag.descriptor_path(descriptor))
+        if isinstance(file_fingerprint, float):
+            return float("nan")
+        if agent_config is not None and not isinstance(agent_config, dict):
+            return float("nan")
+        rag_config = (agent_config or {}).get("rag_config")
+        if rag_config is None:
+            return (fingerprint, file_fingerprint)
+        if not isinstance(rag_config, dict):
+            return float("nan")
+        model_path = rag_config.get("embedding_model_path")
+        if not isinstance(model_path, str):
+            return float("nan")
+        model_fingerprint = rag.model_fingerprint(model_path)
+        if isinstance(model_fingerprint, float):
+            return float("nan")
+        return (fingerprint, file_fingerprint, model_fingerprint,
+                rag_config.get("device"), rag_config.get("top_k"))
 
     @classmethod
     async def _execute(cls, model, prompt, agent_config, model_config, reasoning_effort,
@@ -123,7 +153,7 @@ class LLMAgent(io.ComfyNode):
 
         registration = tool_registration.strategy(cfg.get("tool_registration", "dynamic"))
         system = cfg["system_prompt"] or DEFAULT_SYSTEM
-        system += tool_registration.guidance(registration, cfg["assets_tool"])
+        system += tool_registration.guidance(registration, cfg["assets_tool"], document_search=False)
         if cfg["output_format"] == "json":
             system += "\nRespond with ONLY a single valid JSON object as your final answer."
             if cfg["json_hint"]:
@@ -133,6 +163,7 @@ class LLMAgent(io.ComfyNode):
 
         messages = [{"role": "system", "content": system}]
         history = conversation_memory.messages(entry) if entry is not None else []
+        history_compactable = context.has_complete_older_turn(history)
         tool_enabled = wc.tool_enabled(cfg)
         include_context = wc.include_context(cfg.get("include_workflow_context"), cfg.get("workflow_context", "disabled"))
         aware = wc.enabled(include_context, tool_enabled)
@@ -161,23 +192,25 @@ class LLMAgent(io.ComfyNode):
             ]
         index = None
         top_k = None
-        if documents:
+        reference = None
+        if documents is not None:
             rag_config = cfg.get("rag_config")
-            if not rag_config:
-                if registration == "dynamic":
-                    raise ValueError("Connect LLM RAG Config to LLM Agent Config to search documents.")
+            path = rag.descriptor_path(documents)
+            if rag_config is None:
+                reference = context.file_reference(await asyncio.to_thread(rag.extract_documents, path))
             else:
-                try:
-                    index = await asyncio.to_thread(rag.load_index, documents["document_path"],
-                                                    rag_config["embedding_model_path"], rag_config.get("device", "GPU"))
-                    top_k = rag_config["top_k"]
-                except Exception as exc:
-                    interrupt_type = getattr(comfy.model_management, "InterruptProcessingException", ())
-                    if interrupt_type and isinstance(exc, interrupt_type):
-                        raise
-                    if registration == "dynamic":
-                        raise
-                    index = None
+                if (not isinstance(rag_config, dict) or
+                        not isinstance(rag_config.get("embedding_model_path"), str) or
+                        not rag_config["embedding_model_path"].strip() or
+                        isinstance(rag_config.get("top_k"), bool) or
+                        not isinstance(rag_config.get("top_k"), int) or
+                        not 1 <= rag_config["top_k"] <= 20 or
+                        rag_config.get("device", "GPU") not in ("GPU", "CPU")):
+                    raise ValueError("Invalid LLM RAG Config.")
+                device = rag_config.get("device", "GPU")
+                runner = rag.run_cpu_task if str(device).upper() == "CPU" else asyncio.to_thread
+                index = await runner(rag.load_index, path, rag_config["embedding_model_path"], device)
+                top_k = rag_config["top_k"]
             if index is not None and registration == "dynamic":
                 messages[0]["content"] += (
                     "\nDocument search is available. Use search_documents for relevant evidence; "
@@ -201,14 +234,28 @@ class LLMAgent(io.ComfyNode):
             active_policy = policy.event(allowed, cfg.get("allow_local_web") is True)
             if policy.latest(history) != active_policy[policy.MARKER]:
                 messages.append(active_policy)
+        signature_schemas = (registry.schemas(
+            tuple(definition.name for definition in registry.enumerate() if not definition.discovery))
+            if registration == "static" else schemas)
         representation_signature = tool_registration.representation_signature(
-            messages[0]["content"], registration, cfg["tool_mode"], schemas)
+            messages[0]["content"], registration, cfg["tool_mode"], signature_schemas)
         authorization_signature = tool_registration.authorization_signature(
             allowed, cfg.get("allow_local_web") is True)
         messages.append({"role": "user", "content": content})
 
         sampling = dict(model_config) if model_config else {}
         sampling["reasoning_effort"] = (reasoning_effort or "").strip() or "medium"
+        mandatory = messages[:1] + messages[current_turn_start:]
+        mandatory = context.attach_files(execution_context.attach(
+            policy.outbound(mandatory, active_policy)), reference)
+        def preflight_react():
+            projected = agent._react_messages(mandatory, schemas) if schemas else agent.project_native_history(mandatory)
+            context.validate_request(projected, None, sampling, context_management, reference, history_compactable)
+
+        if cfg["tool_mode"] == "json":
+            preflight_react()
+        else:
+            context.validate_request(mandatory, schemas, sampling, context_management, reference, history_compactable)
         max_tokens = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
         api = ComfyAPISync()
 
@@ -220,6 +267,7 @@ class LLMAgent(io.ComfyNode):
         async with aiohttp.ClientSession(timeout=timeout) as session:
             compactor = None
             prepare_messages = None
+            summary_overflow = False
             if context_management and context_management.get("enabled"):
                 prior_representation = entry.get("agent_representation_signature") if entry else None
                 checkpoint_compatible = (prior_representation == representation_signature if prior_representation
@@ -228,29 +276,22 @@ class LLMAgent(io.ComfyNode):
                                      entry.get("agent_authorization_signature") == authorization_signature)
                 compactor = context.Compactor(context_management, sampling,
                                               (wc.checkpoint_for(entry) if aware or historical else entry.get("context_checkpoint")) if entry and checkpoint_compatible else None,
-                                              entry.get("context_usage_anchor") if entry and not aware and not historical and anchor_compatible else None,
+                                              entry.get("context_usage_anchor") if entry and anchor_compatible else None,
                                               run_stats.model_key)
-                execution_context.reserve(compactor)
-                if active_policy:
-                    compactor.budget -= context.estimate_tokens([active_policy]) + 128
-                    if compactor.budget <= 1:
-                        raise ValueError("Tool policy exceeds the input budget; increase max_context.")
-                ordinary_budget = compactor.budget
-                react_reserve = (context.estimate_tokens(
-                    agent.REACT_SYSTEM + json.dumps(schemas, sort_keys=True, separators=(",", ":")))
-                    if schemas and cfg["tool_mode"] != "native" else 0)
+                def request_transform(view, tools):
+                    view = context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
+                    if not tools and schemas and cfg["tool_mode"] != "native":
+                        return agent._react_messages(view, schemas)
+                    if not tools and cfg["tool_mode"] != "native":
+                        return agent.project_native_history(view)
+                    return view
+                compactor.request_transform = request_transform
 
                 async def summarize(summary_messages, allowance, tools):
                     summary_messages = policy.outbound(summary_messages, active_policy)
                     if not tools and cfg["tool_mode"] != "native":
-                        projected = agent.project_native_history(summary_messages)
-                        allowance -= max(0, context.estimate_tokens(projected) -
-                                         context.estimate_tokens(summary_messages))
-                        if allowance <= 1:
-                            raise ValueError("Not enough context remains to generate a compaction summary.")
-                        summary_messages = projected
+                        summary_messages = agent.project_native_history(summary_messages)
                     payload = client.build_chat_payload(model_id, summary_messages, sampling, seed)
-                    payload["max_tokens"] = allowance
                     if tools:
                         payload["tools"] = list(tools)
                         payload["tool_choice"] = "none"
@@ -261,27 +302,54 @@ class LLMAgent(io.ComfyNode):
                     comfy.model_management.throw_exception_if_processing_interrupted()
                     return text
 
-                async def prepare_messages(full_messages, tools):
+                async def prepare_messages(full_messages, tools, force=False):
+                    nonlocal summary_overflow
                     compactor.anchor = run_stats.last_anchor() or compactor.anchor
-                    projection_reserve = 0
-                    if not tools and cfg["tool_mode"] != "native":
-                        active_view = (full_messages[:1] +
-                                       context.checkpoint_view(full_messages[1:], compactor.checkpoint))
-                        projection_reserve = sum(
-                            max(0, context.estimate_tokens(agent.project_native_history([message])) -
-                                context.estimate_tokens([message]))
-                            for message in active_view)
-                    compactor.budget = ordinary_budget - (react_reserve + projection_reserve if not tools else 0)
                     try:
-                        prepared = execution_context.attach(await compactor.prepare(full_messages, summarize, tools))
-                    finally:
-                        compactor.budget = ordinary_budget
-                    return policy.outbound(prepared, active_policy)
+                        if summary_overflow and not force:
+                            prepared = full_messages[:1] + context.checkpoint_view(full_messages[1:], compactor.checkpoint)
+                        else:
+                            prepared = await compactor.prepare(
+                                full_messages, summarize, tools, **({"force": True} if force else {}))
+                    except client.ContextOverflowError:
+                        if force:
+                            raise
+                        summary_overflow = True
+                        prepared = full_messages[:1] + context.checkpoint_view(full_messages[1:], compactor.checkpoint)
+                    prepared = execution_context.attach(prepared)
+                    return context.attach_files(policy.outbound(prepared, active_policy), reference)
 
-            if prepare_messages is None and (execution_context.messages or active_policy):
+            if prepare_messages is None and (execution_context.messages or active_policy or reference):
                 async def prepare_messages(full_messages, tools):
-                    return policy.outbound(execution_context.attach(full_messages), active_policy)
+                    return context.attach_files(policy.outbound(execution_context.attach(full_messages), active_policy), reference)
+            ordinary_prepare = prepare_messages
+            react_preflight_done = cfg["tool_mode"] != "auto" or not schemas
+
+            async def prepare_messages(full_messages, tools):
+                nonlocal react_preflight_done
+                if not tools and not react_preflight_done:
+                    preflight_react()
+                    react_preflight_done = True
+                return await ordinary_prepare(full_messages, tools) if ordinary_prepare else full_messages
+
             options = {"prepare_messages": prepare_messages} if prepare_messages else {}
+            if compactor is not None:
+                async def recover_messages(full_messages, tools):
+                    if summary_overflow:
+                        view = full_messages[:1] + context.checkpoint_view(full_messages[1:], compactor.checkpoint)
+                        return context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
+                    return await ordinary_prepare(full_messages, tools, force=True)
+                options["recover_messages"] = recover_messages
+            def measured_estimate(request_messages, tools=None):
+                compatible = (entry
+                              and entry.get("agent_representation_signature") == representation_signature
+                              and entry.get("agent_authorization_signature") == authorization_signature)
+                anchor = run_stats.last_anchor() or (entry.get("context_usage_anchor") if compatible else None)
+                return context.estimate_request(request_messages, tools, anchor, run_stats.model_key)
+
+            options["validate_request"] = lambda payload: context.validate_request(
+                payload["messages"], payload.get("tools"), sampling, context_management, reference,
+                history_compactable, getattr(compactor, "estimate", measured_estimate))
             result = await agent.run_loop(
                 session, base_url, api_key, model_id, messages,
                 sampling=sampling,
@@ -300,7 +368,11 @@ class LLMAgent(io.ComfyNode):
             if compactor is not None:
                 entry["context_checkpoint"] = compactor.checkpoint
                 entry["workflow_history_version"] = 2
-                entry["context_usage_anchor"] = run_stats.last_anchor() if not aware and not historical else None
+                entry["context_usage_anchor"] = run_stats.last_anchor()
+                entry["agent_representation_signature"] = representation_signature
+                entry["agent_authorization_signature"] = authorization_signature
+            else:
+                entry["context_usage_anchor"] = run_stats.last_anchor()
                 entry["agent_representation_signature"] = representation_signature
                 entry["agent_authorization_signature"] = authorization_signature
             conversation_memory.append(entry, result["messages"][current_turn_start:])

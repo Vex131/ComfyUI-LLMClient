@@ -11,7 +11,8 @@ class RegistryTests(unittest.IsolatedAsyncioTestCase):
     async def test_strategy_surface_and_extension_definitions(self):
         registry = ToolRegistry(ToolContext(config={"web_tool": False}))
         registry.register(ToolDefinition("custom", "Custom", {}, handler=lambda r, a, s: "ok"))
-        self.assertEqual(tuple(regular_names) + ("custom",), registration.names("static", registry))
+        self.assertEqual(tuple(name for name in regular_names if name != "search_documents") + ("custom",),
+                         registration.names("static", registry))
         self.assertEqual(tuple(discovery_names), registration.names("discovery", registry))
         self.assertNotIn("web_search", registration.names("dynamic", registry))
         self.assertIn("custom", registration.names("dynamic", registry))

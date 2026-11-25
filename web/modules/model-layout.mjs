@@ -47,6 +47,11 @@ app.registerExtension({
                 if (timeout && typeof oldTimeout === "number") timeout.value = oldTimeout;
                 if (output && typeof oldOutput === "number") output.value = oldOutput;
                 if (legacyOutput && typeof oldLegacyOutput === "number") legacyOutput.value = oldLegacyOutput;
+            } else if (layout === 3) {
+                for (const [name, value] of Object.entries(info?.widgets_values_named || {})) {
+                    const widget = getWidget(node, name);
+                    if (widget && value !== undefined) widget.value = value;
+                }
             }
             node.properties ||= {};
             node.properties.llmclient_model_config_layout = 3;
