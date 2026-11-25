@@ -170,10 +170,8 @@ class RequestContext:
         return result
 
     def reserve(self, compactor):
-        if self.messages:
+        if self.messages and compactor.budget is not None:
             compactor.budget -= estimate_tokens(self.messages) + 128 * len(self.messages)
-            if compactor.budget <= 1:
-                raise ValueError("Workflow context exceeds the input budget; disable it or increase max_context.")
 
 
 def has_historical_inspection(messages):

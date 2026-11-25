@@ -1,5 +1,6 @@
 import ipaddress
 import json
+import re
 from contextlib import AsyncExitStack, asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -21,6 +22,43 @@ _PRIVATE_NETWORKS = (
     ipaddress.ip_network("fc00::/7"),
     ipaddress.ip_network("fe80::/10"),
 )
+
+
+def normalize_usage(usage):
+    """Normalize provider usage while retaining unknown breakdowns as unknown."""
+    def number(value):
+        return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+    result = dict(usage)
+    raw_details = result.get("prompt_tokens_details")
+    details = dict(raw_details) if isinstance(raw_details, dict) else {}
+    for target, aliases in (
+        ("cached_tokens", ("prompt_cache_hit_tokens", "cached_tokens", "cache_read_input_tokens")),
+        ("cache_write_tokens", ("cache_created_input_tokens", "cache_creation_input_tokens")),
+    ):
+        if number(details.get(target)) is None:
+            for alias in aliases:
+                value = number(result.get(alias))
+                if value is not None:
+                    details[target] = value
+                    break
+    if details:
+        result["prompt_tokens_details"] = details
+    noncached = number(result.get("input_tokens"))
+    if number(result.get("prompt_tokens")) is None and noncached is not None:
+        result["noncached_input_tokens"] = noncached
+        read, write = number(details.get("cached_tokens")), number(details.get("cache_write_tokens"))
+        if read is not None and write is not None:
+            result["prompt_tokens"] = noncached + read + write
+    if number(result.get("completion_tokens")) is None and number(result.get("output_tokens")) is not None:
+        result["completion_tokens"] = result["output_tokens"]
+    raw_completion = result.get("completion_tokens_details")
+    completion = dict(raw_completion) if isinstance(raw_completion, dict) else {}
+    if number(completion.get("reasoning_tokens")) is None and number(result.get("reasoning_tokens")) is not None:
+        completion["reasoning_tokens"] = result["reasoning_tokens"]
+    if completion:
+        result["completion_tokens_details"] = completion
+    return result
 
 
 def normalize_root(base_url: str) -> str:
@@ -82,7 +120,53 @@ def provider_connection_error(url: str) -> RuntimeError:
         "and the provider URL is correct.".format(address))
 
 
+class ContextOverflowError(RuntimeError):
+    """The provider rejected a request because its context limit was exceeded."""
+
+
+def _context_overflow(status: int, detail: str) -> bool:
+    if status not in (400, 413, 422):
+        return False
+    try:
+        data = json.loads(detail)
+    except (TypeError, ValueError):
+        data = detail
+    error = data.get("error", data) if isinstance(data, dict) else data
+    if isinstance(error, dict):
+        codes = (error.get("code"), error.get("type"))
+        if any(isinstance(code, str) and code.lower() in {
+            "context_length_exceeded", "context_window_exceeded",
+            "max_context_length_exceeded", "prompt_too_long", "exceed_context_size_error",
+        } for code in codes):
+            return True
+        error = error.get("message", "")
+    if not isinstance(error, str):
+        return False
+    return bool(re.search(
+        r"\b(?:maximum|max)\s+context\s+(?:length|window|size)\b.{0,160}"
+        r"\b(?:exceed(?:ed|s)?|too (?:long|large)|you requested|your request(?:ed)?|over (?:the )?limit)\b"
+        r"|\bcontext\s+(?:length|window|size)\b.{0,100}\b(?:exceed(?:ed|s)?|too (?:long|large))\b"
+        r"|\b(?:prompt|input)\s+(?:is\s+)?too\s+long\b.{0,100}\b(?:token|context)"
+        r"|\brequest\s*\(\s*\d+\s+tokens?\s*\)\s+exceeds\s+the\s+available\s+context\s+size\b",
+        error, re.IGNORECASE | re.DOTALL))
+
+
 def provider_http_error(status: int, detail: str) -> RuntimeError:
+    if _context_overflow(status, detail):
+        metrics = []
+        try:
+            data = json.loads(detail)
+            error = data.get("error", data) if isinstance(data, dict) else {}
+            if isinstance(error, dict):
+                for key, label in (("n_prompt_tokens", "prompt tokens"), ("n_ctx", "context limit")):
+                    value = error.get(key)
+                    if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= 10**12:
+                        metrics.append("{} {}".format(label, value))
+        except (TypeError, ValueError):
+            pass
+        return ContextOverflowError(
+            "Max context reached{}. Reduce the conversation or input size and try again.".format(
+                " (" + ", ".join(metrics) + ")" if metrics else ""))
     advice = {
         401: "Check the provider API key.",
         403: "Check the API key's permissions and provider access.",
@@ -215,6 +299,8 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
                 yield resp
                 return
             error = await resp.text()
+            if _context_overflow(resp.status, error):
+                raise provider_http_error(resp.status, error)
             lower = error.lower()
             unsupported = any(word in lower for word in (
                 "unsupported", "not supported", "unknown", "unexpected", "extra", "unrecognized", "not allowed"))

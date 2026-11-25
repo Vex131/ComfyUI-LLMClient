@@ -1,10 +1,11 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+import json
 
 import aiohttp
 
-from providers.client import provider_http_error, stream_post
+from providers.client import ContextOverflowError, provider_http_error, stream_post
 from providers import agent, client
 
 
@@ -84,3 +85,130 @@ class ConnectionErrorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(TimeoutError, "timeout_seconds"):
             async with stream_post(session, "http://localhost/v1/chat/completions", "", {}):
                 raise TimeoutError()
+
+    def test_context_overflow_classification_is_narrow_and_safe(self):
+        details = [
+            json.dumps({"error": {"code": "context_length_exceeded", "message": "secret prompt"}}),
+            json.dumps({"error": {"message": "This model's maximum context length is 8192 tokens. "
+                                             "You requested 9000 tokens. secret prompt"}}),
+            "context window exceeded: secret prompt",
+        ]
+        for detail in details:
+            with self.subTest(detail=detail):
+                error = provider_http_error(400, detail)
+                self.assertIsInstance(error, ContextOverflowError)
+                self.assertTrue(str(error).startswith("Max context reached"))
+                self.assertNotIn("secret", str(error))
+        for status, detail in (
+            (401, details[0]), (429, details[1]), (500, details[2]),
+            (400, "CUDA out of memory"), (400, "invalid request"),
+            (400, "tools not supported"), (400, "vision not supported"),
+            (400, "request timed out"), (400, "maximum output tokens invalid"),
+            (400, "maximum context length must be a positive number of tokens"),
+        ):
+            with self.subTest(status=status, detail=detail):
+                self.assertNotIsInstance(provider_http_error(status, detail), ContextOverflowError)
+
+    def test_llama_context_error_preserves_only_safe_numeric_metrics(self):
+        detail = json.dumps({"error": {"type": "exceed_context_size_error",
+            "message": "secret request (14143 tokens) exceeds the available context size (8192 tokens)",
+            "n_prompt_tokens": 14143, "n_ctx": 8192, "other": "secret"}})
+        error = provider_http_error(400, detail)
+        self.assertIsInstance(error, ContextOverflowError)
+        self.assertIn("prompt tokens 14143", str(error))
+        self.assertIn("context limit 8192", str(error))
+        self.assertNotIn("secret", str(error))
+        self.assertIsInstance(provider_http_error(400, "request (14143 tokens) exceeds the available context size (8192 tokens)"), ContextOverflowError)
+        self.assertNotIsInstance(provider_http_error(413, "request too large"), ContextOverflowError)
+
+    async def test_overflow_precedes_compatibility_retry(self):
+        class OverflowResponse(Response):
+            status = 400
+
+            async def text(self):
+                return json.dumps({"error": {"code": "context_length_exceeded",
+                                             "message": "unsupported stream_options secret"}})
+
+        post = MagicMock(return_value=OverflowResponse())
+        session = SimpleNamespace(post=post)
+        with self.assertRaises(ContextOverflowError):
+            async with stream_post(session, "http://localhost/v1/chat/completions", "key",
+                                   {"messages": [{"role": "user", "content": "full"}]},
+                                   request_usage=True):
+                pass
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer key")
+        self.assertEqual(post.call_args.kwargs["json"]["messages"][0]["content"], "full")
+
+    async def test_compatibility_retry_preserves_messages_and_authorization(self):
+        class Unsupported(Response):
+            status = 400
+
+            async def text(self):
+                return "stream_options not supported"
+
+        class Success(Response):
+            status = 200
+
+        requests = []
+        def post(*args, **kwargs):
+            requests.append((json.loads(json.dumps(kwargs["json"])), kwargs["headers"]))
+            return Unsupported() if len(requests) == 1 else Success()
+
+        messages = [{"role": "user", "content": "complete history"}]
+        async with stream_post(SimpleNamespace(post=post), "http://localhost/v1/chat/completions",
+                               "key", {"messages": messages}, request_usage=True):
+            pass
+        self.assertEqual(len(requests), 2)
+        self.assertIn("stream_options", requests[0][0])
+        self.assertNotIn("stream_options", requests[1][0])
+        for body, headers in requests:
+            self.assertEqual(body["messages"], messages)
+            self.assertEqual(headers["Authorization"], "Bearer key")
+
+    async def test_agent_propagates_overflow_without_fallback_or_closing_swallow(self):
+        error = ContextOverflowError("Max context reached: tools")
+        with patch.object(agent, "chat_turn", side_effect=error) as turn:
+            with self.assertRaises(ContextOverflowError):
+                await agent.run_loop(None, "", "", "m", [], tool_impls={"x": None})
+            self.assertEqual(turn.call_count, 1)
+        calls = [("", "", [{"id": "1", "name": "x", "arguments": "{}"}]), error]
+        with patch.object(agent, "chat_turn", side_effect=calls) as turn:
+            with self.assertRaises(ContextOverflowError):
+                await agent.run_loop(None, "", "", "m", [], tool_impls={"x": None},
+                                     max_iterations=1)
+            self.assertEqual(turn.call_count, 2)
+
+    async def test_agent_validates_final_react_and_closing_payloads(self):
+        validated = []
+        calls = [('{"tool":"x","args":{}}', "", []), ('{"final":"done"}', "", [])]
+        with patch.object(agent, "chat_turn", side_effect=calls) as turn:
+            await agent.run_loop(None, "", "", "m", [{"role": "user", "content": "q"}],
+                                 tool_impls={"x": None}, tool_mode="json", max_iterations=1,
+                                 validate_request=validated.append)
+        self.assertEqual(validated, [call.args[3] for call in turn.call_args_list])
+        self.assertEqual(len(validated), 2)
+        self.assertIn("Native tool-calling", validated[0]["messages"][0]["content"])
+        self.assertIn("Iteration budget exhausted", validated[1]["messages"][-1]["content"])
+
+    async def test_agent_validation_exception_prevents_request(self):
+        def reject(payload):
+            raise ContextOverflowError("Max context reached")
+
+        with patch.object(agent, "chat_turn") as turn:
+            with self.assertRaises(ContextOverflowError):
+                await agent.run_loop(None, "", "", "m", [], validate_request=reject)
+            turn.assert_not_called()
+
+    async def test_agent_closing_validation_exception_propagates(self):
+        def validate(payload):
+            if any("Iteration budget exhausted" in (m.get("content") or "")
+                   for m in payload["messages"]):
+                raise ContextOverflowError("Max context reached")
+
+        calls = [("", "", [{"id": "1", "name": "x", "arguments": "{}"}])]
+        with patch.object(agent, "chat_turn", side_effect=calls) as turn:
+            with self.assertRaises(ContextOverflowError):
+                await agent.run_loop(None, "", "", "m", [], tool_impls={"x": None},
+                                     max_iterations=1, validate_request=validate)
+            self.assertEqual(turn.call_count, 1)
