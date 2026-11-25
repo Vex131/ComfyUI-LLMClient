@@ -52,6 +52,20 @@ class LLMAgentConfig(io.ComfyNode):
                                  tooltip="Allow web_fetch to access this computer and private networks. "
                                           "Enable only for trusted workflows and networks."),
                 io.Combo.Input(
+                    "tool_registration",
+                    options=["dynamic", "static", "discovery"],
+                    default="dynamic",
+                    optional=True,
+                    advanced=True,
+                    tooltip="Dynamic: Advertise enabled and available tools only. Changing available tools may "
+                            "invalidate the conversation's cached prefix.\n"
+                            "Static: Advertise a stable catalog of tools. Current execution permissions are enforced "
+                            "separately to improve prefix stability during tool switching.\n"
+                            "Discovery: Advertise permanent discovery and execution tools. Discover regular tools "
+                            "on demand, reducing initial schema size at the cost of possible additional model calls. "
+                            "No guaranteed KV reuse.",
+                ),
+                io.Combo.Input(
                     "tool_mode",
                     options=["auto", "native", "json"],
                     default="auto",
@@ -75,7 +89,7 @@ class LLMAgentConfig(io.ComfyNode):
     def execute(cls, system_prompt, output_format, json_hint, assets_tool, web_tool, tool_mode,
                  max_iterations, rag_config=None, allow_local_web=False, workflow_tool=None,
                  workflow_context=None, target_model="", inspect_workflow_tool=None,
-                 include_workflow_context=None) -> io.NodeOutput:
+                 include_workflow_context=None, tool_registration="dynamic") -> io.NodeOutput:
         from ..providers import workflow_context as wc
         legacy = wc.legacy_settings_for(getattr(cls, "hidden", None))
         if workflow_tool is None:
@@ -89,6 +103,7 @@ class LLMAgentConfig(io.ComfyNode):
                 "json_hint": json_hint,
                 "assets_tool": assets_tool,
                 "web_tool": web_tool,
+                "tool_registration": tool_registration if tool_registration in ("dynamic", "static", "discovery") else "dynamic",
                 "tool_mode": tool_mode,
                 "max_iterations": max_iterations,
                 "rag_config": rag_config,

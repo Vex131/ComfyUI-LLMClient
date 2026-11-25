@@ -1,0 +1,37 @@
+{
+  "last_node_id": 2,
+  "last_link_id": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LLMRagConfig",
+      "pos": [20, 20],
+      "size": [320, 180],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [{"name": "rag_config", "type": "LLM_RAG_CONFIG", "links": [1], "slot_index": 0}],
+      "properties": {},
+      "widgets_values": ["Small | MiniLM-L6-v2 | 23M params | ~91 MB", 5, "CPU"]
+    },
+    {
+      "id": 2,
+      "type": "LLMAgentConfig",
+      "pos": [400, 20],
+      "size": [400, 450],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [{"name": "rag_config", "type": "LLM_RAG_CONFIG", "link": 1}],
+      "outputs": [{"name": "agent_config", "type": "LLM_AGENT_CONFIG", "links": null, "slot_index": 0}],
+      "properties": {"llmclient_agent_config_layout": 2, "llmclient_legacy_target_model": "previous preference"},
+      "widgets_values": ["V2 system prompt", "json", "answer", false, true, false, true, "native", 13, true]
+    }
+  ],
+  "links": [[1, 1, 0, 2, 0, "LLM_RAG_CONFIG"]],
+  "groups": [],
+  "config": {},
+  "extra": {},
+  "version": 0.4
+}

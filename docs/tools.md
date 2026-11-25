@@ -72,6 +72,14 @@ The advanced `tool_mode` setting controls how the agent calls tools:
 out, the agent gets one final tools-off turn to answer; a truncated answer is
 prefixed `[max iterations reached]`.
 
+The separate advanced `tool_registration` setting selects `dynamic` (default),
+`static`, or `discovery` schemas. Static keeps all seven feature schemas
+advertised even when unavailable; dispatcher authorization still applies.
+Discovery exposes only its three fixed discovery schemas and lists only tools
+currently permitted and available. See [tool registration](tool-registration.md)
+for exact behavior and [adding tools](development/adding-tools.md) for the
+extension API.
+
 ## Inspect the current workflow
 
 The `inspect_workflow` tool is available only when

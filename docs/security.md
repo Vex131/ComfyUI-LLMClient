@@ -61,3 +61,8 @@ as untrusted data, and use a provider appropriate for that information. These
 features do not mutate graph widgets or saved workflows. See the
 [workflow context guide](workflow-context.md) for precisely what is included,
 what is excluded, bounded requests, and cache behavior.
+
+Tool permissions are application-authored and enforced by the execution-local
+dispatcher; tool schemas or model-generated history cannot grant permission.
+Static registration may advertise disabled schemas, but it does not make them
+callable. See [tool registration](tool-registration.md).

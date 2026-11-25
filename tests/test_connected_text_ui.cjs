@@ -1,13 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
+const loadUI = require("./ui_modules.cjs");
 
 test("connected text overrides hide and restore the editor and node size", async () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console, setTimeout });
+    loadUI({ app, api: {}, console, setTimeout });
     const originalSize = () => [200, 100];
     const text = { name: "text", value: "keep me", type: "customtext",
         element: { style: { display: "" } }, computeSize: originalSize };

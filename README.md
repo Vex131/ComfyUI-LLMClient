@@ -115,6 +115,10 @@ for connections and server support.
 See the [node reference](docs/nodes.md), [agent tools](docs/tools.md),
 [model management](docs/model-management.md), and
 [security documentation](docs/security.md) for details.
+For tool-registration modes and extension guidance, see
+[tool registration](docs/tool-registration.md),
+[architecture](docs/architecture.md), and
+[developer guides](docs/development/adding-tools.md).
 
 ## Examples
 

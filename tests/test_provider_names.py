@@ -27,7 +27,7 @@ def load_routes(store):
     modules = {"server": server, "name_test": package, "name_test.providers": providers,
                "name_test.config": config}
     with patch.dict(sys.modules, modules):
-        spec = importlib.util.spec_from_file_location("name_test.routes", Path(__file__).resolve().parents[1] / "routes.py")
+        spec = importlib.util.spec_from_file_location("name_test.api.routes", Path(__file__).resolve().parents[1] / "api" / "routes.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
     return module

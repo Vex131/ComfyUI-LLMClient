@@ -52,7 +52,9 @@ Purpose and tools for the LLM Agent.
   workflow-dependent tasks because the Agent can request only relevant details.
 - `include_workflow_context` — advanced Boolean, off by default; adds compact
   execution context to the request without an agent tool loop.
-- `tool_mode` and `max_iterations` — advanced tool-calling settings.
+- `tool_registration`, `tool_mode`, and `max_iterations` — advanced
+  registration and tool-calling settings. Registration defaults to `dynamic`;
+  see [tool registration](tool-registration.md) for the three modes.
 
 See [agent tools](tools.md) for available tools, configuration, and security.
 See the [workflow context guide](workflow-context.md) for inspection schemas,

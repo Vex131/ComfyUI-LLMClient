@@ -1,16 +1,15 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
+const loadUI = require("./ui_modules.cjs");
 
 const extensions = [];
-vm.runInNewContext(fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, ""),
-    { app: { registerExtension: e => extensions.push(e) }, api: {}, console, setTimeout });
+loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, console, setTimeout });
 const migration = extensions.find(e => e.name === "LLMClient.WorkflowMigration");
 const web = extensions.find(e => e.name === "LLMClient.AgentWebAccess");
 // Comfy's v1 object-info groups required inputs before optional inputs.
 const agentNames = ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool",
-    "tool_mode", "max_iterations", "inspect_workflow_tool", "allow_local_web", "include_workflow_context"];
+    "tool_mode", "max_iterations", "inspect_workflow_tool", "allow_local_web", "tool_registration", "include_workflow_context"];
 const chatNames = ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate",
     "system_prompt", "memory", "sessions", "include_workflow_context"];
 function create(comfyClass) {
@@ -42,6 +41,81 @@ function fixture(name, type) {
     return { workflow, info, node };
 }
 
+test("optional host controls are visually reordered before positional serialization", () => {
+    const node = create("LLMAgentConfig");
+    assert.deepEqual(node.widgets.map(w => w.name), [
+        "system_prompt", "output_format", "json_hint", "assets_tool", "inspect_workflow_tool",
+        "web_tool", "allow_local_web", "tool_registration", "tool_mode", "max_iterations",
+        "include_workflow_context",
+    ]);
+});
+
+test("version 2 agent migrates positional and named values without shifting", () => {
+    for (const named of [undefined, { web_tool: false, tool_registration: "discovery" }]) {
+        const node = create("LLMAgentConfig");
+        load(node, { properties: { llmclient_agent_config_layout: 2, llmclient_legacy_target_model: "kept" },
+            widgets_values: ["prompt", "json", "keys", false, true, true, true, "native", 13, true],
+            widgets_values_named: named });
+        const v = values(node);
+        assert.equal(v.tool_registration, named ? "discovery" : "dynamic");
+        assert.equal(v.tool_mode, "native");
+        assert.equal(v.max_iterations, 13);
+        assert.equal(v.inspect_workflow_tool, true);
+        assert.equal(v.web_tool, !named);
+        assert.equal(v.allow_local_web, true);
+        assert.equal(v.include_workflow_context, true);
+        assert.equal(node.properties.llmclient_legacy_target_model, "kept");
+        assert.equal(node.inputs[0].link, 42);
+        const saved = node.widgets.filter(w => w.serialize !== false).map(w => w.value);
+        const next = create("LLMAgentConfig");
+        load(next, { properties: { ...node.properties }, widgets_values: saved });
+        assert.deepEqual(values(next), v);
+    }
+});
+
+test("serialized v2 fixture migrates, preserves links and notice, and reopens", () => {
+    const { workflow, node } = fixture("agent_layout_v2", "LLMAgentConfig");
+    const v = values(node);
+    assert.equal(v.system_prompt, "V2 system prompt");
+    assert.equal(v.inspect_workflow_tool, true);
+    assert.equal(v.web_tool, false);
+    assert.equal(v.allow_local_web, true);
+    assert.equal(v.tool_registration, "dynamic");
+    assert.equal(v.tool_mode, "native");
+    assert.equal(v.max_iterations, 13);
+    assert.equal(v.include_workflow_context, true);
+    assert.match(v["Legacy workflow preference"], /previous preference/);
+    assert.equal(node.inputs[0].link, 1);
+    assert.deepEqual(workflow.links[0], [1, 1, 0, 2, 0, "LLM_RAG_CONFIG"]);
+    const saved = node.widgets.filter(w => w.serialize !== false);
+    const reopened = create("LLMAgentConfig");
+    reopened.inputs = structuredClone(node.inputs);
+    load(reopened, { properties: { ...node.properties }, widgets_values: saved.map(w => w.value) });
+    assert.deepEqual(values(reopened), v);
+    assert.equal(reopened.inputs[0].link, 1);
+});
+
+for (const strategy of ["dynamic", "static", "discovery"]) {
+    test(`registration ${strategy} survives a version 3 roundtrip`, () => {
+        const { node } = fixture("agent_layout_v2", "LLMAgentConfig");
+        node.widgets.find(w => w.name === "tool_registration").value = strategy;
+        const saved = node.widgets.filter(w => w.serialize !== false);
+        const reopened = create("LLMAgentConfig");
+        load(reopened, { properties: { ...node.properties }, widgets_values: saved.map(w => w.value) });
+        assert.equal(values(reopened).tool_registration, strategy);
+        assert.equal(values(reopened).tool_mode, "native");
+    });
+}
+
+test("v2 named invalid registration values fall back to dynamic", () => {
+    for (const invalid of ["unknown", "", null, false, 42, [], {}, ["static"]]) {
+        const node = create("LLMAgentConfig");
+        load(node, { properties: { llmclient_agent_config_layout: 2 },
+            widgets_values_named: { tool_registration: invalid } });
+        assert.equal(values(node).tool_registration, "dynamic");
+    }
+});
+
 for (const [version, data] of [
     [undefined, ["prompt", "json", "keys", false, true, "json", 9, true, true, "auto", "unused"]],
     [1, ["prompt", "json", "keys", false, true, true, "json", 9, true, "auto", "unused"]],
@@ -54,7 +128,8 @@ for (const [version, data] of [
     assert.equal(v.inspect_workflow_tool, true); assert.equal(v.web_tool, true);
     assert.equal(v.allow_local_web, true); assert.equal(v.tool_mode, "json");
     assert.equal(v.max_iterations, 9); assert.equal(v.include_workflow_context, true);
-    assert.equal(node.properties.llmclient_agent_config_layout, 2);
+    assert.equal(v.tool_registration, "dynamic");
+    assert.equal(node.properties.llmclient_agent_config_layout, 3);
     assert.equal(node.inputs[0].link, 42);
 });
 

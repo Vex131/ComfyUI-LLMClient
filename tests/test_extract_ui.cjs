@@ -1,13 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
+const loadUI = require("./ui_modules.cjs");
 
 test("extract outputs track patterns and preserve linked legacy slots", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const patterns = { name: "patterns", value: "positive =\nnegative =" };
     const node = {
         comfyClass: "LLMPatternExtract", widgets: [patterns],

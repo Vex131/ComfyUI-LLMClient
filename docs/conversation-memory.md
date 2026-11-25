@@ -51,6 +51,29 @@ current facts. Existing compaction continues to respect safe pair boundaries.
 Disabling `inspect_workflow_tool` stops new calls, but does not remove previously
 stored inspection results: complete historical exchanges can still be sent on
 later turns. Use a fresh conversation to exclude those stored results.
+When JSON protocol or automatic native fallback is used, historical native
+call/result messages are projected as request-only text; stored native
+messages and tool names remain unchanged. Active application tool policy is
+reinserted into the request projection if compaction removed its event, and
+local policy metadata is stripped before provider submission. Projection and
+policy checkpointing are documented in the [implementation report](implementation-report.md).
+Registration representation compatibility is tracked separately from current
+authorization. Static/discovery permission changes, RAG availability changes,
+and local-network permission changes preserve an otherwise compatible checkpoint.
+An unchanged grant state adds no duplicate permission event. Old summaries and
+old permission events never authorize execution; the current registry does.
+
+Changing the registration strategy, configured invocation protocol, base system
+instructions, or advertised schemas invalidates the registration checkpoint
+fingerprint. These change the instructions/catalog under which the summary was
+formed. Dynamic permission changes can also change schemas or base guidance and
+therefore invalidate that fingerprint. Sessions containing only the older combined
+`agent_policy_signature` are conservatively invalidated once because it does not
+separately identify representation compatibility. Raw transcripts are preserved.
+Usage-anchor compatibility is independent: authorization changes discard the
+prior anchor, and reuse still requires a matching model/tools/message-prefix
+digest. A retained checkpoint does not establish identical token accounting.
+See the [focused corrections report](registration-corrections.md).
 Old workflow-awareness checkpoints are invalidated once using a version marker;
 new compatible version-2 checkpoints can be reused because their compaction
 boundaries refer to the same append-only history. Dynamic context is never persisted
