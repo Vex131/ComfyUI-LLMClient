@@ -12,7 +12,7 @@ app.registerExtension({
         const agent = node.comfyClass === "LLMAgentConfig";
         if (!agent && node.comfyClass !== "LLMChat") return;
         const marker = agent ? "llmclient_agent_config_layout" : "llmclient_chat_layout";
-        const currentVersion = agent ? 3 : 2;
+        const currentVersion = agent ? 4 : 2;
         let notice;
         const showNotice = () => {
             const preference = node.properties?.llmclient_legacy_target_model;
@@ -32,7 +32,9 @@ app.registerExtension({
                 const named = { ...(info?.widgets_values && !Array.isArray(info.widgets_values) ? info.widgets_values : {}),
                     ...info?.widgets_values_named };
                 const names = agent
-                    ? (version === 2
+                    ? (version === 3
+                        ? ["system_prompt", "output_format", "json_hint", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_registration", "tool_mode", "max_iterations", "include_workflow_context"]
+                        : version === 2
                         ? ["system_prompt", "output_format", "json_hint", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "include_workflow_context"]
                         : version === 1
                         ? ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "workflow_tool", "workflow_context", "target_model"]
@@ -47,8 +49,8 @@ app.registerExtension({
                 if (agent) {
                     const registration = getWidget(node, "tool_registration");
                     if (registration) registration.value =
-                        ["dynamic", "static", "discovery"].includes(named.tool_registration)
-                            ? named.tool_registration : "dynamic";
+                        ["dynamic", "static", "discovery"].includes(values.tool_registration)
+                            ? values.tool_registration : "dynamic";
                 }
                 if (agent && values.allow_local_web === undefined)
                     getWidget(node, "allow_local_web").value = false;
