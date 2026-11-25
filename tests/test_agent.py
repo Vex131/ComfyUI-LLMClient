@@ -38,6 +38,25 @@ def tool_call_chunks(name, arguments, call_id="call_1", content="working"):
 
 
 class ChatTurnTests(unittest.TestCase):
+    def test_legacy_run_loop_enforces_registered_schema_surface(self):
+        async def run():
+            called = []
+            async def forbidden(args, session):
+                called.append(args)
+                return "executed"
+            messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}]
+            calls = [("", "", [{"id": "id", "name": "hidden", "arguments": "{}"}]),
+                     ("done", "", [])]
+            with patch.object(agent, "chat_turn", side_effect=calls):
+                result = await agent.run_loop(None, "", "", "m", messages,
+                                              tool_impls={"hidden": forbidden},
+                                              registered_tools=agent.tool_schemas(["visible"]),
+                                              tool_mode="native")
+            self.assertEqual(result["final"], "done")
+            self.assertEqual(json.loads(messages[-2]["content"])["status"], "not_exposed")
+            self.assertEqual(called, [])
+        asyncio.run(run())
+
     def test_stream_usage_recorded_for_agent(self):
         from providers.stats import RunStats
 
@@ -144,6 +163,42 @@ class ParseReactTests(unittest.TestCase):
 
 
 class RunLoopTests(unittest.TestCase):
+    def test_legacy_direct_calls_use_dispatch_validation_and_limits(self):
+        seen = []
+        def run(args, session):
+            seen.append(args)
+            return "x" * (agent.MAX_TOOL_RESULT + 1)
+
+        invalid = asyncio.run(agent._call_tool(
+            {"web_search": run}, "web_search", {"_invalid_json": True}, None))
+        self.assertEqual(json.loads(invalid)["status"], "invalid_arguments")
+        self.assertFalse(seen)
+        oversized = asyncio.run(agent._call_tool(
+            {"web_search": run}, "web_search", {"query": "q"}, None))
+        self.assertEqual(json.loads(oversized)["status"], "resource_limit")
+
+    def test_json_protocol_is_request_only_and_not_duplicated(self):
+        requests = []
+
+        def scripted(body, turn):
+            requests.append(body)
+            return delta_response([{"content": '{"final":"done"}'}])
+
+        async def run(session, base):
+            messages = [{"role": "system", "content": "base"},
+                        {"role": "user", "content": "hello"}]
+            for _ in range(2):
+                await agent.run_loop(session, base, "", "m", messages,
+                                     tool_impls={"echo": lambda a, s: "x"},
+                                     tool_mode="json")
+            return messages
+
+        messages = asyncio.run(_with_server(self._tool_app(scripted), run))
+        for body in requests:
+            self.assertEqual(sum(m["role"] == "system" for m in body["messages"]), 1)
+            self.assertEqual(body["messages"][0]["content"].count(agent.REACT_SYSTEM), 1)
+        self.assertNotIn(agent.REACT_SYSTEM, messages[0]["content"])
+
     def _tool_app(self, scripted):
         state = {"turn": 0}
 
@@ -392,7 +447,8 @@ class RunLoopTests(unittest.TestCase):
         result = asyncio.run(_with_server(self._tool_app(scripted), run))
         self.assertEqual(result["final"], "recovered")
         tool_msgs = [m for m in result["messages"] if m.get("role") == "tool"]
-        self.assertIn("TOOL ERROR: RuntimeError: kaboom", tool_msgs[0]["content"])
+        self.assertEqual(json.loads(tool_msgs[0]["content"])["status"], "execution_failure")
+        self.assertNotIn("kaboom", tool_msgs[0]["content"])
 
 
 class WebFetchTests(unittest.TestCase):

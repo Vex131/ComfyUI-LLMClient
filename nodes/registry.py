@@ -1,0 +1,46 @@
+"""Explicit V3 node catalog. Importing an unrelated class never registers it."""
+
+from .agent import LLMAgent
+from .agent_config import LLMAgentConfig
+from .chat import LLMChat
+from .config import LLMModelConfig
+from .context import LLMContextManagement
+from .extract import LLMPatternExtract
+from .free_models import ComfyFreeModels
+from .provider import LLMProvider
+from .rag import LoadDocuments, LLMRagConfig
+from .unload import LLMUnload
+
+
+NODE_CLASSES = (
+    LLMProvider,
+    LLMModelConfig,
+    LLMContextManagement,
+    LLMChat,
+    LLMAgentConfig,
+    LoadDocuments,
+    LLMRagConfig,
+    LLMAgent,
+    LLMPatternExtract,
+    LLMUnload,
+    ComfyFreeModels,
+)
+
+
+def validate_nodes(classes):
+    """Validate public schema IDs without registering arbitrary imported classes."""
+    seen = set()
+    result = []
+    for cls in classes:
+        identifier = cls.define_schema().node_id
+        if not isinstance(identifier, str) or not identifier:
+            raise ValueError("Node ID must be a nonempty string.")
+        if identifier in seen:
+            raise ValueError("Duplicate node ID: " + identifier)
+        seen.add(identifier)
+        result.append(cls)
+    return result
+
+
+def node_list():
+    return validate_nodes(NODE_CLASSES)

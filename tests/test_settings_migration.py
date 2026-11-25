@@ -40,10 +40,30 @@ class SettingsMigrationTests(unittest.TestCase):
             self.assertNotEqual(getattr(inspect_switch, "display_name", None), "inspect workflow")
             self.assertNotIn("target_model", names)
             self.assertNotIn("workflow_context", names)
+            registration = next(f for f in fields if f.name == "tool_registration")
+            self.assertEqual(names[names.index("tool_mode") - 1], "tool_registration")
+            self.assertEqual(registration.options, ["dynamic", "static", "discovery"])
+            self.assertEqual(registration.default, "dynamic")
+            self.assertTrue(registration.optional)
+            self.assertTrue(registration.advanced)
+            self.assertIn("Current execution permissions are enforced separately", registration.tooltip)
+            self.assertIn("additional model calls", registration.tooltip)
+            self.assertIn("No guaranteed KV reuse", registration.tooltip)
             switch = next(f for f in fields if f.name == "include_workflow_context")
             self.assertFalse(switch.default)
             self.assertTrue(switch.advanced)
             args = ("prompt", "text", "", True, True, "auto", 18)
+            self.assertEqual(node.execute(*args)[0]["tool_registration"], "dynamic")
+            old_api_inputs = dict(system_prompt="prompt", output_format="text", json_hint="",
+                                  assets_tool=True, web_tool=True, tool_mode="auto", max_iterations=18)
+            self.assertNotIn("tool_registration", old_api_inputs)
+            self.assertEqual(node.execute(**old_api_inputs)[0]["tool_registration"], "dynamic")
+            for strategy in ("dynamic", "static", "discovery"):
+                with self.subTest(strategy=strategy):
+                    self.assertEqual(node.execute(*args, tool_registration=strategy)[0]["tool_registration"], strategy)
+            for invalid in ("unknown", "", None, False, 42, [], {}, ["static"]):
+                with self.subTest(invalid=invalid):
+                    self.assertEqual(node.execute(*args, tool_registration=invalid)[0]["tool_registration"], "dynamic")
             old = node.execute(*args, workflow_tool=True, workflow_context="auto", target_model="old")[0]
             self.assertTrue(old["inspect_workflow_tool"])
             self.assertTrue(old["include_workflow_context"])

@@ -1,13 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
+const loadUI = require("./ui_modules.cjs");
 
 test("local web access switch follows web tool visibility and retains its value", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const web = { name: "web_tool", value: false, callback(value) { this.value = value; } };
     const size = () => [100, 20];
     const local = { name: "allow_local_web", value: true, type: "toggle", computeSize: size };
@@ -27,8 +26,7 @@ test("local web access switch follows web tool visibility and retains its value"
 test("agent web access stays below web tools, keeps prompt space and migrates old workflows", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const make = (name, value) => ({ name, value });
     const widgets = [
         make("system_prompt", "prompt"), make("output_format", "json"),
@@ -59,8 +57,7 @@ test("agent web access stays below web tools, keeps prompt space and migrates ol
 test("agent JSON hint is shown only in JSON mode and retains its value", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const format = { name: "output_format", value: "text", callback(value) { this.value = value; } };
     const size = () => [100, 20];
     const hint = { name: "json_hint", value: "positive, negative", type: "text", computeSize: size,
@@ -87,8 +84,7 @@ test("agent JSON hint is shown only in JSON mode and retains its value", () => {
 test("free models migrates the old RAM mode", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const mode = { name: "mode", value: "free_vram" };
     const node = {
         comfyClass: "LLMFreeComfyModels",
@@ -118,8 +114,7 @@ test("folder upload and advertised reasoning controls", async () => {
     }};
     const api = { fetchApi: async () => ({ ok: true, json: async () => ({ modes: ["low", "medium", "high"] }) }) };
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, window, document, console, setTimeout });
+    loadUI({ app, api, window, document, console, setTimeout });
     function makeNode(comfyClass, widgets) {
         return { comfyClass, widgets, setDirtyCanvas() {},
             addWidget(type, name, value, callback, options = {}) {
@@ -157,8 +152,7 @@ test("existing downloaded-model selections migrate to the single menu entry", as
         ok: true, json: async () => ({ aliases: { [oldValue]: newValue } }),
     }) };
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, console, setTimeout });
+    loadUI({ app, api, console, setTimeout });
     const model = { name: "embedding_model", value: oldValue };
     const node = { comfyClass: "LLMRagConfig", widgets: [model], setDirtyCanvas() {},
         addWidget(type, name, value, callback) {
@@ -191,8 +185,7 @@ test("folder upload sends a basename and keeps the folder in subfolder", async (
     }};
     const app = { registerExtension: extension => extensions.push(extension) };
     const crypto = { getRandomValues: arr => { arr.fill(1); return arr; } };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, document, crypto, FormData, console });
+    loadUI({ app, api, document, crypto, FormData, console });
     const path = { name: "document_path", value: "" };
     const node = { comfyClass: "LLMLoadDocuments", widgets: [path], setDirtyCanvas() {},
         addWidget(type, name, value, callback) {
@@ -215,9 +208,8 @@ test("sessions are generated per node and the menu hides when memory is off", as
     let count = 0;
     const crypto = { getRandomValues: arr => { arr.fill(++count); return arr; } };
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
     const api = { fetchApi: async () => ({ ok: true, json: async () => ({ sessions: [] }) }) };
-    vm.runInNewContext(source, { app, api, crypto, console, setTimeout });
+    loadUI({ app, api, crypto, console, setTimeout });
     const graph = { _nodes: [] };
     function node() {
         const instance = { comfyClass: "LLMChat", graph, setDirtyCanvas() {},
@@ -270,8 +262,7 @@ test("new sessions remain unnamed until saved for chat and agent", async () => {
         removeEventListener: (event, fn) => { if (listeners.get(event) === fn) listeners.delete(event); },
     };
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, crypto, console, setTimeout });
+    loadUI({ app, api, crypto, console, setTimeout });
     for (const comfyClass of ["LLMChat", "LLMAgent"]) {
         saved = [];
         const node = { comfyClass, widgets: [{ name: "memory", value: true }, { name: "sessions", value: "" }],
@@ -326,8 +317,7 @@ test("session menu lists and switches saved sessions", async () => {
         ],
     }) }) };
     const crypto = { getRandomValues: arr => { arr.fill(1); return arr; } };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, document, crypto, console, setTimeout });
+    loadUI({ app, api, document, crypto, console, setTimeout });
     const memory = { name: "memory", value: true }, session = { name: "sessions", value: current };
     const node = { comfyClass: "LLMChat", widgets: [memory, session], graph: { _nodes: [] },
         setDirtyCanvas() {}, addWidget(type, name, value, callback, options = {}) {
@@ -359,8 +349,7 @@ test("session menu lists and switches saved sessions", async () => {
 test("model config reorders controls and migrates old saved values", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const widgets = ["temperature", "top_p", "top_k", "max_tokens", "timeout_seconds", "max_context"]
         .map(name => ({ name, value: -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {} };
@@ -378,8 +367,7 @@ test("model config reorders controls and migrates old saved values", () => {
 test("model config keeps saved timeout when moving it to the bottom", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens",
                      "max_context", "max_tokens"].map(name => ({ name, value: -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {},
@@ -399,8 +387,7 @@ test("model config keeps saved timeout when moving it to the bottom", () => {
 test("new model config leaves output limit at -1", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api: {}, console });
+    loadUI({ app, api: {}, console });
     const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens",
                      "max_context", "max_tokens"].map(name => ({ name, value: name === "timeout_seconds" ? 300 : -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {} };
@@ -444,8 +431,7 @@ test("session menu confirms deletion and replaces only the active session", asyn
     const window = { innerWidth: 1000, innerHeight: 800 };
     const crypto = { getRandomValues: arr => { arr.fill(1); return arr; } };
     const app = { registerExtension: extension => extensions.push(extension) };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, document, window, crypto, console, setTimeout,
+    loadUI({ app, api, document, window, crypto, console, setTimeout,
                                 confirm: () => confirmed, alert: message => { throw Error(message); } });
     const memory = { name: "memory", value: true }, session = { name: "sessions", value: active };
     const node = { comfyClass: "LLMChat", widgets: [memory, session], graph: { _nodes: [] },

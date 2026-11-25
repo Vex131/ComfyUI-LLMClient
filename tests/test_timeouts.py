@@ -13,6 +13,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from providers import agent, client, context, memory, rag, stats, workflow_context
+from core.agent import policy
+import tools
 
 
 def load_nodes():
@@ -32,12 +34,23 @@ def load_nodes():
     )
     names = (
         "timeout_test", "timeout_test.nodes", "timeout_test.providers",
+        "timeout_test.core", "timeout_test.core.agent", "timeout_test.core.workflow",
+        "timeout_test.services",
         "timeout_test.nodes.provider", "timeout_test.nodes.agent_config",
         "timeout_test.nodes.rag",
         "timeout_test.nodes.assets", "timeout_test.config",
         "comfy", "comfy.model_management", "comfy_api", "comfy_api.latest", "PIL",
     )
     modules = {name: ModuleType(name) for name in names}
+    modules["timeout_test.core.agent"].policy = policy
+    modules["timeout_test.core.agent"].engine = agent
+    modules["timeout_test.core"].context = context
+    modules["timeout_test.core"].stats = stats
+    modules["timeout_test.core"].memory = memory
+    modules["timeout_test.core.workflow"].context = workflow_context
+    modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
+    modules["timeout_test.services"].documents = rag
+    modules["timeout_test.tools"] = tools
     modules["timeout_test.providers"].client = client
     modules["timeout_test.providers"].context = context
     modules["timeout_test.providers"].stats = stats
@@ -84,7 +97,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                 await node.execute({"base_url": "http://localhost", "model": "test"}, "prompt",
                                    agent_config={"assets_tool": enabled, "system_prompt": "Custom purpose"})
                 messages = loop.call_args.args[4]
-                tools = loop.call_args.kwargs["tool_impls"]
+                tools = [item["function"]["name"] for item in loop.call_args.kwargs["registered_tools"]]
                 self.assertTrue(messages[0]["content"].startswith("Custom purpose"))
                 self.assertEqual(nodes["agent"].ASSET_SYSTEM in messages[0]["content"], enabled)
                 self.assertEqual("search_local_models" in tools, enabled)
@@ -134,12 +147,13 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                                      ({"web_tool": True, "allow_local_web": "true"}, False)):
                 await node.execute({"base_url": "http://localhost", "model": "test"},
                                    "prompt", agent_config=config)
-                tool = loop.call_args.kwargs["tool_impls"]["web_fetch"]
-                self.assertEqual(await tool({"url": "http://localhost"}, session), "page")
+                dispatch = loop.call_args.kwargs["dispatcher"]
+                self.assertEqual(await dispatch("web_fetch", {"url": "http://localhost"}, session), "page")
                 self.assertIs(fetch.call_args.kwargs["allow_local"], expected)
             await node.execute({"base_url": "http://localhost", "model": "test"}, "prompt",
                                agent_config={"web_tool": False, "allow_local_web": True})
-            self.assertNotIn("web_fetch", loop.call_args.kwargs["tool_impls"])
+            self.assertNotIn("web_fetch", [item["function"]["name"]
+                                            for item in loop.call_args.kwargs["registered_tools"]])
 
     async def test_stats_output_is_appended_to_existing_outputs(self):
         nodes = load_nodes()
@@ -198,13 +212,48 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
             await node.execute(model, "question", documents={"document_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3}})
             build.assert_called_once_with("docs", "model", "GPU")
-            tool = loop.call_args.kwargs["tool_impls"]["search_documents"]
-            self.assertEqual(await tool({"query": "search"}, session), "source passage")
+            dispatch = loop.call_args.kwargs["dispatcher"]
+            self.assertEqual(await dispatch("search_documents", {"query": "search"}, session), "source passage")
             index.search.assert_called_once_with("search", 3)
             await node.execute(model, "question", documents={"document_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3,
                                                             "device": "CPU"}})
             build.assert_called_with("docs", "model", "CPU")
+
+    async def test_non_dynamic_missing_rag_is_unavailable_not_authorized(self):
+        node = load_nodes()["agent"].LLMAgent
+        session = MagicMock()
+        session.__aenter__ = AsyncMock(return_value=session)
+        session.__aexit__ = AsyncMock(return_value=False)
+        result = {"final": "ok", "reasoning": "", "messages": []}
+        with patch.object(aiohttp, "ClientSession", return_value=session), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(rag, "load_index") as load, \
+             patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
+            for strategy in ("static", "discovery"):
+                await node.execute({"base_url": "http://localhost", "model": "m"}, "question",
+                                   documents={"document_path": "docs"},
+                                   agent_config={"tool_registration": strategy})
+                dispatch = loop.call_args.kwargs["dispatcher"]
+                result = await dispatch("search_documents", {"query": "q"}, session)
+                self.assertEqual(json.loads(result)["status"], "unavailable")
+            load.assert_not_called()
+
+    async def test_document_loading_propagates_host_interrupt(self):
+        module = load_nodes()["agent"]
+
+        class HostInterrupt(Exception):
+            pass
+
+        module.comfy.model_management.InterruptProcessingException = HostInterrupt
+        with patch.object(client, "resolve_key", return_value=""), \
+             patch.object(rag, "load_index", side_effect=HostInterrupt):
+            with self.assertRaises(HostInterrupt):
+                await module.LLMAgent.execute(
+                    {"base_url": "http://localhost", "model": "m"}, "question",
+                    documents={"document_path": "docs"},
+                    agent_config={"tool_registration": "static",
+                                  "rag_config": {"embedding_model_path": "model", "top_k": 3}})
 
     async def test_documents_require_rag_config(self):
         nodes = load_nodes()

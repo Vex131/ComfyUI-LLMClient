@@ -112,6 +112,59 @@ async def check(base, evidence):
                     if first is not None:
                         assert messages == first
                     first = messages
+
+            # A unique persistent session per matrix cell. The second run
+            # explicitly retries the previously authorized tool after revocation.
+            for strategy in ("dynamic", "static", "discovery"):
+                for mode in ("native", "json", "auto"):
+                    current = copy.deepcopy(graph)
+                    current["1"]["inputs"].update(
+                        memory=True, sessions=uuid.uuid4().hex + ":" + uuid.uuid4().hex)
+                    current["10"]["inputs"].update(
+                        tool_registration=strategy, tool_mode=mode,
+                        assets_tool=False, web_tool=True, include_workflow_context=False)
+                    workflow = fixture({5: 4})
+                    workflow["nodes"][0]["type"] = "LLMAgent"
+                    workflow["nodes"][4]["widgets_values"] = {"steps": 22, "prompt": "PRIVATE"}
+                    runs = []
+                    for enabled, direct in ([(True, False), (False, False), (True, True)]
+                                            if strategy == "discovery" else
+                                            [(True, False), (False, False)]):
+                        current["10"]["inputs"]["inspect_workflow_tool"] = enabled
+                        current["1"]["inputs"]["prompt"] = "ACCEPT_REG:{}:{}:{}".format(
+                            strategy, mode, "direct" if direct else "enabled" if enabled else "disabled")
+                        calls = await run(current, workflow)
+                        runs.append(calls)
+                        messages = calls[-1]["messages"]
+                        recent = messages[next(i for i in range(len(messages) - 1, -1, -1)
+                                               if str(messages[i].get("content", "")).startswith(
+                                                   "ACCEPT_REG:")) + 1:]
+                        result = next(
+                            m["content"] if m.get("role") == "tool"
+                            else m["content"].split(": ", 1)[1]
+                            for m in reversed(recent)
+                            if m.get("role") == "tool" or
+                            (m.get("role") == "user" and str(m.get("content", "")).startswith(
+                                "TOOL_RESULT(")))
+                        data = json.loads(result)
+                        if direct:
+                            assert data["status"] == "not_exposed", data
+                        elif enabled:
+                            record = data["nodes"][0]
+                            assert (record["source"], record["branch_status"], record["will_execute"]) == (
+                                "configured", "bypassed", False), data
+                        else:
+                            assert data["status"] == ("not_exposed" if strategy == "dynamic"
+                                                      else "disabled"), data
+                        assert "PRIVATE" not in json.dumps(calls)
+                        assert "_llmclient_tool_policy" not in json.dumps(calls)
+                        assert all(sum(m["role"] == "system" for m in call["messages"]) == 1
+                                   for call in calls)
+                    earlier = runs[0][-1]["messages"][1:]
+                    later = runs[1][0]["messages"][1:]
+                    assert later[:len(earlier)] == earlier
+                    if strategy in ("static", "discovery") and mode != "json":
+                        assert runs[0][0]["tools"] == runs[1][0]["tools"]
     if evidence:
         evidence.write_text(json.dumps({"prompt_ids": queued, "requests": requests}, indent=2), encoding="utf-8")
     print(json.dumps({"successful_queues": len(queued), "captured_provider_requests": len(requests)}))

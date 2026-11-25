@@ -16,6 +16,33 @@ import sys
 import tempfile
 
 
+EXPECTED_NODES = {
+    "LLMProvider": "LLMProvider",
+    "LLMModelConfig": "LLMModelConfig",
+    "LLMContextManagement": "LLMContextManagement",
+    "LLMChat": "LLMChat",
+    "LLMAgentConfig": "LLMAgentConfig",
+    "LLMLoadDocuments": "LoadDocuments",
+    "LLMRagConfig": "LLMRagConfig",
+    "LLMAgent": "LLMAgent",
+    "LLMPatternExtract": "LLMPatternExtract",
+    "LLMUnload": "LLMUnload",
+    "LLMFreeComfyModels": "ComfyFreeModels",
+}
+
+
+def acceptance_node_mappings(classes):
+    mappings = {}
+    for cls in classes:
+        node_id = cls.define_schema().node_id
+        if node_id in mappings:
+            raise ValueError("Duplicate acceptance node ID: {}".format(node_id))
+        mappings[node_id] = cls
+    if {node_id: cls.__name__ for node_id, cls in mappings.items()} != EXPECTED_NODES:
+        raise ValueError("Unexpected acceptance node IDs or class mappings")
+    return mappings
+
+
 async def serve(root, port):
     sys.path.insert(0, str(root))
     from comfy.cli_args import args
@@ -44,9 +71,10 @@ async def serve(root, port):
     extension = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = extension
     spec.loader.exec_module(extension)
-    for cls in await extension.LLMClientExtension().get_node_list():
+    mappings = acceptance_node_mappings(await extension.LLMClientExtension().get_node_list())
+    for node_id, cls in mappings.items():
         cls.RELATIVE_PYTHON_MODULE = "custom_nodes.workflow_http_extension"
-        nodes.NODE_CLASS_MAPPINGS[cls.__name__] = cls
+        nodes.NODE_CLASS_MAPPINGS[node_id] = cls
     await extension.LLMClientExtension().on_load()
     nodes.NODE_CLASS_MAPPINGS["PreviewAny"] = PreviewAny
     nodes.EXTENSION_WEB_DIRS["workflow_acceptance"] = str(repo / "web")
@@ -56,6 +84,44 @@ async def serve(root, port):
     async def provider(request):
         body = await request.json()
         requests.append(body)
+        messages = body["messages"]
+        marker_index = next((i for i in range(len(messages) - 1, -1, -1)
+                             if isinstance(messages[i].get("content"), str)
+                             and messages[i]["content"].startswith("ACCEPT_REG:")), None)
+        if marker_index is not None:
+            marker = messages[marker_index]["content"].split(":")
+            if len(marker) != 4 or marker[1] not in ("dynamic", "static", "discovery") \
+                    or marker[2] not in ("native", "json", "auto"):
+                raise web.HTTPBadRequest()
+            strategy, mode = marker[1:3]
+            if mode == "auto" and body.get("tools"):
+                return web.Response(status=400, text="tool calling not supported")
+            recent = messages[marker_index + 1:]
+            has_current_result = any(
+                m.get("role") == "tool" or
+                (m.get("role") == "user" and str(m.get("content", "")).startswith("TOOL_RESULT("))
+                for m in recent)
+            if has_current_result:
+                delta = {"content": '{"final":"acceptance complete"}' if not body.get("tools")
+                         else "acceptance complete"}
+            else:
+                name = ("execute_tool" if strategy == "discovery" and marker[3] != "direct"
+                        else "inspect_workflow")
+                arguments = ({"name": "inspect_workflow",
+                              "arguments": {"section": "node", "node_id": "5"}}
+                             if strategy == "discovery" else {"section": "node", "node_id": "5"})
+                if body.get("tools"):
+                    delta = {"tool_calls": [{"index": 0, "id": "registration-inspection",
+                                             "type": "function", "function": {
+                                                 "name": name, "arguments": json.dumps(arguments)}}]}
+                else:
+                    delta = {"content": json.dumps({"tool": name, "args": arguments})}
+            response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await response.prepare(request)
+            await response.write(("data: " + json.dumps({"choices": [{"delta": delta}]})
+                                  + "\n\ndata: [DONE]\n\n").encode())
+            await response.write_eof()
+            return response
         has_result = any(msg.get("role") == "tool" for msg in body["messages"])
         if body.get("tools") and not has_result:
             inspect_args = ({"section": "node", "node_id": "5"}

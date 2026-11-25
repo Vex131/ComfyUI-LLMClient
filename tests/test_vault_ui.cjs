@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const vm = require("node:vm");
+const loadUI = require("./ui_modules.cjs");
 
 test("API key manager handles providers, storage status and optional search", async () => {
     class Element {
@@ -55,8 +55,7 @@ test("API key manager handles providers, storage status and optional search", as
     };
     const app = { registerExtension: (extension) => registrations.push(extension) };
     const document = { createElement: (tag) => new Element(tag), body: new Element("body") };
-    const source = fs.readFileSync("web/llmclient.js", "utf8").replace(/^import .*;\r?\n/gm, "");
-    vm.runInNewContext(source, { app, api, document, console });
+    loadUI({ app, api, document, console });
     const provider = registrations.find((item) => item.name === "LLMClient.Provider");
     const widgets = [];
     provider.nodeCreated({

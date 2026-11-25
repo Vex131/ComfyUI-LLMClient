@@ -379,6 +379,13 @@ selecting a model; the placeholder file itself was not executed.
 
 ## Verification evidence and limits
 
+The current modular implementation's final root aggregate reported 344 Python
+tests (343 passed, one guarded Credential Manager skip) and 34 Node tests.
+Current workflow-host evidence is recorded in the
+[implementation report](implementation-report.md); older counts and
+correction-specific runs below describe earlier verification snapshots, not
+the latest aggregate.
+
 Fresh bounded verification used ComfyUI 0.45.6 (Python 3.13.7, NumPy 2.4.6,
 frontend 1.58.5), CPU mode, an isolated loopback PromptServer fixture, and an
 ephemeral mock OpenAI-compatible provider. After the targeted corrections,
