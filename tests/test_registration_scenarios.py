@@ -236,7 +236,7 @@ class RegistrationScenarios(unittest.TestCase):
             if "Summarize the earlier conversation" in str(last.get("content", "")):
                 return delta_response([{"content": "Earlier turns summarized."}])
             if last.get("role") == "tool":
-                return delta_response([{"content": "y" * 1800}])
+                return delta_response([{"content": "y" * 10000}])
             return delta_response(tool_call_chunks("web_search", '{"query":"x"}'))
 
         async def run(session, base):
@@ -246,7 +246,7 @@ class RegistrationScenarios(unittest.TestCase):
             with patch.object(client, "resolve_key", return_value=""):
                 for i in range(7):
                     await module.LLMAgent._execute(
-                        {"base_url": base, "model": "m"}, "x" * 1100,
+                        {"base_url": base, "model": "m"}, "x" * 6000,
                         {"tool_registration": "static", "tool_mode": "native",
                          "assets_tool": False, "web_tool": i < 6},
                         {"max_context": 45000, "max_output_tokens": 1000},
@@ -291,7 +291,7 @@ class RegistrationScenarios(unittest.TestCase):
             if "Summarize the earlier conversation" in str(last.get("content", "")):
                 return delta_response([{"content": "Persistent checkpoint summary."}])
             if last.get("role") == "tool":
-                return delta_response([{"content": "y" * 1800 if state["seed"] else "done"}])
+                return delta_response([{"content": "y" * 7200 if state["seed"] else "done"}])
             if state["seed"] or state["attack"]:
                 name = "execute_tool" if state["strategy"] == "discovery" else "web_search"
                 args = ({"name": "web_search", "arguments": {"query": "x"}}
@@ -317,9 +317,9 @@ class RegistrationScenarios(unittest.TestCase):
                     common = {"model": {"base_url": base, "model": "m"},
                               "agent_config": cfg, "memory": True, "sessions": identifier}
                     for _ in range(9):
-                        await module.LLMAgent.execute(prompt="x" * 1100, **common)
+                        await module.LLMAgent.execute(prompt="x" * 4400, **common)
                     await module.LLMAgent.execute(
-                        prompt="x" * 1100, model_config={"max_context": 45000, "max_output_tokens": 1000},
+                        prompt="x" * 4400, model_config={"max_context": 45000, "max_output_tokens": 1000},
                         context_management={"enabled": True, "buffer": "45%", "keep_recent_tokens": 100},
                         **common)
                     saved = json.loads(path.read_text(encoding="utf-8"))
@@ -621,7 +621,7 @@ class RegistrationScenarios(unittest.TestCase):
                     return delta_response([{"content": "Earlier turns summarized."}])
                 return delta_response([{"content": '{"final":"done"}'}])
             if body["messages"][-1].get("role") == "tool":
-                return delta_response([{"content": "y" * 1800}])
+                return delta_response([{"content": "y" * 10000}])
             return delta_response(tool_call_chunks("web_search", '{"query":"x"}'))
 
         async def run(session, base):
@@ -634,7 +634,7 @@ class RegistrationScenarios(unittest.TestCase):
                         state["json"] = True
                         previous = copy.deepcopy(entry["messages"])
                     output = await module.LLMAgent._execute(
-                        {"base_url": base, "model": "m"}, "x" * 1100,
+                        {"base_url": base, "model": "m"}, "x" * 6000,
                         {"tool_registration": "static", "tool_mode": "json" if i == 6 else "native",
                          "assets_tool": False, "web_tool": True},
                         {"max_context": 45000, "max_output_tokens": 1000},
@@ -693,10 +693,10 @@ class RegistrationScenarios(unittest.TestCase):
         app.router.add_post("/v1/chat/completions", handler)
         asyncio.run(_with_server(app, run))
         self.assertEqual(index.search.call_count, 2)
-        for group in (calls[:3], calls[3:]):
-            self.assertEqual(json.loads(group[0])["status"], "unavailable")
+        for group, status in ((calls[:3], "not_exposed"), (calls[3:], "unavailable")):
+            self.assertEqual(json.loads(group[0])["status"], status)
             self.assertEqual(group[1], "public passage")
-            self.assertEqual(json.loads(group[2])["status"], "unavailable")
+            self.assertEqual(json.loads(group[2])["status"], status)
         self.assertNotIn("PRIVATE-DOCUMENT-PATH", json.dumps(requests))
         self.assertNotIn("PRIVATE-EMBEDDING-PATH", json.dumps(requests))
 

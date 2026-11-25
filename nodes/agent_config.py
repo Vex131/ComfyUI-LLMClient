@@ -77,7 +77,7 @@ class LLMAgentConfig(io.ComfyNode):
                 io.Int.Input("max_iterations", default=18, min=1, max=64, advanced=True,
                              tooltip="Maximum model/tool rounds per agent run before requesting a final answer."),
                 LLMRagConfigType.Input("rag_config", optional=True,
-                                      tooltip="Connect LLM RAG Config when using documents."),
+                                      tooltip="Optional file search: retrieved passages and source IDs are sent to the generation provider. Without this config, full extracted file text and source IDs are sent directly."),
                 io.Boolean.Input("include_workflow_context", default=False, optional=True, advanced=True,
                                  tooltip="Include sanitized execution context sent to the provider."),
             ],

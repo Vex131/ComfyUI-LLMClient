@@ -124,7 +124,7 @@ test("folder upload and advertised reasoning controls", async () => {
             },
         };
     }
-    const loader = makeNode("LLMLoadDocuments", [{ name: "document_path", value: "" }]);
+    const loader = makeNode("LLMLoadDocuments", [{ name: "file_path", value: "" }]);
     extensions.find(e => e.name === "LLMClient.LoadDocuments").nodeCreated(loader);
     loader.widgets.find(w => w.name === "upload_folder").callback();
     assert.equal(pickers[1].webkitdirectory, true);
@@ -186,7 +186,7 @@ test("folder upload sends a basename and keeps the folder in subfolder", async (
     const app = { registerExtension: extension => extensions.push(extension) };
     const crypto = { getRandomValues: arr => { arr.fill(1); return arr; } };
     loadUI({ app, api, document, crypto, FormData, console });
-    const path = { name: "document_path", value: "" };
+    const path = { name: "file_path", value: "" };
     const node = { comfyClass: "LLMLoadDocuments", widgets: [path], setDirtyCanvas() {},
         addWidget(type, name, value, callback) {
             const widget = { type, name, value, callback };
@@ -201,6 +201,63 @@ test("folder upload sends a basename and keeps the folder in subfolder", async (
     assert.equal(submitted[0].image.filename, "1.txt");
     assert.equal(submitted[0].subfolder.value, "llm_documents/1-1-1-1/New folder");
     assert.equal(path.value, "input:llm_documents/1-1-1-1");
+});
+
+test("file and folder uploads report exclusions and enforce limits without leaking errors", async () => {
+    const extensions = [], pickers = [], alerts = [], requests = [];
+    class FormData { append() {} }
+    const document = { createElement() {
+        const input = { value: "selected", setAttribute() {}, click() {} };
+        pickers.push(input); return input;
+    }};
+    const app = { registerExtension: e => extensions.push(e) };
+    const api = { fetchApi: async (url, request) => {
+        requests.push([url, request]); return { ok: true };
+    }};
+    loadUI({ app, api, document, FormData, console, alert: message => alerts.push(message),
+        crypto: { getRandomValues: arr => arr.fill(1) } });
+    const path = { name: "file_path", value: "" };
+    const node = { comfyClass: "LLMLoadDocuments", widgets: [path], setDirtyCanvas() {},
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    extensions.find(e => e.name === "LLMClient.LoadDocuments").nodeCreated(node);
+    assert.equal(node.widgets[1].value, "Choose file to upload");
+    assert.equal(node.widgets[2].value, "Choose folder to upload");
+    assert.equal(node.widgets[1].serialize, false);
+    assert.equal(node.widgets[2].serialize, false);
+    assert.equal(node.widgets[1].options.serialize, false);
+    assert.equal(node.widgets[2].options.serialize, false);
+    pickers[0].files = [{ name: "secret.exe", size: 1 }];
+    await pickers[0].onchange();
+    assert.match(alerts.pop(), /No supported readable files/);
+    assert.equal(requests.length, 0);
+    pickers[1].files = [{ name: "a.txt", webkitRelativePath: "dir/a.txt", size: 1 },
+        { name: "b.exe", webkitRelativePath: "dir/b.exe", size: 21 * 1024 * 1024 }];
+    await pickers[1].onchange();
+    assert.match(alerts.pop(), /Skipped 1 unsupported/);
+    assert.equal(requests[0][0], "/upload/image");
+    assert.equal(path.value, "input:llm_documents/1-1-1-1");
+    pickers[1].files = [{ name: "a.txt", webkitRelativePath: "dir/a.txt", size: 1 },
+        ...Array.from({ length: 501 }, () => ({ name: "b.exe", size: 1 }))];
+    await pickers[1].onchange();
+    assert.match(alerts.pop(), /Skipped 501 unsupported/);
+    assert.equal(requests.length, 2);
+    pickers[0].files = Array.from({ length: 501 }, () => ({ name: "a.txt", size: 1 }));
+    await pickers[0].onchange();
+    assert.match(alerts.pop(), /500 files/);
+    pickers[0].files = [{ name: "large.txt", size: 20 * 1024 * 1024 + 1 }];
+    await pickers[0].onchange();
+    assert.match(alerts.pop(), /20 MB/);
+    pickers[1].files = [{ name: "a.txt", webkitRelativePath: "../a.txt", size: 1 }];
+    await pickers[1].onchange();
+    assert.match(alerts.pop(), /File upload failed/);
+    assert.equal(requests.length, 2);
+    assert.equal(pickers[1].value, "");
+    api.fetchApi = async () => { throw new Error("private file contents"); };
+    pickers[0].files = [{ name: "a.txt", size: 1 }];
+    await pickers[0].onchange();
+    assert.equal(alerts.pop(), "File upload failed. Check the selected files and try again.");
 });
 
 test("sessions are generated per node and the menu hides when memory is off", async () => {
@@ -394,6 +451,22 @@ test("new model config leaves output limit at -1", () => {
     extensions.find(e => e.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
     assert.equal(widgets.find(w => w.name === "max_output_tokens").value, -1);
     assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 300);
+});
+
+test("current starter model config restores named limits rather than swapped positional values", () => {
+    const file = "llm-chat-files-starter";
+    const info = JSON.parse(fs.readFileSync(`examples/${file}.json`, "utf8"))
+        .nodes.find(node => node.type === "LLMModelConfig");
+    const extensions = [];
+    loadUI({ app: { registerExtension: extension => extensions.push(extension) }, api: {}, console });
+    const widgets = ["temperature", "top_p", "top_k", "max_context",
+        "max_output_tokens", "max_tokens", "timeout_seconds"].map(name => ({ name, value: -1 }));
+    const node = { comfyClass: "LLMModelConfig", widgets, properties: {},
+        onConfigure(data) { widgets.forEach((widget, i) => { widget.value = data.widgets_values[i]; }); } };
+    extensions.find(extension => extension.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
+    node.onConfigure(info);
+    for (const [name, value] of Object.entries(info.widgets_values_named))
+        assert.equal(widgets.find(widget => widget.name === name).value, value, `${file}: ${name}`);
 });
 
 test("session menu confirms deletion and replaces only the active session", async () => {

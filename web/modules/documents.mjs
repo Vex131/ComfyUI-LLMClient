@@ -18,13 +18,24 @@ app.registerExtension({
         folderInput.setAttribute("webkitdirectory", "");
         const upload = async (picker) => {
             const supported = /\.(pdf|docx|txt|md|json|csv|tsv|xml|html|yaml|yml|log)$/i;
-            const files = Array.from(picker.files || []).filter(file => supported.test(file.name));
-            if (!files.length) return;
-            if (files.length > 500 || files.some((file) => file.size > 20 * 1024 * 1024)) {
-                alert("Choose at most 500 documents, each no larger than 20 MB.");
-                return;
-            }
             try {
+                const selected = Array.from(picker.files || []);
+                if (!selected.length) return;
+                const files = selected.filter(file => supported.test(file.name));
+                const excluded = selected.length - files.length;
+                if (!files.length) {
+                    alert("No supported readable files were selected.");
+                    return;
+                }
+                if (excluded) {
+                    alert(picker === folderInput
+                        ? `Skipped ${excluded} unsupported file(s) in the folder.`
+                        : `${excluded} selected file(s) have unsupported extensions and were skipped.`);
+                }
+                if (files.length > 500 || files.some((file) => file.size > 20 * 1024 * 1024)) {
+                    alert("Choose at most 500 files, each no larger than 20 MB.");
+                    return;
+                }
                 const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
                 const folder = `llm_documents/${id}`;
                 for (const file of files) {
@@ -41,21 +52,26 @@ app.registerExtension({
                     const response = await api.fetchApi("/upload/image", { method: "POST", body: form });
                     if (!response.ok) throw new Error("HTTP " + response.status);
                 }
-                const widget = getWidget(node, "document_path");
-                if (!widget) throw new Error("Document path input not found.");
+                const widget = getWidget(node, "file_path");
+                if (!widget) throw new Error("File path input not found.");
                 widget.value = `input:${folder}`;
                 widget.callback?.(widget.value);
                 node.setDirtyCanvas(true, true);
             } catch (error) {
-                alert("Document upload failed: " + error.message);
+                alert("File upload failed. Check the selected files and try again.");
             } finally {
                 picker.value = "";
             }
         };
         input.onchange = () => upload(input);
         folderInput.onchange = () => upload(folderInput);
-        node.addWidget("button", "upload_document", "Choose document to upload", () => input.click());
-        node.addWidget("button", "upload_folder", "Choose folder to upload", () => folderInput.click());
+        for (const button of [
+            node.addWidget("button", "upload_document", "Choose file to upload", () => input.click()),
+            node.addWidget("button", "upload_folder", "Choose folder to upload", () => folderInput.click()),
+        ]) {
+            button.serialize = false;
+            (button.options ||= {}).serialize = false;
+        }
     },
 });
 
