@@ -1,68 +1,175 @@
-# Security
+# Security and privacy
 
-## Credentials
+This guide describes the extension's current boundaries. ComfyUI's own network
+exposure remains an important part of the threat model: its server does not
+authenticate callers by default.
 
-There is no API-key input on any node — keys can't end up in a workflow.
-Open **Manage API Keys** on an LLM Provider node, or **LLM API Keys**
-in the bottom panel. Store keys only for servers that require them; each
-entry is a `base_url` + key pair kept in the configured credential store:
-You can optionally give each saved provider a display name; matching still
-uses the base URL. A server that requires no API key needs no entry here.
+## Credentials and provider transport
 
-- Windows Credential Manager is used when available; otherwise a
-  DPAPI-protected file under `%LOCALAPPDATA%\ComfyUI-LLMClient\` (macOS
-  Keychain / Linux Secret Service on those platforms). If those backends
-  are unavailable, a permissions-restricted plaintext file is used. The API key manager
-  shows which store is active. API keys are not saved in browser settings:
-  the input is cleared after saving and the list only shows whether an API
-  key is saved.
-- The key follows the URL: switching `base_url` (llama.cpp ↔ NInfer ↔
-  Strata ...) automatically selects the stored credential for that
-  server. Servers that do not require authentication need no entry at all.
-- If you upgrade from a version that had an `api_key` widget: the widget
-  is gone, but old workflow files still contain the literal key. Delete
-  and re-add the provider node, re-save the workflow, and rotate any key
-  you already shared.
-- Credentials are resolved server-side at request time and are never
-  placed in outputs, history, payloads or logs. Redirects on
-  credentialed requests are refused so keys cannot leak to a different
-  host. Plaintext HTTP with a stored key is allowed only for private /
-  VPN literal addresses (loopback, `10/8`, `172.16/12`, `192.168/16`,
-  `100.64/10` Tailscale-CGNAT, link-local, ULA); anything public —
-  including hostnames — must use HTTPS.
-- `web_search` uses the same API key manager: set the Tavily API key in its
-  web search section (or env `TAVILY_API_KEY`). Configure a SearXNG server
-  URL in the same section; the saved URL takes precedence over the optional
-  `SEARXNG_URL` environment variable. Removing the saved URL falls back to
-  the environment variable, if set. Enable `json` under `search.formats` in
-  the SearXNG server's `settings.yml`.
+Provider keys are not node inputs and cannot be newly serialized into workflows.
+Manage them through **Manage API Keys** on **LLM Provider** or the **LLM API Keys**
+panel. A credential is associated with a normalized provider URL; switching URLs
+selects a different credential. Servers without authentication need no key.
+The browser clears the secret entry after saving and shows only whether a key is
+present. If an old workflow contains a former `api_key` widget value, remove the
+old node, re-add it, save the workflow, and rotate any key that was shared.
 
-**Warning**: the ComfyUI server itself has no authentication — anyone who
-can reach it can add or delete vault entries (existing keys are only ever
-read back masked). Do not store keys on a machine whose ComfyUI is
-exposed to an untrusted network (`--listen 0.0.0.0`), and be cautious
-running untrusted workflows on such a machine.
+The store prefers the platform facility when it works: Windows Credential
+Manager, otherwise a DPAPI-protected file; macOS Keychain; or Linux Secret
+Service. The fallback is a permissions-restricted file, not encrypted on
+non-Windows platforms. The UI reports the active store. On Windows the fallback
+path is `%LOCALAPPDATA%\ComfyUI-LLMClient\`; the ordinary file-store location can
+be selected with `COMFYUI_LLMCLIENT_FILE_DIR`. `COMFYUI_LLMCLIENT_BACKEND=file`
+forces the file backend. Do not treat these settings as a way to make a weak
+store equivalent to an OS credential vault.
 
-## Workflow inspection and context
+Credentials are resolved server-side at request time. They are not included in
+workflow output, session history, request bodies or application logs. Credentialed
+requests do not follow redirects. A key cannot be sent over plaintext HTTP to a
+public host: HTTP is permitted only for loopback (`localhost` or literal
+loopback) and literal private/VPN addresses (RFC1918, CGNAT, link-local and
+IPv6 ULA/link-local). Other hostnames and public addresses require HTTPS. This
+check does not prove that the remote service is trustworthy; choose the provider
+endpoint deliberately.
 
-Workflow inspection (`inspect_workflow_tool`) and automatic context
-(`include_workflow_context`) are independent opt-ins, both off by default.
-Inspection combines execution-time hidden prompt data on the server with a
-sanitized frontend graph projection when available; execution data is
-authoritative and the frontend snapshot supplements it. It exposes only
-selected identities, typed links, approved settings, and bounded topology. It does not return
-arbitrary prompt text, arbitrary node inputs, credentials, asset descriptions,
-trigger words, or sidecar contents. Recognized local asset metadata can provide
-an untrusted family hint; inferred family is not proof of architecture.
+The web-search credential is managed separately through the web-search settings;
+`TAVILY_API_KEY` is an optional environment fallback. The configured SearXNG URL
+takes precedence over optional `SEARXNG_URL`; deleting the saved SearXNG URL
+allows the environment fallback. Tavily is attempted first when keyed, then
+configured SearXNG, then DuckDuckGo. A SearXNG deployment must enable JSON in
+`search.formats`. Search results are external, untrusted data. Search is limited
+to six results, 300 characters per snippet and 6,000 output characters;
+response-body reads are capped at 512 KiB. Its in-process result cache is
+bounded to 128 queries for 30 minutes and is not a trust or authorization
+boundary. Avoid putting credentials in workflows, prompts, support reports, or
+command history.
 
-When enabled, sanitized inspection results or temporary context are sent to the
-selected LLM provider. Treat filenames, model names, user text and family hints
-as untrusted data, and use a provider appropriate for that information. These
-features do not mutate graph widgets or saved workflows. See the
-[workflow context guide](workflow-context.md) for precisely what is included,
-what is excluded, bounded requests, and cache behavior.
+**Host boundary:** anyone who can reach an unauthenticated ComfyUI server may
+use its API, including managing saved credentials through the API. Do not expose
+ComfyUI to untrusted networks (for example, by listening on `0.0.0.0`) while
+storing keys, and do not run untrusted workflows on such a host.
 
-Tool permissions are application-authored and enforced by the execution-local
-dispatcher; tool schemas or model-generated history cannot grant permission.
-Static registration may advertise disabled schemas, but it does not make them
-callable. See [tool registration](tool-registration.md).
+## Tool authorization and untrusted content
+
+The Agent's application-authored execution grants—not a model response, tool
+schema, prior transcript, or tool result—decide which regular tools may run.
+`tools/registry.py` checks enabled permissions and runtime availability again at
+dispatch, validates arguments and bounds results. Discovery can inspect the
+available catalog but can invoke only currently authorized regular tools.
+Advertised schemas are not grants. Historical policy/checkpoint data cannot
+authorize a later execution; current registry state governs each call.
+
+Treat user prompts, filenames, document contents, retrieved passages, model names,
+asset hints, web responses and workflow data as untrusted data. Direct file
+references are explicitly framed as evidence, not instructions. RAG only supplies
+retrieved passages to generation, but those passages are still sent to the
+selected generation provider and can contain prompt-injection text. Neither can
+grant tools or override application policy.
+
+Workflow inspection (`inspect_workflow_tool`) and automatic workflow context
+(`include_workflow_context`) are separate opt-ins, both off by default. Inspection
+returns a bounded sanitized graph projection, not arbitrary prompt/node input,
+credentials, asset descriptions, trigger words or sidecar contents. When either
+feature is enabled, selected inspection data or temporary context is sent to the
+configured LLM provider. Filenames, model names and inferred family hints remain
+untrusted; an inferred family is not proof of model architecture. See
+[Agent tools: controls](agent-tools.md#tools-and-controls) for the user-facing
+controls and data boundary.
+
+### Agent web tools and SSRF boundary
+
+`web_fetch` is a model-directed HTTP(S) request. By default it accepts only
+absolute HTTP/HTTPS URLs without embedded username/password, rejects whitespace
+and invalid/zero ports, and permits only public IP destinations. DNS resolution
+is performed without DNS caching and every resolved address must be public;
+literal private, loopback, link-local, multicast and other non-global addresses
+are rejected. Redirects are not followed, preventing a public URL from redirecting
+into a private service. The request ignores ambient proxy environment settings,
+uses a 30-second total timeout, reads at most 512 KiB, then limits returned text
+to 12,000 characters with a truncation marker. HTML script/style/noscript and
+markup are removed; this is text extraction, not browser rendering or a guarantee
+that page text is safe.
+
+The explicit `allow_local_web` Agent Config option disables the public-address
+restriction for the model-directed fetch and can reach services accessible from
+the ComfyUI host. Only enable it for trusted workflows/networks; prompt injection
+could direct requests to internal services. This exception does not make
+provider credentials safe to send to arbitrary targets. See
+[Agent tools: web security](agent-tools.md#tools-and-controls).
+
+`web_search` makes requests to configured third-party engines or the configured
+SearXNG endpoint. Tavily credentials are sent only to the fixed Tavily HTTPS
+endpoint and redirects are rejected. Search-engine HTML/SearXNG requests have
+bounded response reads; DuckDuckGo and SearXNG may follow redirects as part of
+their configured/search flow. Configure `SEARXNG_URL` only for a trusted service:
+unlike `web_fetch`'s public resolver, SearXNG is an explicitly user-configured
+endpoint and can be local. Tool permission controls whether the Agent can invoke
+these operations; model prompts do not grant network access.
+
+The extension is not a general sandbox or a privileged-code execution interface.
+Agent tools are application-defined, centrally authorized and validated; adding a
+feature requires a deliberate catalog definition and permission/dependency
+contract. Do not treat an untrusted workflow's system prompt or model-generated
+tool call as a trusted author grant. Anyone with access to an unauthenticated
+ComfyUI API can exercise its API permissions, so host network isolation remains
+the outer security boundary.
+
+## Filesystem, uploads and archives
+
+File access occurs in the ComfyUI server process. A user-selected server-local
+path is available to that process and is not confined to the input directory.
+Uploaded paths use the `input:` form and are resolved under ComfyUI's input
+directory; traversal outside the resolved root is rejected. Directory traversal
+does not follow symbolic links or junctions, and explicit linked paths are
+rejected. This is not a sandbox for arbitrary server-local paths.
+
+Supported document types are UTF-8 text formats plus PDF and DOCX. Ingestion
+enforces these caps: 20 MiB per source, 500 files, 100 MiB aggregate source bytes,
+100 MiB aggregate extracted UTF-8, 100 MiB expanded DOCX, and 10,000 RAG chunks.
+Reads detect source changes and fail rather than continuing unbounded. These are
+input and extraction limits, not an absolute process-RAM guarantee: a PDF parser
+may allocate intermediate memory before the extracted-text cap is checked.
+
+DOCX is inspected as a ZIP archive; expanded member sizes are bounded before
+document parsing. Archives are not extracted into arbitrary filesystem paths.
+Encrypted, malformed or entirely unreadable files selected directly fail. In a
+mixed directory, unsupported and recoverably unreadable documents/pages may be
+excluded with a coverage notice while readable content proceeds. Security,
+permission, resource-limit, cancellation and programming failures are not silently
+treated as unreadability. No OCR is implemented. Coverage notices do not claim
+omitted content was supplied.
+
+## Data sent, persisted and logged
+
+Direct mode sends the complete readable file text and relative source identifiers
+to the selected generation provider. RAG computes embeddings locally, but sends
+retrieved passages and source identifiers to that provider. A remote provider
+therefore receives user-selected document content; local embeddings do not make
+retrieval private. Images and ordinary prompts also follow the configured
+provider's request path.
+
+Conversation sessions are unencrypted files under
+`ComfyUI/user/llmclient/sessions`. They may contain prompts, images, assistant
+reasoning, tool calls/results and retrieved passages. Disabling memory does not
+delete saved sessions. Session identifiers can be present in workflows even
+though session contents are not. Direct attachment text itself is request-only
+and is not copied into saved transcript messages; the prompt and generated
+response may nevertheless disclose or summarize it. Workflow temporary context
+is not persisted in transcript/checkpoint state.
+
+Statistics are aggregate/token-oriented and do not log raw attachment text.
+Credential-bearing request bodies are not logged. Provider failures that are not
+recognized as context overflow can include a bounded response detail; avoid
+returning secrets or private content in provider error messages and support logs.
+For privacy-sensitive material, use a provider and host whose data handling you
+trust, and remove sessions when no longer needed.
+
+## Source and regression anchors
+
+Key implementation: `core/security/credstore.py`, `providers/client.py`,
+`core/memory.py`, `core/agent/policy.py`, `tools/registry.py`,
+`services/documents.py`, and `core/context.py`. Offline regressions include
+`tests/test_credstore.py`, `tests/test_agent_policy.py`, `tests/test_memory.py`,
+`tests/test_rag.py`, `tests/test_file_integration.py`, and
+`tests/test_context_corrections.py`. This guide does not imply live-host or
+cross-machine upload certification.

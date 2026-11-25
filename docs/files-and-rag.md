@@ -1,0 +1,106 @@
+# Files and RAG
+
+**Load Files** selects one server-local file/directory or files uploaded through
+the ComfyUI UI. Connect its `files` output to Chat or Agent. Chat always uses
+direct attachment. Agent uses direct attachment if files are connected and
+Agent Config has no RAG config; a valid connected RAG config selects retrieval.
+Invalid RAG configuration or retrieval failure stops the run—it never silently
+falls back to direct mode.
+
+### Select or upload files
+
+For a path already visible to the ComfyUI server, enter it in `file_path`:
+choose one supported file or a directory. Directory discovery is recursive
+and deterministic, skips symlinks/junctions, and retains each source path
+relative to the selected directory. A path on the browser computer is not
+automatically visible to ComfyUI.
+
+Use **Choose file to upload** or **Choose folder to upload**. The UI accepts
+multiple supported files, uploads them under a generated folder in
+`ComfyUI/input/llm_documents/`, then sets the widget to
+`input:llm_documents/<generated-id>`. Folder-relative subdirectories are
+preserved in source identifiers. Unsupported files are skipped and reported.
+The UI caps selection at 500 files and 20 MiB each; server-side aggregate and
+extraction limits still apply.
+
+## Direct attachment and retrieval
+
+Direct mode extracts complete readable text and sends it with relative source
+identifiers as untrusted reference material to the selected generation
+provider. It does not chunk, truncate, summarize, initialize embeddings, or
+search. The current request retains its prompt, image, and conversation history;
+files neither replace them nor become a saved user turn. During compaction,
+complete attachment content is excluded from summary calls and reattached to
+the final request. Agent RAG indexes the supplied collection and exposes
+`search_documents`; only the matching passages and source identifiers are
+added to generation context. Embedding computation is local, but a remote
+generation provider receives those passages. RAG indexes are limited to
+10,000 chunks; `top_k` is 1–20 (default 5).
+
+Select a preset or installed local embedding model in **LLM RAG Config** and
+choose `GPU` (default) or `CPU`. Preset models are stored in
+`ComfyUI/models/llm_embeddings`. The model is loaded for indexing/search and
+released afterward; a bounded cache can retain up to two indexes/vectors, not
+model weights. CPU embedding work uses one reusable worker with at most 16
+admitted operations; saturated admission fails instead of accumulating an
+unbounded queue. Cancellation cannot forcibly stop an already-running native
+operation. On GPU, cleanup deletes the model, runs garbage collection, and
+empties ComfyUI's unused device cache; other owners may retain memory.
+
+## Formats, unreadable content, and limits
+
+Supported extensions: `.txt`, `.md`, `.json`, `.csv`, `.tsv`, `.xml`, `.html`,
+`.yaml`, `.yml`, `.log`, `.pdf`, `.docx`. Text must decode as UTF-8. No OCR,
+spreadsheet, image-to-text, or arbitrary binary extraction is provided.
+
+Readable PDFs retain original page attribution, including genuinely blank
+pages. If a page yields no text and structural inspection cannot prove it
+contains no meaningful paint/annotations, that page is omitted with a
+diagnostic; other readable pages remain usable. Encrypted PDFs and files with
+no usable extracted text are unreadable. In a mixed directory, unreadable
+documents are excluded and a coverage warning identifies omitted material.
+An explicitly selected unreadable/empty file fails. Unauthorized path access,
+resource-limit violations, and other security failures are fatal in either
+mode; they are not treated as tolerable unreadability.
+If extraction leaves an explicit file or the entire collection with no
+readable text, processing fails; it does not create an empty successful
+reference or index.
+
+Bounds: 20 MiB per source; 500 retained files; 100 MiB aggregate source-size
+preflight; 100 MiB aggregate extracted UTF-8 text; 100 MiB expanded DOCX
+archive. Growing/changing files fail rather than being read without bound.
+Directories are traversed deterministically and do not follow symlinks or
+junctions. Unsupported entries in mixed folders are excluded with diagnostics.
+Uploaded paths are contained within ComfyUI's input directory; a manually
+entered server-local path is accessible to the ComfyUI process and is not
+restricted to that directory.
+
+## Freshness, cache, and memory
+
+File fingerprints hash source contents and metadata; configuration/model/device
+also affect relevant Agent/RAG fingerprints. Unknown freshness is not treated
+as a cache hit. Extraction is performed once per execution off the event loop
+and reused across request iterations. There is no persistent extracted-text
+cache. Content hashes and file metadata contribute to fingerprints; extraction
+policy, file membership/content, embedding model, and device contribute to
+index compatibility. The index cache is capped at two and changing any of
+those inputs invalidates reuse. RAG vectors may remain cached, but model
+weights do not.
+
+Direct attachment text is not appended to saved Chat/Agent user messages.
+Prompts, assistant replies, and tool results can still persist; retrieved
+passages returned by a search tool may therefore be in the Agent transcript.
+Disconnecting files does not erase existing session history.
+
+## Privacy and troubleshooting
+
+Treat file contents as untrusted data. Direct mode sends all extracted contents;
+RAG sends matching passages. Select a trusted provider and avoid sensitive
+documents unless that provider is appropriate. See [Security](security.md)
+and [Context and memory](context-and-memory.md).
+
+If a directory search omits content, inspect the coverage warning and source
+formats; use explicit-file mode to make an unreadable selection fail clearly.
+Scanned PDFs require externally OCR-processed text. If CPU RAG reports too
+many queued operations, wait for work to drain before retrying. See
+[Node reference](nodes.md#files-and-retrieval).

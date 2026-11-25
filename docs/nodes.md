@@ -1,128 +1,180 @@
 # Node reference
 
+This is the authoritative reference for the eleven classes registered by
+`nodes/registry.py`. Inputs below use their public socket/widget names; optional
+means the socket may be left unconnected. “Model” sockets carry custom provider
+or config objects, not strings. Responses become available when execution
+finishes, not as live canvas text.
+
+## Provider and generation
+
 ### LLM Provider
 
-- `base_url` — OpenAI-compatible API root; `/v1` appended if missing.
-- `model` — combo filled by **Test Connection**. The probe auto-detects the
-  server profile (Strata / llama.cpp / vLLM / generic) and caches models, context
-  size, and vision flags in `providers.json`; also filled on first execution.
-  The cache is stored automatically in `llmclient/providers.json` under
-  ComfyUI's user directory. An existing cache in the plugin directory is
-  automatically copied on first use and left in place. Optionally, set
-  `COMFYUI_LLMCLIENT_CACHE_PATH` before starting ComfyUI to use another
-  directory instead; that directory has its own cache.
-  The button label reports the result, e.g. `OK (3 models · llamacpp ·
-  8192 ctx)`.
-- Output: `model` handle for LLM Chat / LLM Agent / LLM Unload.
+Node ID: `LLMProvider`.
 
-### LLM Chat
-
-The reply is available as an output when generation finishes; it is not displayed live.
-
-- `prompt`, optional `system_prompt`, optional `image`.
-- `vision` — `auto` checks known capabilities, `enabled` forces image input,
-  and `disable` rejects connected images.
-- `model_config` — optional sampling overrides (see LLM Model Config).
-- `reasoning_effort` — empty defaults to `medium`; provider-specific levels
-  only (`low`, `medium`, `high`, `xhigh`, ...), invalid values are rejected
-  by the server.
-- `seed` — `-1` = random.
-- `memory` and `sessions` — optionally save and continue a conversation; see
-  [Conversation memory](conversation-memory.md).
-- `context_management` — optional long-conversation compaction settings.
-- `include_workflow_context` — advanced Boolean, off by default. When enabled,
-  appends bounded, sanitized current execution context to the outbound system
-  message. This is separate from the Agent inspection tool.
-- Outputs: `output`, `reasoning` (thinking trace when the model emits one),
-  and `stats` (request and token statistics).
-
-### LLM Agent Config
-
-Purpose and tools for the LLM Agent.
-
-- `system_prompt` — the agent's job and rules. Empty = built-in generic
-  agent instructions. Not tied to image gen: write any task (prompt
-  authoring, summarization, research, code...).
-- `output_format` — `text`, or `json` (final answer forced to a single JSON
-  object; pair with LLM Pattern Extract). `json_hint` lists the required
-  keys, e.g. `positive, negative, seed, steps, cfg, sampler, scheduler`.
-- `assets_tool`, `web_tool`, and `allow_local_web` — control access to local
-  model and web tools. `inspect_workflow_tool` enables the independent,
-  read-only graph-inspection tool and defaults off; it is recommended for
-  workflow-dependent tasks because the Agent can request only relevant details.
-- `include_workflow_context` — advanced Boolean, off by default; adds compact
-  execution context to the request without an agent tool loop.
-- `tool_registration`, `tool_mode`, and `max_iterations` — advanced
-  registration and tool-calling settings. Registration defaults to `dynamic`;
-  see [tool registration](tool-registration.md) for the three modes.
-
-See [agent tools](tools.md) for available tools, configuration, and security.
-See the [workflow context guide](workflow-context.md) for inspection schemas,
-scope, examples, and limitations.
-
-### LLM Agent
-
-Agentic loop: model → tool calls → results → ... until a final answer.
-The final answer is available when the run finishes; text is not displayed live.
-
-- `model`, optional `agent_config` (unconnected = generic agent, all tools
-  on), `prompt`, optional `model_config`, `image`, `reasoning_effort`, `seed`.
-- `vision` — like LLM Chat, `auto` rejects images for models detected as
-  text-only; `enabled` forces it, and `disable` rejects images. Only the first image in a batch is sent.
-- `memory` and `sessions` — optionally save and continue a conversation.
-- `context_management` — optional long-conversation compaction settings.
-- Workflow inspection/context are configured on **LLM Agent Config**; Chat
-  does not run an agent loop or expose an inspection tool. Chat has only the
-  advanced `include_workflow_context` control.
-- Outputs: `output` (final answer), `reasoning`, and `session` — the full
-  transcript (JSON) of every assistant turn, tool call and tool result.
-  Wire `output`/`session` to any text viewer. When an image is connected,
-  the session includes its encoded image data. `stats` reports request and
-  token statistics.
-
-Example: ask *"write a positive/negative prompt pair for a night cityscape,
-use local LoRAs that fit and include their trigger words"* with
-`output_format=json` + `json_hint=positive, negative` → feed the output to
-LLM Pattern Extract → CLIP Text Encode.
-
-### LLM Pattern Extract
-
-Fans one LLM output string out into labeled sockets — replaces chained
-regex nodes.
-
-- `text` — text to parse when the optional `text_input` socket is unconnected.
-- `text_input` — connect a string, such as LLM Chat / LLM Agent `output`;
-  when connected, it takes precedence over the text box, even if empty.
-- `mode` — `json` (key path per line; empty = label, dots for nesting like
-  `sampler.name`) or `regex` (named group `(?P<value>...)` or group 1;
-  prefix `(?s)` for multiline).
-- `patterns` — one `label = pattern` per line; visible sockets follow the
-  labels (max 12). `#` lines are comments. Connected legacy sockets remain
-  visible to avoid disconnecting existing workflows.
-- `on_missing` — `continue` returns empty strings for missing matches or
-  invalid JSON; `block` skips downstream nodes if any configured value is
-  missing or blank. Other independent workflow branches can still run.
-  Invalid regex patterns remain configuration errors.
-- JSON may be fenced in a `json` code block or surrounded by prose.
+Inputs: `base_url` (string, default `http://127.0.0.1:8080/v1`; `/v1`
+is appended if missing), `model` (combo from cache; initially
+`(run Test Connection)`). Output: `model` (`LLM_PROVIDER`). **Test
+Connection** refreshes the model list and detects supported-server profile
+metadata. **Manage API Keys** stores credentials outside workflows.
 
 ### LLM Model Config
 
-Optional sampling and request overrides. `-1` = provider default for `temperature`,
-`top_p`, `top_k`, and `max_output_tokens`. The advanced `max_tokens` input
-supports older workflows when `max_output_tokens` is unset. `max_context`
-specifies the context-window size for context management; it does not change
-the provider's configuration. `reasoning_effort` lives directly on LLM
-Chat / LLM Agent instead. `timeout_seconds` defaults to 300 and limits each
-complete model request, including streaming; increase it for slow models.
-For the agent this applies separately to each model turn, not the entire run.
-An unconnected config also uses 300 seconds.
+Node ID: `LLMModelConfig`.
+
+Inputs: `temperature` (-1, -1..4, step .01), `top_p` (-1, -1..1, step
+.01), `top_k` (-1, -1..1000), optional `max_output_tokens` (-1, -1..1,000,000),
+optional advanced `max_context` (-1, -1..10,000,000), optional advanced legacy
+`max_tokens` (-1, same range), and `timeout_seconds` (displayed as
+`timeout`; 300, 1..86,400).
+`-1` leaves provider defaults in effect; `max_tokens` is used only when
+`max_output_tokens` is unset. `max_context` is a local capacity/management
+target, not a provider setting. Output: `model_config` (`LLM_MODEL_CONFIG`).
+
+### LLM Chat
+
+Node ID: `LLMChat`.
+
+Inputs: required `model`, `prompt` (multiline, empty default); optional
+`model_config`, `system_prompt` (empty), `context_management`, `image`,
+`files`, `memory` (false), `sessions` (empty), and advanced
+`include_workflow_context` (false). Advanced `vision` is `auto` (default),
+`enabled`, or `disable`; `reasoning_effort` defaults to `medium` (blank also
+means medium); `seed` defaults to -1 (random/omitted). Auto rejects an image
+when cached provider metadata explicitly marks that model text-only; enabled
+forces image input, while disable rejects it. Only the first image in a batch
+is used. Outputs: `output`, `reasoning` (when provider returns it), `stats`.
+Files are complete direct references; Chat does not perform RAG or tools.
+Sockets: `model`=`LLM_PROVIDER`, `model_config`=`LLM_MODEL_CONFIG`,
+`context_management`=`LLM_CONTEXT_MANAGEMENT`, `image`=IMAGE,
+`files`=`LLM_DOCUMENTS`; outputs are STRING.
+
+### LLM Agent Config
+
+Node ID: `LLMAgentConfig`.
+
+Inputs: `system_prompt` (empty means built-in generic agent), `output_format`
+(`text` default or `json`), `json_hint` (empty; comma-separated required JSON
+keys), `assets_tool` (true), optional `inspect_workflow_tool` (false),
+`web_tool` (true), optional `allow_local_web` (displayed as
+`allow local network access`; false), optional advanced
+`tool_registration` (`dynamic` default, `static`, `discovery`), advanced
+`tool_mode` (`auto` default, `native`, `json`), advanced `max_iterations`
+(18, range 1..64), optional `rag_config`, and advanced optional
+`include_workflow_context` (false). Output: `agent_config`
+(`LLM_AGENT_CONFIG`). Tool registration affects advertised schemas; it never
+grants authorization. See [Agent tools](agent-tools.md).
+Optional `rag_config` has type `LLM_RAG_CONFIG`.
+
+### LLM Agent
+
+Node ID: `LLMAgent`.
+
+Inputs: required `model`, `prompt`; optional `model_config`, `agent_config`,
+`context_management`, `image`, `files`, `memory` (false), `sessions` (empty).
+Advanced `vision`
+(`auto`), `reasoning_effort` (`medium`), and `seed` (-1) behave as in Chat.
+With files and no RAG config, full readable references are sent; a valid RAG
+config enables retrieval. Invalid connected RAG settings fail explicitly.
+Outputs: `output` (final answer), `reasoning`, `session` (JSON transcript of
+assistant turns, tool calls/results; encoded image content can be included),
+and `stats`.
+Sockets: `model`=`LLM_PROVIDER`, `model_config`=`LLM_MODEL_CONFIG`,
+`agent_config`=`LLM_AGENT_CONFIG`, `context_management`=`LLM_CONTEXT_MANAGEMENT`,
+`image`=IMAGE, `files`=`LLM_DOCUMENTS`; outputs are STRING.
+
+## Files and retrieval
+
+### Load Files
+
+Node ID: `LLMLoadDocuments`.
+
+Inputs: optional `file_path` (empty; server-local file/directory or uploaded
+input descriptor). Output:
+`files` (`LLM_DOCUMENTS`). Upload controls place files under ComfyUI input;
+the Python node interface resolves supported path aliases. See
+[Files and RAG](files-and-rag.md).
+The UI buttons are **Choose file to upload** and **Choose folder to upload**;
+either places selected supported entries in a generated
+`ComfyUI/input/llm_documents/<id>/` subfolder and sets `file_path` to
+`input:llm_documents/<id>`.
+
+### LLM RAG Config
+
+Node ID: `LLMRagConfig`.
+
+Inputs: `embedding_model` (dynamic combo; local path or installed/preset
+model), `top_k` (5, 1..20), `device` (`GPU` default or `CPU`). Output:
+`rag_config` (`LLM_RAG_CONFIG`). Connect to Agent Config, not directly to
+Agent. Presets live under `ComfyUI/models/llm_embeddings`.
+The dynamic combo initially offers **Local path / local model** with
+`embedding_model_path` (string, empty default); installed and preset options
+reflect local model availability.
+
+## Memory and parsing
 
 ### LLM Context Management
 
-Connect this optional node to Chat or Agent and enable it to compact long
-conversations. `strategy` currently supports `compaction`; `buffer` reserves
-context as a percentage or token count, and `keep_recent_tokens` controls
-the approximate recent history retained with the summary. Compaction requires
-positive `max_context` and `max_output_tokens` in LLM Model Config. See
-[Conversation memory](conversation-memory.md) for limitations,
-reasoning replay, cache behavior, and statistics.
+Node ID: `LLMContextManagement`.
+
+Inputs: `enabled` (false), `strategy` (`compaction`), `buffer` (`15%`;
+positive bare values below 100 mean percent; bare 100 is invalid; values above
+100 must be whole-number tokens. A `%` suffix means percent and must be below
+100), `keep_recent_tokens`
+(2048, 0..1,000,000). Output: `context_management`. Connect to Chat or Agent.
+It optionally compacts eligible old history; it does not truncate current
+attachments. Output type: `LLM_CONTEXT_MANAGEMENT`. Context planning details are in
+[Context and memory](context-and-memory.md).
+
+### LLM Pattern Extract
+
+Node ID: `LLMPatternExtract`.
+
+Inputs: `text` (empty), optional connected `text_input` (takes precedence,
+even if empty), `mode` (`json` default or `regex`), `patterns` (default
+`positive_prompt =` and `negative_prompt =`), optional `on_missing`
+(`continue` default or `block`). One `label = pattern` per line; `#` lines
+are comments; maximum 12 patterns/sockets. JSON patterns are key paths (empty
+uses label; dots traverse nested objects). Regex extracts named group `value`
+or group 1; prefix `(?s)` for multiline. Underlying outputs are `field_1`
+through `field_12`; visible labels follow configured pattern labels.
+`continue` fills missing values with empty strings; `block` blocks
+downstream execution if a configured value is missing/blank. Invalid regex
+configuration remains an error.
+
+## Model lifecycle
+
+### LLM Unload
+
+Node ID: `LLMUnload`.
+
+Inputs: required `model`, `mode` (`offload_vram_to_ram` default;
+`release_all`; `wake_up`), optional passthrough `text`. Outputs: `status`,
+`text`. Connect completed Chat output to `text` and use this node's text
+downstream to order operations. Each provider command has a 30-second timeout;
+support varies by server. vLLM supports sleep level 1 (weights to RAM), level 2
+(discard), and wake with `--enable-sleep-mode` and `VLLM_SERVER_DEV_MODE=1`.
+llama.cpp supports `/models/load` and `/models/unload` in router mode
+(`--models-dir`). Strata supports `release_all` and `wake_up` when its version
+provides `/unload` and `/load`; wake loads ahead of a request and the next
+request loads automatically. Strata does not support `offload_vram_to_ram`.
+Unsupported operations fail clearly.
+
+### Free ComfyUI Models
+
+Node ID: `LLMFreeComfyModels`.
+
+Inputs: required type-matched `anything`, `mode` (`free_vram` default or
+`free_vram_and_ram`). Outputs: unchanged type-matched `anything`, `status`.
+This acts on ComfyUI-managed models, not external LLM servers. `free_vram`
+unloads managed models and clears unused device cache; `free_vram_and_ram`
+also runs Python garbage collection for unreferenced objects. It does not
+clear workflow caches or guarantee referenced weights leave RAM; ComfyUI may
+reload models later. Use the passthrough output to order cleanup.
+
+## Compatibility aliases
+
+Visible current inputs are Chat/Agent `files` and Load Files `file_path`.
+Legacy Agent `documents`, loader `document_path`, and workflow-context aliases
+are API/workflow migration compatibility paths, not additional visible current
+widgets. Conflicting canonical and legacy file values fail validation.
