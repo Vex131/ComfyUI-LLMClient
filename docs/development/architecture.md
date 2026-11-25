@@ -1,0 +1,318 @@
+# Architecture
+
+The extension uses an explicit ComfyUI entry point, registered node/tool
+catalogs, shared core behavior and service modules. The layout below reflects
+the current implementation; provider capability differences remain real.
+
+## Runtime layout and dependency direction
+
+```text
+__init__.py, config.py, routes.py
+api/routes.py
+core/
+  agent/{engine.py,policy.py}
+  context.py, memory.py, stats.py, security/credstore.py
+  workflow/{context.py,frontend.py,profiles.py,workflow.py}
+nodes/                    ComfyUI node adapters and registry
+providers/                provider transport, profiles and compatibility imports
+services/                 documents, assets, extraction, platform, web*
+tools/
+  registry.py, registration.py
+  features/{definition.py, workflow.py, documents.py, ...}
+web/llmclient.js, web/modules/
+resources/ tests/ docs/ examples/
+```
+
+`__init__.py` is the extension entry point. `nodes/registry.py` explicitly
+registers eleven public node classes; adding an importable class alone does not
+register a node. `api/routes.py` owns the nine HTTP endpoints; root `routes.py`
+is a compatibility alias. Workflow-profile resources remain under
+`resources/workflow_profiles/manifest.json`.
+
+The dependency direction is adapters to shared contracts: node orchestration
+calls core/provider/service/registry interfaces; tool feature handlers use
+`ToolContext` and service references, not Agent-node internals. `core/agent/engine.py`
+owns the shared native/JSON/fallback tool loop. `tools/registry.py` owns
+definition lookup, authorization, availability, validation, result/resource
+limits and dispatch. `tools/registration.py` owns registration strategy,
+advertised names, schema representation, stable guidance and invocation-boundary
+compatibility. Provider HTTP transport remains separate from tool definitions.
+Avoid introducing one-off per-strategy wrapper packages or a second dispatcher.
+
+The frontend loader is `web/llmclient.js`; its modules live in `web/modules/`.
+Preserve existing node IDs, sockets, ordering and migration aliases when editing
+node schemas. API descriptors are validated for conflicting canonical/legacy
+values; aliases are compatibility surfaces, not arbitrary extra fields. Practical
+extension steps are maintained here so the architecture guide remains useful
+without separate how-to documents.
+
+## Extending frontend behavior
+
+Add a focused ES module under `web/modules/` and export `register(context)`.
+The loader imports each module's `register` function and calls it with the shared
+context (`app`, `api`, `getWidget` and `setButtonLabel`). For example, following
+the existing `misc.mjs` pattern:
+
+```js
+// web/modules/example.mjs
+export function register(context) {
+    const { app, api, getWidget, setButtonLabel } = context;
+    // Register hooks or callbacks here; keep module-specific behavior local.
+}
+```
+
+Wire it into `web/llmclient.js` with a named import and a call alongside the
+other modules:
+
+```js
+import { register as registerExample } from "./modules/example.mjs";
+// After the shared context is created:
+registerExample(context);
+```
+
+Use only the context members the module needs; modules may destructure browser
+globals with defaults when needed, as `misc.mjs` does. Add or extend focused
+frontend tests in `tests/*.cjs` for registration, serialization and workflow
+compatibility affected by the change, then run `node --test tests/*.cjs` and the
+frontend module syntax check described in the testing guide. Preserve existing
+node IDs, sockets, ordering and migration aliases; update compatibility tests
+when serialized behavior changes.
+
+## Shared contracts and ownership
+
+| Responsibility | Owner |
+| --- | --- |
+| Node registration and orchestration | `nodes/registry.py`, `nodes/*.py` |
+| Provider transport, usage normalization and narrow overflow recognition | `providers/client.py` |
+| Shared context estimates, anchor compatibility and compaction | `core/context.py` |
+| Completed inference statistics and existing usage anchor lifecycle | `core/stats.py` |
+| Agent protocol loop and generation-boundary recovery | `core/agent/engine.py` |
+| Execution-local grants and tool dispatch | `tools/registry.py`, `tools/registration.py` |
+| Document discovery, extraction, index and embedding lifecycle | `services/documents.py` |
+| Persistent transcript/checkpoint semantics | `core/memory.py` and node orchestration |
+| Credential stores | `core/security/credstore.py` |
+
+Chat and Agent share context accounting; there is no second token engine,
+measurement database, parser or session implementation. Provider prompt usage
+measures a completed outbound request, while the next request may differ. Reuse
+requires a compatible digest of the actual outbound prefix, tools and model
+scope. A measured prefix plus estimated suffix is still approximate. See
+[Context and memory](../context-and-memory.md).
+
+The transcript is append-oriented; compaction changes its request view via a
+checkpoint rather than destructively replacing saved history. Direct attachments
+and automatic workflow context are request-only. Compaction can summarize eligible
+older complete turns, never the active exchange or mandatory current references.
+Provider-overflow recovery is bounded at the generation boundary so completed
+Agent tool side effects are not replayed.
+
+## Compatibility, identity and ownership
+
+Legacy imports for relocated provider/core/service modules must resolve to the
+same Python module object. Parallel copies would split caches, locks, singleton
+registries and test patches. `tests/test_architecture.py` verifies representative
+module identity, public node ordering, API paths and resource location.
+
+The document service owns one lazy process-wide CPU executor, shared even across
+compatibility/package imports through a module in `sys.modules`. It is a
+single-thread worker with a maximum of 16 running/queued submissions. The worker
+does not retain a ComfyUI event loop, per-request future, session data or
+embedding model. Each caller bridges its own loop through weak references.
+Cancellation skips queued callables where possible, but keeps admission occupied
+until the physical queued item drains; running native work completes normally.
+Over-admission fails explicitly. Exceptions and cancellation release slots when
+the executor item completes; Python's executor shutdown hook joins the thread at
+process exit. This lifecycle addresses repeated per-execution loop/thread churn;
+it does not identify native allocator ownership.
+
+GPU embedding is a separate path through ComfyUI model management. Do not route
+CPU executor changes through GPU dispatch or claim CPU measurements certify GPU
+resource behavior. Model instances are released after indexing/search. The
+two-entry LRU index cache holds vectors/chunks, keyed by source, model, extraction
+policy and device—not a reusable embedding model. Direct-file mode does not
+initialize embeddings. Cache size is bounded to two indexes.
+
+## Extending the node catalog
+
+Implement a node in its own `nodes/<feature>.py` module using the ComfyUI V3
+schema API. The public ID returned by `define_schema().node_id` is the workflow
+contract; keep it stable after release. Example:
+
+```python
+from comfy_api.latest import io
+
+class ExampleText(io.ComfyNode):
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="ExampleText",
+            display_name="Example Text",
+            category="LLM Client",
+            inputs=[io.String.Input("text", default="")],
+            outputs=[io.String.Output("text")],
+        )
+
+    @classmethod
+    def execute(cls, text):
+        return io.NodeOutput(text)
+```
+
+Explicitly import and append its class in `nodes/registry.py`'s
+`NODE_CLASSES` tuple. Importing a module does not register a node; there is no
+separate display-name registry. Keep existing IDs and input/output names and
+order unchanged. If renaming a widget/API field, migrate the old serialized
+form, preserve socket positions, and consider both widget serialization and
+prompt/API serialization. Canonical and legacy descriptor values must be
+validated, including conflicting values. Add tests for schema/registration,
+execution, saved-workflow compatibility and frontend behavior. Do not register
+demo classes in production.
+
+Node modules adapt host inputs and outputs; shared behavior belongs in core,
+provider or service owners. For file fingerprints or other filesystem work,
+use bounded/off-event-loop operations and fail closed when freshness is unknown.
+Compatibility imports must alias the same module object, not reimplement or
+re-import equivalent state. `tests/test_architecture.py`,
+`tests/test_registration_scenarios.py` and the frontend migration tests are
+relevant starting points.
+
+## Extending the tool catalog
+
+Define a `ToolDefinition` in `tools/features/<feature>.py`, then explicitly
+export it in `tools/features/__init__.py`, preserving the existing regular-tool
+order and computing regular/discovery name tuples from the catalog. A minimal
+definition illustrates the metadata contract:
+
+```python
+from .definition import ToolDefinition
+
+def _handle(registry, args, session):
+    return {"text": args["text"]}
+
+DEFINITION = ToolDefinition(
+    name="echo_text",
+    description="Return the supplied text.",
+    properties={"text": {"type": "string", "maxLength": 2000}},
+    required=("text",),
+    handler=_handle,
+    group="assets",
+    permission="assets_tool",
+    guidance="Use for a short text echo.",
+)
+```
+
+Definitions describe name, user/model-facing description, typed properties,
+required arguments, handler, grouping, permission key, service dependencies,
+guidance and result policy/limits. Handlers receive `(registry, args, session)`
+and obtain resources from the immutable execution-local `ToolContext`; do not
+capture mutable global services. Use an existing permission key only when its
+meaning matches. For example, `assets_tool`, `web_tool` and `workflow_tool` are
+existing toggles; document search depends on an available `index`, not a new
+assets/document toggle. Tool implementation and registration are separate:
+`tools/registry.py` validates enabled permission/dependencies, arguments,
+resource limits, result bounds and invocation at execution time.
+
+`tools/registration.py` chooses schemas and guidance, and binds public calls
+to precisely the schemas exposed for this execution. Registration strategy
+(`dynamic`, `static`, `discovery`) is distinct from invocation protocol
+(`native`, `json`, `auto`). Dynamic advertises enabled/available regular tools;
+static can advertise disabled regular schemas; discovery exposes its discovery
+tools, which enumerate only authorized/available regular tools. An advertised
+schema never grants permission. In auto mode, native-tool incompatibility may
+fall back to JSON, but both routes use the same public exposure gate and
+registry dispatch. Do not add per-tool branches in the engine or a parallel
+strategy dispatcher.
+
+Discovery's public `execute_tool` is constrained to its advertised discovery
+surface. Its implementation calls the registry's internal
+`dispatch_regular`, which rejects discovery recursion and still performs
+authorization, availability, argument validation, limits and interruption
+handling. Do not expose the unrestricted registry dispatcher to model calls.
+Argument types, required keys, enum/range/string bounds and additional-property
+policy are checked centrally. Oversized arguments/results return a bounded
+resource-limit outcome, not silent truncation.
+
+Add focused tests for schema shape and explicit catalog export, available and
+disabled permissions, missing dependencies, dynamic/static/discovery
+advertisement, public calls to exposed versus unexposed tools, discovery
+execution and recursion rejection, invalid arguments, handler errors,
+oversized arguments/results, cancellation and native/JSON/auto behavior. See
+[`Agent tools: schema registration and invocation`](../agent-tools.md#schema-registration-and-invocation)
+for the user-facing mode contract.
+
+## Checkpoint, authorization and measurement compatibility
+
+Do not collapse three different compatibility decisions into one signature:
+
+* **Checkpoint representation** describes the basis on which a summary was
+  formed. Registration strategy, protocol mode, base instructions and advertised
+  schemas affect it. A change that changes those inputs may require invalidating
+  the checkpoint while preserving raw transcript messages.
+* **Authorization** is always recalculated from current execution grants. An old
+  policy event, summary, cached schema or successful historical call cannot
+  authorize current execution. A permission-only change can leave an otherwise
+  compatible checkpoint reusable when the represented catalog/guidance is
+  unchanged; it must still update the execution's current grant state. If
+  availability changes advertised schemas or guidance, representation can change
+  as well.
+* **Usage-anchor compatibility** is an independent check over provider/model/
+  reasoning scope, tools and the actual outbound-prefix digest. A checkpoint
+  being reusable does not make an old measured token count compatible with a
+  changed request. Current authorization changes discard the old usage anchor;
+  only a matching request representation can reuse measured prompt usage.
+
+Keep these contracts distinct in migration logic and tests. Never use a
+checkpoint signature as a permission check, or a usage digest as evidence that
+the provider saw the same request.
+
+## Documentation maintenance
+
+Maintain one concise authoritative guide per behavior; merge useful how-to
+instructions into the owner guide instead of leaving duplicate or obsolete
+manuals. Before editing a contract, inspect its source and regression tests,
+record the observable behavior and limitations, and update links from neighboring
+docs. Preserve practical extension examples and stable contracts, not task
+chronology. Consolidate temporary findings into authoritative docs before
+integration; do not add permanent per-task reports or publish personal absolute
+paths, secrets, raw private documents or logs. The testing guide records exact
+commands and distinguishes automated evidence from environmental acceptance.
+
+## CPU memory evidence and limits
+
+The isolated comparison used the same installed model, synthetic collection,
+query, CPU device and index lifecycle in fresh processes, then performed 64
+equivalent retrievals across separate `asyncio.run` boundaries. Units below are
+decimal MB (bytes / 1,000,000):
+
+| Mode / cycle | RSS MB | Private MB | Threads | Handles |
+| --- | ---: | ---: | ---: | ---: |
+| Per-execution / 1 | 858.776 | 2547.540 | 92 | 377 |
+| Per-execution / 64 | 1156.268 | 2993.857 | 785 | 1763 |
+| Reusable / 1 | 858.640 | 2545.414 | 82 | 364 |
+| Reusable / 64 | 863.871 | 2550.514 | 82 | 364 |
+
+Across the final 16 reusable samples, RSS was 862.802–863.871 MB and private
+memory 2550.509568–2550.513664 MB; threads/handles stayed 82/364. The
+per-execution final 16 instead rose to 1086.075–1156.268 MB RSS,
+2892.190–2993.857 MB private, 620–785 threads and 1433–1763 handles. Median
+final-16 latency was 0.33625 s per-execution and 0.3306 s reusable. All requests
+succeeded; weak references to per-operation models were dead and Python tensor
+counts/bytes were identical (3 objects / 20 bytes). Neither the 3 GiB RSS nor
+1 GiB incremental-private guard fired.
+
+This supports a bounded reusable-worker curve for this isolated workload and
+shows thread/handle growth in the per-execution comparison. It does not attribute
+the native allocation, prove that a Python/model leak exists, or establish
+post-change installed-host boundedness. A synthetic harness stubs unused ComfyUI
+CPU model-management imports to avoid creating a second GPU context. Model
+release or garbage collection alone is not a native-memory acceptance criterion.
+
+Reproducibility artifacts are preserved outside the repository in the managed
+evidence bundle `ComfyUI-LLMClient-docs-20261126-020258`, under
+`native-memory-evidence/`. It contains `cpu_compare_scoped.py`,
+`cpu_curve_scoped.py`, `cpu_curve_summary.py`,
+`continuation/cpu-curve-per.json`, and
+`continuation/cpu-curve-reuse.json`; the curves contain 64 samples per mode.
+The original harness source layout and the backup-bundle layout differ. These
+are environment-specific harnesses and curves, not portable project commands:
+they depend on the existing host installation, model weights and Windows
+process counters. No private absolute host path is part of this guide.

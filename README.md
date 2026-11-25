@@ -1,146 +1,93 @@
 # ComfyUI-LLMClient
 
-Use a local or hosted LLM in ComfyUI through an OpenAI-compatible API.
-Chat, analyze images, search documents, or use an agent with web and local
-model tools. Connect the text output to other nodes in your workflow.
-
-Compatible servers include llama.cpp, vLLM, NInfer, Strata, and OpenAI.
-You need a running server or hosted provider; this extension does not run
-the chat model itself.
+Use a local or hosted OpenAI-compatible LLM from ComfyUI workflows. The
+extension provides chat, image input, file attachment, document retrieval,
+agent tools, conversation sessions, and model-management nodes. It does not
+run the language model; connect a compatible server such as llama.cpp, vLLM,
+NInfer, Strata, or OpenAI.
 
 ## Install
 
 ### ComfyUI Manager
 
-Find **ComfyUI-LLMClient** in Manager, or install from this Git URL:
+Find **ComfyUI-LLMClient** in Manager or install from
+`https://github.com/Vex131/ComfyUI-LLMClient`.
 
-```text
-https://github.com/Vex131/ComfyUI-LLMClient
-```
+### Manual (local/development)
 
-### Manual installation
-
-Clone into your ComfyUI `custom_nodes` directory:
+Clone into ComfyUI's `custom_nodes` directory, then install dependencies with
+the Python interpreter used by that ComfyUI installation:
 
 ```bash
 git clone https://github.com/Vex131/ComfyUI-LLMClient.git
-```
-
-Install dependencies with the Python environment used by ComfyUI:
-
-```bash
 python -m pip install -r ComfyUI-LLMClient/requirements.txt
 ```
 
-Run this from `custom_nodes`. On Windows Portable, replace `python` with
-`..\..\python_embeded\python.exe`. Restart ComfyUI after installation.
+Run the commands from `custom_nodes`. For Windows Portable, replace `python`
+with `..\..\python_embeded\python.exe`. Restart ComfyUI after installing.
+The extension requires a ComfyUI host with the V3 node API (`comfy_api.latest`).
 
 ## Quick start
 
-1. Add **LLM Provider** and **LLM Chat**, and connect Provider `model` to
-   Chat `model`.
-2. Enter your server URL on Provider (for example `http://127.0.0.1:8080/v1`),
-   select **Test Connection**, and choose a model. If needed, add a key using
-   **Manage API Keys**.
-3. Enter a prompt and connect Chat `output` to a text viewer or another text
-   input. Run the workflow.
-4. Optionally connect an image when using a vision-capable model, or connect
-   **LLM Model Config** to adjust generation settings.
+1. Add **LLM Provider** and **LLM Chat**; connect Provider `model` to Chat
+   `model`.
+2. Enter the OpenAI-compatible API root (for example
+   `http://127.0.0.1:8080/v1`), click **Test Connection**, and choose a model.
+   Add a credential with **Manage API Keys** only if the server requires it.
+3. Enter a prompt, connect Chat `output` to a text viewer or another text
+   input, and run the workflow. The completed response is output after
+   generation; it is not streamed to the ComfyUI canvas.
 
-The response is available when generation finishes; it is not displayed live.
+For a minimal workflow, use [Chat starter](examples/llm-chat-starter.json).
+Connect an image only for a vision-capable model. Generation parameters are
+optional through **LLM Model Config**.
 
-## Search documents
+## Chat or Agent?
 
-1. Add **Load Documents** and select or upload your own document or folder.
-2. Select an embedding model in **LLM RAG Config** and download it if needed.
-   Choose GPU (the default) or CPU for embeddings.
-3. Connect RAG Config to **LLM Agent Config**, and connect the documents,
-   Agent Config, and Provider to **LLM Agent**.
-4. Ask the Agent a question about the documents and connect its `output` to a
-   text viewer or another node.
+Chat normally sends one generation request; enabled context management can add
+compaction or recovery requests. Agent can invoke configured
+tools (local model metadata, web, workflow inspection, or document search)
+before returning a final answer. For example, connect **LLM Agent Config** to
+Agent, enable `assets_tool`, and ask: “Find local LoRAs related to watercolor
+and summarize the available trigger metadata.” Agent tool defaults and
+authorization are covered in the [Agent tools guide](docs/agent-tools.md).
 
-The embedding model is released after each indexing or search operation.
-Remote providers receive matching passages and source paths; use trusted
-documents and review results. See [document search](docs/document-search.md)
-for supported files, limits, and device details.
+## Files and document search
 
-## Conversation memory
+Connect **Load Files** to Chat or Agent for direct, complete extracted text.
+For retrieval, connect **LLM RAG Config** to Agent Config, select a local
+embedding model and CPU/GPU device, and connect files to Agent. Direct mode
+does not need embeddings; RAG sends retrieved passages, not the entire
+collection, to the generation provider. Review the [files and RAG guide](docs/files-and-rag.md)
+before sending private content to a hosted provider.
 
-Enable `memory` on Chat or Agent to continue a conversation, and use the
-session menu to create, switch, or delete sessions. Turning memory off does not
-delete saved sessions.
+Examples: [Chat with files](examples/llm-chat-files-starter.json),
+[Agent direct files](examples/llm-agent-files-starter.json), and
+[Agent RAG](examples/llm-agent-rag-starter.json).
 
-Sessions are stored **unencrypted** in `ComfyUI/user/llmclient/sessions` and
-previous messages are sent to the selected provider. For long conversations,
-optional context management can compact history. See
-[conversation memory](docs/conversation-memory.md) for storage, compaction,
-reasoning, and statistics details.
+## Nodes and guides
 
-## Workflow-aware assistance
+The [complete node reference](docs/nodes.md) documents registered node
+schemas, including pattern extraction, conversation/context controls, provider
+unload, and ComfyUI model cleanup. Other guides:
 
-The Agent can optionally inspect a bounded, sanitized view of the current
-execution graph, or Chat/Agent can attach temporary workflow context to a
-request. Both are disabled by default; inspection is recommended for
-workflow-dependent Agent tasks, while automatic context is an explicit opt-in.
-This helps an LLM tailor image/video
-prompts or explain connected model and generation settings; it does not run
-or change the image-generation workflow. See the
-[workflow context guide](docs/workflow-context.md) for setup, tool examples,
-privacy boundaries, limits, and known gaps.
+- [Agent tools](docs/agent-tools.md)
+- [Files and RAG](docs/files-and-rag.md)
+- [Context and memory](docs/context-and-memory.md)
+- [Security](docs/security.md)
+- [Architecture](docs/development/architecture.md)
+- [Testing and development](docs/development/testing.md)
+- Model unloading and ComfyUI memory cleanup are covered in the
+  [node reference](docs/nodes.md#model-lifecycle).
 
-## Model memory
+For prompt fan-out, see [prompt connections](examples/prompt-connections.md).
+For a headless workflow-inspection API payload, see
+[workflow-context-api.json](examples/workflow-context-api.json).
 
-On a shared GPU, use **LLM Unload** before image or video generation and
-**Free ComfyUI Models** before returning to the LLM. Availability depends on
-the server; these nodes cannot guarantee release of memory held outside their
-respective model managers. See [model management](docs/model-management.md)
-for connections and server support.
+## Privacy and license
 
-## Nodes
-
-| Node | Purpose |
-| --- | --- |
-| **LLM Provider** | Connect to a server and select a model. |
-| **LLM Chat** | Send text and an optional image. |
-| **LLM Agent** | Let the model use tools to complete a task. |
-| **LLM Agent Config** | Choose agent instructions and tools. |
-| **Load Documents** | Select documents for agent search. |
-| **LLM RAG Config** | Choose the embedding model, device, and search settings. |
-| **LLM Model Config** | Set sampling parameters and request timeout. |
-| **LLM Context Management** | Optionally compact long conversations. |
-| **LLM Pattern Extract** | Extract labeled fields from JSON or text. |
-| **LLM Unload** | Release or load models on supported servers. |
-| **Free ComfyUI Models** | Release ComfyUI-managed models and pass data through. |
-
-See the [node reference](docs/nodes.md), [agent tools](docs/tools.md),
-[model management](docs/model-management.md), and
-[security documentation](docs/security.md) for details.
-For tool-registration modes and extension guidance, see
-[tool registration](docs/tool-registration.md),
-[architecture](docs/architecture.md), and
-[developer guides](docs/development/adding-tools.md).
-
-## Examples
-
-- [Chat starter](examples/llm-chat-starter.json)
-- [Agent and document search starter](examples/llm-agent-rag-starter.json)
-- [Split an LLM response into prompt inputs](examples/prompt-connections.md)
-- [Workflow-aware Agent API request](examples/workflow-context-api.json) (headless API payload; see the [guide](docs/workflow-context.md))
-
-Download the workflow JSON files and open them in ComfyUI. The
-workflow-context API example is a headless `/prompt` payload, not a GUI
-workflow; see its [guide](docs/workflow-context.md#example).
-
-![ComfyUI nodes splitting LLM output into separate inputs](assets/images/prompt-connections.png)
-
-## Privacy and security
-
-API keys are stored outside workflows. Review the
-[credential notes](docs/security.md#credentials), especially before exposing
-ComfyUI on a network or importing old workflows that contained API keys.
-Web pages and document contents are untrusted: review agent outputs and disable
-tools you do not need.
-
-## License
-
-[MIT](LICENSE)
+Credentials are managed outside workflow widgets; session history is stored
+unencrypted under `ComfyUI/user/llmclient/sessions`. Direct files and retrieved
+passages are sent to the configured generation provider. Web pages, documents,
+workflow facts, and tool results are untrusted inputs. See [Security](docs/security.md)
+and [Files and RAG](docs/files-and-rag.md). License: [MIT](LICENSE).
