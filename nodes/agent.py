@@ -265,6 +265,14 @@ class LLMAgent(io.ComfyNode):
 
         timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
         async with aiohttp.ClientSession(timeout=timeout) as session:
+            discovery_messages = context.attach_files(
+                policy.outbound(execution_context.attach(messages), active_policy), reference)
+            discovery_payload = client.build_chat_payload(model_id, discovery_messages, sampling, seed)
+            if schemas and cfg["tool_mode"] != "json":
+                discovery_payload.update(tools=list(schemas), tool_choice="auto")
+            await client.count_chat(session, base_url, api_key, discovery_payload)
+            sampling["max_context"] = context.effective_capacity(
+                sampling.get("max_context"), client.reliable_context(base_url, api_key, model_id)) or -1
             compactor = None
             prepare_messages = None
             summary_overflow = False
@@ -286,6 +294,13 @@ class LLMAgent(io.ComfyNode):
                         return agent.project_native_history(view)
                     return view
                 compactor.request_transform = request_transform
+                async def count_request(view, tools):
+                    payload = client.build_chat_payload(model_id, view, sampling, seed)
+                    if tools:
+                        payload["tools"] = list(tools)
+                        payload["tool_choice"] = "auto"
+                    return await client.count_chat(session, base_url, api_key, payload)
+                compactor.count_request = count_request
 
                 async def summarize(summary_messages, allowance, tools):
                     summary_messages = policy.outbound(summary_messages, active_policy)
@@ -298,7 +313,7 @@ class LLMAgent(io.ComfyNode):
                     text, _, _ = await agent.chat_turn(
                         session, base_url, api_key, payload,
                         should_interrupt=comfy.model_management.processing_interrupted,
-                        stats=run_stats, compaction=True)
+                        stats=run_stats, compaction=True, context_target=sampling["max_context"])
                     comfy.model_management.throw_exception_if_processing_interrupted()
                     return text
 
@@ -311,7 +326,7 @@ class LLMAgent(io.ComfyNode):
                         else:
                             prepared = await compactor.prepare(
                                 full_messages, summarize, tools, **({"force": True} if force else {}))
-                    except client.ContextOverflowError:
+                    except (client.ContextOverflowError, context.ContextBudgetError):
                         if force:
                             raise
                         summary_overflow = True

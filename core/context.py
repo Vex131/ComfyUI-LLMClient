@@ -187,10 +187,35 @@ def input_budget(sampling, management=None):
     return maximum - reserve
 
 
+def effective_capacity(target=None, provider_capacity=None):
+    """Resolve a runtime target, bounded by reliable serving capacity."""
+    limits = [value for value in (target, provider_capacity)
+              if isinstance(value, int) and not isinstance(value, bool) and 0 < value <= 10**12]
+    return min(limits) if limits else None
+
+
 def validate_request(messages, tools, sampling, management=None, reference=None, history_compactable=None,
-                     estimator=None):
-    """Request sizing is advisory; actual context rejection belongs to the provider."""
+                     estimator=None, native_count=None, provider_capacity=None):
+    """Reject only an equivalent authoritative count of this exact request.
+
+    Estimates and historical usage remain advisory. The planning buffer is not
+    a physical limit; only explicit output tokens reserve final-request space.
+    """
     input_budget(sampling, management)
+    maximum = effective_capacity(sampling.get("max_context"), provider_capacity)
+    if maximum is None or not isinstance(native_count, dict):
+        return
+    tokens = native_count.get("tokens")
+    if (native_count.get("status") != "ok" or native_count.get("authoritative") is not True
+            or native_count.get("equivalent") is not True or isinstance(tokens, bool)
+            or not isinstance(tokens, int) or not 0 <= tokens <= 10**12):
+        return
+    output = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
+    reserve = output if isinstance(output, int) and not isinstance(output, bool) and output > 0 else 0
+    if tokens + reserve > maximum:
+        raise ContextBudgetError(
+            f"Request requires {tokens} input tokens plus {reserve} explicitly reserved output tokens, "
+            f"exceeding the applicable context capacity of {maximum}.")
 
 
 def usage_anchor(messages, tools, model_key, prompt_tokens):
@@ -229,11 +254,22 @@ class Compactor:
         self.anchor = anchor
         self.model_key = model_key
         self.request_transform = None
+        self.count_request = None
 
     def estimate(self, messages, tools=None):
         if self.request_transform:
             messages = self.request_transform(messages, tools)
         return estimate_request(messages, tools, self.anchor, self.model_key)
+
+    async def count(self, messages, tools=None):
+        if self.count_request:
+            transformed = self.request_transform(messages, tools) if self.request_transform else messages
+            result = await self.count_request(transformed, tools)
+            if isinstance(result, dict) and result.get("authoritative") is True:
+                tokens = result.get("tokens")
+                if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
+                    return TokenCount(tokens, "provider-native")
+        return self.estimate(messages, tools)
 
     async def prepare(self, messages, summarize, tools=None, force=False):
         """Return a bounded request without modifying the complete transcript."""
@@ -242,7 +278,8 @@ class Compactor:
         system, history = messages[:1], messages[1:]
         view = system + checkpoint_view(history, self.checkpoint)
         overhead = estimate_tokens(tools) if tools else 0
-        if not force and (self.budget is None or self.estimate(view, tools) <= self.budget):
+        original_count = await self.count(view, tools) if self.budget is not None else None
+        if not force and (self.budget is None or original_count <= self.budget):
             return view
 
         # Request-only instructions and ReAct tool results do not begin turns.
@@ -266,8 +303,12 @@ class Compactor:
         active_start = starts[-1] if starts else -1
         pinned = [history[active_start]] if 0 <= active_start < end else []
         mandatory = system + pinned + history[end:]
-        if self.budget is not None and estimate_tokens(mandatory) + overhead >= self.budget and not force:
-            return view
+        if self.budget is not None and not force:
+            mandatory_count = await self.count(mandatory, tools)
+            if getattr(mandatory_count, "provenance", None) != "provider-native":
+                mandatory_count = estimate_tokens(mandatory) + overhead
+            if mandatory_count >= self.budget:
+                return view
 
         instruction = {"role": "user", "content":
                        "Summarize the earlier conversation for continuation. Preserve important facts, "
@@ -283,7 +324,13 @@ class Compactor:
             raise ValueError("Compaction produced an empty summary.")
         candidate_checkpoint = {"end": end, "summary": summary, "pinned": pinned}
         compacted = system + checkpoint_view(history, candidate_checkpoint)
-        if self.estimate(compacted, tools) >= self.estimate(view, tools):
+        if original_count is None:
+            original_count = await self.count(view, tools)
+        compacted_count = await self.count(compacted, tools)
+        if (getattr(compacted_count, "provenance", None) == "provider-native") != (
+                getattr(original_count, "provenance", None) == "provider-native"):
+            compacted_count, original_count = self.estimate(compacted, tools), self.estimate(view, tools)
+        if compacted_count >= original_count:
             return view
         self.checkpoint = candidate_checkpoint
         return compacted

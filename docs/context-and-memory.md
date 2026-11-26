@@ -53,35 +53,56 @@ estimate visual dimensions; generic allowance is 256 base tokens plus 256 per
 and remote image URLs use 1024 tokens; no remote URL is fetched. Actual visual
 encoders differ, so this is not an exact multimodal count.
 
-Statistics distinguish completed usage from planning. `Context` prefers the
-latest completed provider prompt usage; an estimate is marked `~` and identifies
-its source. `Last request plan` describes the latest outbound attempt, even when
-it did not complete, and is explicitly retrospective planning—not certified
-preflight. Missing categories remain `N/A`; no billing amount or capacity is
-derived from a token estimate.
+The normal statistics display contains `Context`, `Steps`, `Input`, `Output`,
+`Reasoning`, `Cache Read`, `Cache Rate`, `Total`, a blank line,
+`TPS`, `PP`, `TTFT` and `Run Time`. It has no provenance/detail lines.
+Chat and Agent omit the `Cache Write` line only from this display; cache-write
+values remain in normalized provider usage and machine-readable statistics,
+with cumulative token accounting and cache-rate calculations unchanged.
+`Context` chooses the latest actual completed provider prompt usage first, then
+an applicable equivalent native count for current-request planning, then
+measurement-first local fallback. `~` marks estimated values. Native counts do
+not become completed usage or usage anchors; unverified or approximate counts
+remain advisory. Provenance is internal and is not shown in this display.
+`Input` uses actual normalized input first, then a validated equivalent native
+count, then a compatible measured baseline plus incremental estimation, then
+the full-request estimate. Known compatible cache components are subtracted
+from inclusive measured/native input, never from an incompatible estimate.
+Missing cache breakdowns stay `N/A` without hiding available input counts.
+Agent inference steps (and compaction inference) are summed; mixed estimated
+input or total usage is marked `~`. Cache rate uses cache reads divided by
+compatible inclusive input and does not require a cache-write breakdown.
+It is not context utilization. No billing amount or capacity is derived from
+a token estimate.
 
-The current provenance vocabulary is precise:
-
-| Provenance/display | Meaning |
-| --- | --- |
-| `provider-measured` / `measured completed prompt` | A completed request supplied usable inclusive prompt usage. |
-| `provider-measured prefix + estimated suffix` | A compatible prior measured prefix is reused; newly appended request content is estimated. The result is approximate overall. |
-| `estimated` / `estimated completed request (no provider prompt usage)` | No compatible measured prompt count was available; local heuristic only. |
-| `unknown (no completed request)` | There is no completed prompt measurement or completed request estimate to report. |
-
-These terms describe context input planning and must not be confused with the
-separate `Input`, `Output`, `Reasoning`, `Cache Read`, `Cache Write` and `Total`
-statistics. Token category sums remain unknown (`N/A`) if a required component
-is missing; text-based display estimates carry `~`. The plan is the last
-outbound request's estimate, not necessarily the latest completed measurement.
+Native counting is attempted on the final transformed outgoing request.
+Validated equivalent counts inform current-request planning and final capacity
+validation; unverified or approximate counts remain advisory. Neither native counts nor local estimates
+create completed usage or an anchor. When unavailable, timed out or unsupported,
+measurement-first fallback is used. Provider metadata discovery is independent
+of count success.
 
 ## Limits and overflow behavior
 
 `max_context` is the user's management target. A positive value does not configure
 the provider and does not make the local count authoritative. `max_context=-1`
-means unknown unless applicable reliable capacity metadata is already available;
-unreliable cached context metadata is not promoted to a limit. Unknown capacity
-has no invented utilization percentage.
+uses applicable reliable serving capacity when available, otherwise unknown.
+Discovery runs before proactive compaction, even when native counting cannot
+represent the current image/tool request. A positive explicit target takes
+precedence but cannot exceed a known physical serving limit. The effective
+runtime capacity is shared by planning, compaction, final accounting and
+statistics without changing saved configuration. Advertised architectural
+maxima and unreliable cached metadata are not promoted to serving limits.
+Unknown capacity has no invented utilization percentage.
+
+At the final transport boundary, an equivalent authoritative native count plus
+any explicitly configured output reservation is checked against the applicable
+target and physical capacity. Unknown output reservation is not invented. The
+Context Management buffer is proactive headroom, not a hard rejection limit.
+Eligible completed older history may be compacted before retrying a count-proven
+overflow; the current prompt, complete files/images, system instructions and
+active-turn tool exchanges stay intact, without repeating completed tool effects.
+Compatibility transformations are recounted and validated before transmission.
 
 An approximate count—whether fully estimated or measured-prefix-plus-estimated
 suffix—must never prevent generation. This applies when Context Management is
@@ -93,7 +114,8 @@ provider measurement of a prior compatible request, not an exact count of a
 changed request. A positive target therefore cannot be strictly enforced before
 generation based on estimates alone.
 
-The provider's genuine context rejection remains authoritative. `providers/client.py`
+The provider's genuine context rejection remains authoritative, including after
+an estimated plan; no estimate itself rejects generation. `providers/client.py`
 recognizes only narrow structured codes or specific context-overflow wording for
 relevant HTTP status codes; a generic HTTP 400/413 or unrelated error is not
 reclassified. Safe numeric provider metrics may be shown without echoing private

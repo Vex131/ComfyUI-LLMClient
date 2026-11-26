@@ -83,8 +83,8 @@ when serialized behavior changes.
 | Responsibility | Owner |
 | --- | --- |
 | Node registration and orchestration | `nodes/registry.py`, `nodes/*.py` |
-| Provider transport, usage normalization and narrow overflow recognition | `providers/client.py` |
-| Shared context estimates, anchor compatibility and compaction | `core/context.py` |
+| Provider transport, native request counting, usage normalization and narrow overflow recognition | `providers/client.py` |
+| Shared context estimates, native-count planning, anchor compatibility and compaction | `core/context.py` |
 | Completed inference statistics and existing usage anchor lifecycle | `core/stats.py` |
 | Agent protocol loop and generation-boundary recovery | `core/agent/engine.py` |
 | Execution-local grants and tool dispatch | `tools/registry.py`, `tools/registration.py` |
@@ -98,6 +98,39 @@ measures a completed outbound request, while the next request may differ. Reuse
 requires a compatible digest of the actual outbound prefix, tools and model
 scope. A measured prefix plus estimated suffix is still approximate. See
 [Context and memory](../context-and-memory.md).
+
+Provider native counting is a bounded optional accounting path on the final
+transformed Chat request. Compatibility retries count the transformed retry
+again; successful counts may be cached only for the unchanged final request.
+The asynchronous count has a two-second timeout and short per-model cooldowns
+after failure; failure or unsupported shapes use the local fallback. It never
+replaces completed usage or creates a usage anchor. Only a validated equivalent
+authoritative count can hard-reject a final request against the target/physical
+limit plus explicit output reservation; estimates cannot. The proactive buffer
+is not a hard limit. Count-proven overflow shares eligible history recovery with
+provider-confirmed overflow, without replaying Agent tools.
+Fresh provider/model/auth/URL metadata discovery runs before compactor planning,
+independently of count representability. Explicit `max_context` takes precedence
+within known serving capacity; `-1` uses reliable capacity or stays unknown.
+
+Supported native request paths are deliberately narrow:
+
+* **llama.cpp** counts `/v1/chat/completions/input_tokens` using the shared
+  generation encoder and same payload, including media. The older
+  `/apply-template` plus `/tokenize` route is not forced; special-token behavior
+  is a caveat.
+* **Strata** counts `/v1/messages/count_tokens` only for its validated text,
+  tool, history and explicit reasoning conversion. Media is not exact because
+  visual expansion occurs in generation; unsupported formats, forced tools or
+  unknown shapes fall back.
+* **vLLM** uses structured `/tokenize` text counting. Reasoning mapping is
+  advisory, not authoritative, because the running version/parser is not
+  verified. Tools and response formats fall back. Its selected model's
+  `max_model_len` supplies reliable capacity metadata.
+* Other APIs do not imply conversion: OpenAI Responses and Anthropic Messages
+  counters are not cross-API substitutes for this Chat client. NInfer's installed
+  Messages/Responses parsers have no verified Chat mapping, so they fall back.
+  No generic speculative counting endpoint is used.
 
 The transcript is append-oriented; compaction changes its request view via a
 checkpoint rather than destructively replacing saved history. Direct attachments

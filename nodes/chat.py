@@ -166,6 +166,12 @@ class LLMChat(io.ComfyNode):
         api_key = client.resolve_key(base_url)
         timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
         async with aiohttp.ClientSession(timeout=timeout) as session:
+            # Discover serving metadata even when this representation cannot be
+            # natively counted (for example an image on a text-only count API).
+            await client.count_chat(session, base_url, api_key, dict(
+                payload, messages=context.attach_files(payload["messages"], reference)))
+            sampling["max_context"] = context.effective_capacity(
+                sampling.get("max_context"), client.reliable_context(base_url, api_key, model_id)) or -1
             compactor = None
             summary_overflow = False
             if context_management and context_management.get("enabled"):
@@ -177,19 +183,24 @@ class LLMChat(io.ComfyNode):
                                               run_stats.model_key)
                 compactor.request_transform = lambda view, tools: context.attach_files(
                     execution_context.attach(view), reference)
+                async def count_request(view, tools):
+                    return await client.count_chat(
+                        session, base_url, api_key,
+                        client.build_chat_payload(model_id, view, sampling, seed))
+                compactor.count_request = count_request
 
                 async def summarize(summary_messages, allowance, tools):
                     summary_payload = client.build_chat_payload(model_id, summary_messages, sampling, seed)
                     summary, _ = await client.chat_stream(
                         session, base_url, api_key, summary_payload, lambda _: None,
-                        should_interrupt=comfy.model_management.processing_interrupted,
-                        stats=run_stats, compaction=True)
+                         should_interrupt=comfy.model_management.processing_interrupted,
+                         stats=run_stats, compaction=True, context_target=sampling["max_context"])
                     comfy.model_management.throw_exception_if_processing_interrupted()
                     return summary
 
                 try:
                     prepared = await compactor.prepare(messages, summarize)
-                except client.ContextOverflowError:
+                except (client.ContextOverflowError, context.ContextBudgetError):
                     summary_overflow = True
                     prepared = messages[:1] + context.checkpoint_view(messages[1:], compactor.checkpoint)
                 payload["messages"] = execution_context.attach(prepared)
@@ -201,8 +212,9 @@ class LLMChat(io.ComfyNode):
                     session, base_url, api_key, payload, on_chunk,
                     should_interrupt=comfy.model_management.processing_interrupted,
                     stats=run_stats,
+                    context_target=sampling["max_context"],
                 )
-            except client.ContextOverflowError:
+            except (client.ContextOverflowError, context.ContextBudgetError):
                 if compactor is None or summary_overflow:
                     raise
                 prepared = await compactor.prepare(messages, summarize, force=True)
@@ -214,6 +226,7 @@ class LLMChat(io.ComfyNode):
                     session, base_url, api_key, payload, on_chunk,
                     should_interrupt=comfy.model_management.processing_interrupted,
                     stats=run_stats,
+                    context_target=sampling["max_context"],
                 )
         comfy.model_management.throw_exception_if_processing_interrupted()
         if entry is not None:
