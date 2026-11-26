@@ -24,14 +24,13 @@ class LLMAgentConfig(io.ComfyNode):
                     "output_format",
                     options=["text", "json"],
                     default="text",
-                    tooltip="json forces a single JSON object final answer; feed it to LLM Pattern Extract",
+                    tooltip="json validates a single JSON value as the final answer.",
                 ),
-                io.String.Input(
-                    "json_hint",
-                    default="",
-                    tooltip="When output_format=json: comma-separated keys, e.g. "
-                            "positive, negative, seed, steps, cfg, sampler, scheduler",
-                ),
+                io.String.Input("json_schema", multiline=True, default="", optional=True,
+                                tooltip="Optional. Leave empty for valid JSON without schema constraints."),
+                io.Combo.Input("json_enforcement", options=["auto", "native", "local"], default="auto", optional=True,
+                               tooltip="Native sends response_format; an unknown server may ignore it. Without a schema, native JSON mode (including auto-selected OpenAI) restricts output to a top-level object, with no wrapping or coercion. Every final answer is validated locally."),
+                io.Int.Input("json_retries", default=1, min=0, max=3, optional=True),
                 io.Boolean.Input(
                     "assets_tool",
                     default=True,
@@ -86,10 +85,11 @@ class LLMAgentConfig(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, system_prompt, output_format, json_hint, assets_tool, web_tool, tool_mode,
+    def execute(cls, system_prompt, output_format, assets_tool, web_tool, tool_mode,
                  max_iterations, rag_config=None, allow_local_web=False, workflow_tool=None,
                  workflow_context=None, target_model="", inspect_workflow_tool=None,
-                 include_workflow_context=None, tool_registration="dynamic") -> io.NodeOutput:
+                 include_workflow_context=None, tool_registration="dynamic", json_schema="",
+                 json_enforcement="auto", json_retries=1) -> io.NodeOutput:
         from ..providers import workflow_context as wc
         legacy = wc.legacy_settings_for(getattr(cls, "hidden", None))
         if workflow_tool is None:
@@ -100,7 +100,9 @@ class LLMAgentConfig(io.ComfyNode):
             {
                 "system_prompt": system_prompt,
                 "output_format": output_format,
-                "json_hint": json_hint,
+                "json_schema": json_schema,
+                "json_enforcement": json_enforcement,
+                "json_retries": json_retries,
                 "assets_tool": assets_tool,
                 "web_tool": web_tool,
                 "tool_registration": tool_registration if tool_registration in ("dynamic", "static", "discovery") else "dynamic",

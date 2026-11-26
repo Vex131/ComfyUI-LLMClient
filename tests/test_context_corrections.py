@@ -642,8 +642,8 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
              patch.object(client, "chat_stream", side_effect=stream), \
              patch.object(agent, "chat_turn", side_effect=turn), \
              patch.object(rag, "extract_documents", return_value=[("a.txt", [("", file_text)])]), \
-             patch.object(nodes["chat"], "_image_data_url", return_value=realistic_image_url()), \
-             patch.object(nodes["agent"], "_image_data_url", return_value=realistic_image_url()), \
+             patch.object(nodes["chat"].images, "encode_batch", return_value=(
+                 [{"type": "image_url", "image_url": {"url": realistic_image_url()}}], [])), \
              patch.object(nodes["chat"].wc, "automatic_context", return_value="CURRENT_WORKFLOW_MARKER"):
             for mode in ("chat", "native", "json", "fallback"):
                 for management in (None, {"enabled": False},
@@ -707,8 +707,8 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
              patch.object(agent, "chat_turn", side_effect=turn), \
              patch.object(rag, "extract_documents", return_value=[("notes.txt", [("", text)])]), \
              patch.object(rag, "load_index", side_effect=AssertionError("direct mode must not use RAG")), \
-             patch.object(nodes["chat"], "_image_data_url", return_value=realistic_image_url()), \
-             patch.object(nodes["agent"], "_image_data_url", return_value=realistic_image_url()):
+             patch.object(nodes["chat"].images, "encode_batch", return_value=(
+                 [{"type": "image_url", "image_url": {"url": realistic_image_url()}}], [])):
             for files in (None, {"file_path": "notes.txt"}):
                 for management in (None, {"enabled": False}, {"enabled": True, "buffer": "10%"}):
                     for mode in ("chat", "native", "json", "fallback"):

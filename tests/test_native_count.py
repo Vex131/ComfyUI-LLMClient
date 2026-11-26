@@ -96,7 +96,8 @@ class NativeCountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([model["id"] for model in result["models"]], ["m"])
         client._native_instances.clear()
         self.models_result = {"data": {"id": "m"}}
-        with patch.dict(sys.modules, {"config": SimpleNamespace(cached_entry=lambda _: {"profile": "llamacpp"})}):
+        with patch.dict(sys.modules, {"config": SimpleNamespace(cached_entry=lambda _: {"profile": "llamacpp"},
+                                                                 cached_models=lambda _: [])}):
             stats = RunStats()
             await client.chat_stream(self.session, self.base, "", self.payload, lambda _: None, stats=stats)
         self.assertIsNone(stats.requests[0]["native_count"])

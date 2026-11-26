@@ -70,6 +70,7 @@ class RunStats:
         self.max_context = max_context
         self.model_key = model_key
         self.requests = []
+        self.images = []
 
     def start(self, payload, compaction=False):
         request = {"start": time.monotonic(), "first": None, "end": None, "usage": None,
@@ -81,9 +82,9 @@ class RunStats:
 
     def update_payload(self, request, payload):
         request["estimate"] = estimate_request(payload.get("messages", []), payload.get("tools"),
-                                               self.last_anchor(), self.model_key)
+                                               self.last_anchor(), self.model_key, payload.get("response_format"))
         request["anchor"] = usage_anchor(payload.get("messages", []), payload.get("tools"),
-                                         self.model_key, 0)
+                                         self.model_key, 0, payload.get("response_format"))
 
     def chunk(self, request, chunk):
         if isinstance(chunk.get("usage"), dict):
@@ -222,6 +223,12 @@ class RunStats:
                 if normal and normal[0]["first"] is not None else "N/A")
         elapsed = int(time.monotonic() - self.started)
         runtime = "{:02d}:{:02d}:{:02d}".format(elapsed // 3600, elapsed // 60 % 60, elapsed % 60)
+        image_lines = []
+        if self.images:
+            image_lines = ["Images:     {} current attachments, {:,} encoded bytes".format(
+                len(self.images), sum(item["encoded_bytes"] for item in self.images)),
+                "Dimensions: " + ", ".join("{}x{} -> {}x{}".format(
+                    *item["original"], *item["transmitted"]) for item in self.images)]
         return "\n".join([
             "Context:    " + context, "Steps:      " + str(len(normal)),
             "Input:      " + display(input_total, input_estimated), "Output:     " + display(summation(outputs), output_estimated),
@@ -229,4 +236,4 @@ class RunStats:
             "Cache Rate: " + rate, "Total:      " + display(summation(total), total_estimated), "",
             "TPS:        " + tps, "PP:         " + pp, "TTFT:       " + ttft,
             "Run Time:   " + runtime,
-        ])
+        ] + image_lines)

@@ -73,3 +73,54 @@ class LLMPatternExtract(io.ComfyNode):
                 return io.NodeOutput(*([ExecutionBlocker(None)] * MAX_FIELDS))
         values += [""] * (MAX_FIELDS - len(values))
         return io.NodeOutput(*values)
+
+
+class LLMTypedPatternExtract(io.ComfyNode):
+    @classmethod
+    def define_schema(cls) -> io.Schema:
+        return io.Schema(
+            node_id="LLMTypedPatternExtract",
+            display_name="LLM Typed Pattern Extract",
+            category="LLM Client",
+            inputs=[
+                io.String.Input("text", multiline=True, default="",
+                                tooltip="Text to parse when text_input is not connected."),
+                io.String.Input("text_input", optional=True, force_input=True,
+                                tooltip="Optional connected text; overrides the text box."),
+                io.Combo.Input("mode", options=["json"], default="json",
+                               tooltip="Typed extraction supports JSON only; use LLM Pattern Extract for regex."),
+                io.String.Input(
+                    "patterns", multiline=True,
+                    default="text : STRING = text\ncount : INT = count\nvalue : FLOAT = value\nflag : BOOLEAN = flag",
+                    tooltip="Declare only needed fields: 'label : TYPE = path', up to three per type. "
+                            "Slots 0-3 remain STRING, INT, FLOAT, BOOLEAN; slots 4-7 and 8-11 repeat those types. "
+                            "Each type's declarations fill its slots in line order. Unconfigured outputs block connected branches. "
+                            "JSON paths use dots and array indexes, e.g. generation.items[0].name; empty path uses label. "
+                            "Complete JSON object only; input <= 1048576 UTF-8 bytes, patterns <= 8192 bytes. "
+                            "Missing, null and wrong types fail. INT accepts exactly integral JSON numbers "
+                            "within +/-9007199254740991; FLOAT must be finite.",
+                ),
+            ],
+            outputs=[
+                io.String.Output("string", tooltip="STRING declaration value."),
+                io.Int.Output("int", tooltip="INT declaration value."),
+                io.Float.Output("float", tooltip="FLOAT declaration value."),
+                io.Boolean.Output("boolean", tooltip="BOOLEAN declaration value."),
+            ] + [
+                output("{}_{}".format(kind.lower(), slot + 1),
+                       tooltip="{} declaration {} (unconfigured: blocks downstream).".format(kind, slot + 1))
+                for slot in range(1, extract.TYPED_SLOTS_PER_TYPE)
+                for kind, output in zip(extract.TYPED_TYPES,
+                                        (io.String.Output, io.Int.Output, io.Float.Output, io.Boolean.Output))
+            ],
+        )
+
+    @classmethod
+    def execute(cls, text, mode, patterns, text_input=None) -> io.NodeOutput:
+        try:
+            declarations = extract.parse_typed_patterns(patterns)
+            values = extract.extract_typed(text_input if text_input is not None else text, mode, declarations)
+        except extract.ExtractError as exc:
+            raise ValueError(str(exc)) from exc
+        return io.NodeOutput(*(ExecutionBlocker(None) if value is extract.TYPED_UNUSED else value
+                               for value in values))

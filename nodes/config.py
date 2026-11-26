@@ -57,13 +57,18 @@ class LLMModelConfig(io.ComfyNode):
                     max=86400,
                     tooltip="Maximum seconds for each complete model request, including streaming",
                 ),
+                io.Int.Input("max_images", default=8, min=1, max=32, optional=True, advanced=True),
+                io.Int.Input("image_max_size", default=0, min=0, max=16384, optional=True, advanced=True,
+                             tooltip="Maximum image edge; 0 preserves original dimensions. Never upscales."),
+                io.Boolean.Input("image_labels", default=True, optional=True, advanced=True,
+                                 tooltip="Label images in multi-image batches as Image 1, Image 2, etc."),
             ],
             outputs=[LLMModelConfigType.Output("model_config", tooltip="Connect to Chat or Agent to apply these settings.")],
         )
 
     @classmethod
     def execute(cls, temperature, top_p, top_k, max_output_tokens=-1, timeout_seconds=300,
-                max_context=-1, max_tokens=-1) -> io.NodeOutput:
+                max_context=-1, max_tokens=-1, max_images=8, image_max_size=0, image_labels=True) -> io.NodeOutput:
         return io.NodeOutput(
             {
                 "temperature": temperature,
@@ -72,5 +77,8 @@ class LLMModelConfig(io.ComfyNode):
                 "max_output_tokens": max_output_tokens if max_output_tokens != -1 else max_tokens,
                 "timeout_seconds": timeout_seconds,
                 "max_context": max_context,
+                "max_images": max_images,
+                "image_max_size": image_max_size,
+                "image_labels": image_labels,
             }
         )

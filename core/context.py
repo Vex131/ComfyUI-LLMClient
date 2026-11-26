@@ -15,9 +15,11 @@ class ContextBudgetError(ValueError):
 class RequestMessages(list):
     """A transcript view with request-only non-human user message indices."""
 
-    def __init__(self, messages, non_turn_indices=()):
+    def __init__(self, messages, non_turn_indices=(), response_format=None, final_request=False):
         super().__init__(messages)
         self.non_turn_indices = frozenset(non_turn_indices)
+        self.response_format = response_format
+        self.final_request = final_request
 
 
 class TokenCount(int):
@@ -128,18 +130,19 @@ def image_tokens(image):
     return 1024
 
 
-def estimate_request(messages, tools=None, anchor=None, model_key=None):
+def estimate_request(messages, tools=None, anchor=None, model_key=None, response_format=None):
     """Prefer a compatible provider-measured prefix; estimate only new data."""
     if isinstance(anchor, dict):
         count, tokens = anchor.get("count"), anchor.get("tokens")
         if (isinstance(count, int) and not isinstance(count, bool) and 0 < count <= len(messages)
                 and isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0):
-            expected = usage_anchor(messages[:count], tools, model_key, tokens)
+            expected = usage_anchor(messages[:count], tools, model_key, tokens, response_format)
             if expected["digest"] == anchor.get("digest"):
                 suffix = messages[count:]
                 return TokenCount(tokens + (estimate_tokens(suffix) if suffix else 0),
                                   "provider-measured prefix + estimated suffix" if suffix else "provider-measured")
-    return TokenCount(estimate_tokens(messages) + (estimate_tokens(tools) if tools else 0), "estimated")
+    return TokenCount(estimate_tokens(messages) + (estimate_tokens(tools) if tools else 0)
+                      + (estimate_tokens(response_format) if response_format else 0), "estimated")
 
 
 def file_reference(documents):
@@ -218,14 +221,17 @@ def validate_request(messages, tools, sampling, management=None, reference=None,
             f"exceeding the applicable context capacity of {maximum}.")
 
 
-def usage_anchor(messages, tools, model_key, prompt_tokens):
+def usage_anchor(messages, tools, model_key, prompt_tokens, response_format=None):
     """Record provider-measured input for a particular immutable prefix."""
     if (not isinstance(messages, list) or not isinstance(prompt_tokens, int)
             or isinstance(prompt_tokens, bool) or prompt_tokens < 0):
         return None
     encoder = json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     digest = hashlib.sha256()
-    for part in encoder.iterencode([model_key, tools or [], messages]):
+    components = [model_key, tools or [], messages]
+    if response_format is not None:
+        components.append(response_format)
+    for part in encoder.iterencode(components):
         digest.update(part.encode("utf-8"))
     return {"count": len(messages), "digest": digest.hexdigest(),
             "tokens": prompt_tokens}
@@ -255,17 +261,19 @@ class Compactor:
         self.model_key = model_key
         self.request_transform = None
         self.count_request = None
+        self.response_format = None
 
     def estimate(self, messages, tools=None):
         if self.request_transform:
             messages = self.request_transform(messages, tools)
-        return estimate_request(messages, tools, self.anchor, self.model_key)
+        return estimate_request(messages, tools, self.anchor, self.model_key, self.response_format)
 
     async def count(self, messages, tools=None):
         if self.count_request:
             transformed = self.request_transform(messages, tools) if self.request_transform else messages
             result = await self.count_request(transformed, tools)
-            if isinstance(result, dict) and result.get("authoritative") is True:
+            if (isinstance(result, dict) and result.get("status") == "ok"
+                    and result.get("authoritative") is True and result.get("equivalent") is True):
                 tokens = result.get("tokens")
                 if isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0:
                     return TokenCount(tokens, "provider-native")
@@ -306,7 +314,7 @@ class Compactor:
         if self.budget is not None and not force:
             mandatory_count = await self.count(mandatory, tools)
             if getattr(mandatory_count, "provenance", None) != "provider-native":
-                mandatory_count = estimate_tokens(mandatory) + overhead
+                mandatory_count = self.estimate(mandatory, tools)
             if mandatory_count >= self.budget:
                 return view
 

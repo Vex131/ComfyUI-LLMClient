@@ -15,9 +15,120 @@ from . import credstore
 from .profiles import CAPABILITIES
 from .context import validate_request
 
+try:
+    from ..services.images import MAX_REQUEST_BYTES
+except ImportError:
+    from services.images import MAX_REQUEST_BYTES
+
 _PRIVATE_HOSTS = ("127.0.0.1", "localhost", "::1")
 _native_instances = OrderedDict()
 _native_results = OrderedDict()
+
+
+def validate_request_size(payload):
+    size = 0
+    for chunk in json.JSONEncoder().iterencode(payload):
+        size += len(chunk.encode("utf-8"))
+        if size > MAX_REQUEST_BYTES:
+            raise ValueError("LLM provider request exceeds the maximum serialized request size.")
+
+
+def validate_image_limit(base_url, payload, strict=True):
+    """Check the selected model's advertised limit across the complete request."""
+    try:
+        try:
+            from .. import config
+        except ImportError:
+            import config
+        root = normalize_root(base_url)
+        candidates = [base_url, root, root + "/", root.removesuffix("/v1"),
+                      root.removesuffix("/v1") + "/"]
+        if root.startswith("http://"):
+            candidates.extend(candidate.removeprefix("http://") for candidate in candidates[1:])
+        models = []
+        model_id = payload.get("model")
+        for candidate in dict.fromkeys(candidates):
+            entries = config.cached_models(candidate)
+            if isinstance(entries, list):
+                match = next((entry for entry in entries if isinstance(entry, dict)
+                              and entry.get("id") == model_id), None)
+                if match is not None:
+                    models = [match]
+                    break
+    except (ImportError, OSError, ValueError, TypeError):
+        return True
+    model_id = payload.get("model")
+    if not isinstance(model_id, str) or not isinstance(models, list):
+        return True
+    model = next((entry for entry in models
+                  if isinstance(entry, dict) and entry.get("id") == model_id), None)
+    limit = model.get("max_images") if model else None
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1_000_000:
+        return True
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        return True
+    count = sum(1 for message in messages
+                if isinstance(message, dict) and isinstance(message.get("content"), list)
+                for part in message["content"]
+                if isinstance(part, dict) and part.get("type") == "image_url")
+    if count > limit:
+        if not strict:
+            return False
+        raise ValueError("Selected model permits {} images per request; received {}. "
+                         "Select another model or reduce images in the conversation.".format(limit, count))
+    return True
+
+
+def json_response_format(schema):
+    if schema.schema is None:
+        return {"type": "json_object"}
+    if not schema.native_numbers_exact:
+        raise ValueError("Schema numbers cannot be represented exactly in native JSON payloads; use local enforcement.")
+    return {"type": "json_schema", "json_schema": {
+        "name": "response", "strict": True, "schema": schema.schema}}
+
+
+def native_schema_compatible(schema):
+    def compatible(node):
+        if set(node) - {"type", "properties", "required", "additionalProperties",
+                        "items", "enum", "description", "title"}:
+            return False
+        if node.get("type") not in ("object", "array", "string", "integer",
+                                     "number", "boolean", "null"):
+            return False
+        if node.get("type") == "object":
+            properties = node.get("properties", {})
+            if node.get("additionalProperties") is not False or set(node.get("required", [])) != set(properties):
+                return False
+            if not all(compatible(child) for child in properties.values()):
+                return False
+        if "items" in node and not compatible(node["items"]):
+            return False
+        return node.get("type") != "array" or "items" in node
+    return schema.native_numbers_exact and schema.schema.get("type") == "object" and compatible(schema.schema)
+
+
+def use_native_json(schema, enforcement, base_url, model):
+    if not schema or enforcement == "local":
+        return False
+    if not schema.native_numbers_exact:
+        if enforcement == "native":
+            raise ValueError("Schema numbers cannot be represented exactly in native JSON payloads; use local enforcement.")
+        return False
+    host = (urlsplit(base_url).hostname or "").lower()
+    if enforcement == "native":
+        if host == "api.openai.com" and schema.schema is not None and not native_schema_compatible(schema):
+            raise ValueError("JSON Schema is incompatible with OpenAI native structured output; use local enforcement.")
+        # Unknown OpenAI-compatible endpoints may implement these wire formats;
+        # explicit native mode asks them directly and propagates their rejection.
+        return True
+    known = bool(re.fullmatch(
+        r"(?:gpt-4o(?:-mini)?|gpt-4o-2024-(?:08-06|11-20)|"
+        r"gpt-4o-mini-2024-07-18|gpt-4\.1(?:-mini|-nano)?|"
+        r"gpt-5(?:-mini|-nano)?|o1|o3(?:-mini)?|o4-mini)", model))
+    return (host == "api.openai.com" and known
+            and (schema.schema is None or native_schema_compatible(schema)))
 
 
 def _bounded_put(cache, key, value, maximum=128):
@@ -128,6 +239,9 @@ def _strata_count_body(payload):
 
 async def count_chat(session, base_url, api_key, payload):
     """Count an equivalent chat request only for a freshly identified server."""
+    validate_request_size(payload)
+    if not validate_image_limit(base_url, payload, strict=False):
+        return None
     instance = _native_instances.get(_instance_key(base_url, api_key))
     if not instance or instance["expires"] <= time.monotonic():
         # Persistent profiles are only hints: re-identify with current credentials.
@@ -208,6 +322,7 @@ async def count_chat(session, base_url, api_key, payload):
         body = {k: v for k, v in body.items() if k in allowed}
         body.setdefault("add_generation_prompt", True)
         body.setdefault("add_special_tokens", False)
+    validate_request_size(body)
     try:
         json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
@@ -402,6 +517,10 @@ def _context_overflow(status: int, detail: str) -> bool:
         error, re.IGNORECASE | re.DOTALL))
 
 
+class UnsupportedJSONError(RuntimeError):
+    """A provider explicitly rejected the JSON response-format feature."""
+
+
 def provider_http_error(status: int, detail: str) -> RuntimeError:
     if _context_overflow(status, detail):
         metrics = []
@@ -418,6 +537,29 @@ def provider_http_error(status: int, detail: str) -> RuntimeError:
         return ContextOverflowError(
             "Max context reached{}. Reduce the conversation or input size and try again.".format(
                 " (" + ", ".join(metrics) + ")" if metrics else ""))
+    if status in (400, 422):
+        try:
+            data = json.loads(detail)
+            error = data.get("error", data) if isinstance(data, dict) else {}
+            message = error.get("message", "") if isinstance(error, dict) else ""
+        except (TypeError, ValueError):
+            message = ""
+        if (isinstance(message, str)
+                and re.search(r"\b(?:only|at most|maximum|max(?:imum)? of)\s+(?:one|1)\s+images?\b"
+                              r"|\bmultiple images?\s+(?:are\s+)?not supported\b", message, re.I)):
+            return RuntimeError("Provider does not support multiple images in one request. "
+                                "Use a provider that accepts image batches or send one image.")
+        feature = r"[`'\"]?(?:response_format|json_schema|json_object)[`'\"]?"
+        qualifier = r"(?:\s+of\s+type\s+" + feature + r")?"
+        rejection = (
+            r"(?:(?:invalid\s+parameter\s*:\s*|the\s+)?" + feature + qualifier
+            + r"\s+is\s+(?:not supported|unsupported)(?:\s+(?:with|by|for)\s+[^.]+)?"
+            r"|(?:unsupported|unknown|unrecognized|unexpected)\s+"
+            r"(?:parameter|feature)\s*[:=]?\s*" + feature
+            + r"|unsupported\s+" + feature + r")"
+        )
+        if isinstance(message, str) and re.fullmatch(r"\s*" + rejection + r"[.!]?\s*", message, re.I):
+            return UnsupportedJSONError("Provider does not support JSON response_format.")
     advice = {
         401: "Check the provider API key.",
         403: "Check the API key's permissions and provider access.",
@@ -430,7 +572,12 @@ def provider_http_error(status: int, detail: str) -> RuntimeError:
     if advice:
         message += " " + advice
     if detail:
-        message += " Provider response: " + detail[:500]
+        # Providers sometimes reflect the submitted image in validation errors.
+        # Redact before truncation so long data URLs cannot leave a visible prefix.
+        safe_detail = re.sub(
+            r"data:image(?:/|\\/)(?:[^\"'\\\s]|\\[nrt/])*",
+            "[image data redacted]", detail, flags=re.IGNORECASE)
+        message += " Provider response: " + safe_detail[:500]
     return RuntimeError(message)
 
 
@@ -485,8 +632,12 @@ async def probe(session, base_url: str, api_key: str) -> dict:
         if not isinstance(reasoning_modes, list) or not all(isinstance(mode, str) and mode.strip()
                                                             for mode in reasoning_modes):
             reasoning_modes = []
-        models.append({"id": model_id, "vision": vision, "reasoning": None,
-                       "reasoning_efforts": list(dict.fromkeys(reasoning_modes))})
+        model = {"id": model_id, "vision": vision, "reasoning": None,
+                 "reasoning_efforts": list(dict.fromkeys(reasoning_modes))}
+        max_images = capabilities.get("max_images", entry.get("max_images"))
+        if isinstance(max_images, int) and not isinstance(max_images, bool) and 1 <= max_images <= 1_000_000:
+            model["max_images"] = max_images
+        models.append(model)
 
     profile = "generic"
     context = None
@@ -578,6 +729,8 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
     if request_usage:
         body["stream_options"] = {"include_usage": True}
     for _ in range(4):
+        validate_request_size(body)
+        validate_image_limit(url.removesuffix("/chat/completions"), body)
         if on_request:
             on_request(body)
         base_url = url.removesuffix("/chat/completions")

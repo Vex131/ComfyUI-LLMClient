@@ -3,6 +3,8 @@ __pycache__/
 providers.json
 node.zip
 .serena
+.playwright-mcp
+artifacts
 # Repo packing (auto-added by generate-repo-zip.bat)
 generate-repo-zip.bat
 ComfyUI-LLMClient.zip

@@ -1,6 +1,6 @@
 # Node reference
 
-This is the authoritative reference for the eleven classes registered by
+This is the authoritative reference for the twelve classes registered by
 `nodes/registry.py`. Inputs below use their public socket/widget names; optional
 means the socket may be left unconnected. “Model” sockets carry custom provider
 or config objects, not strings. Responses become available when execution
@@ -40,10 +40,16 @@ Inputs: required `model`, `prompt` (multiline, empty default); optional
 `files`, `memory` (false), `sessions` (empty), and advanced
 `include_workflow_context` (false). Advanced `vision` is `auto` (default),
 `enabled`, or `disable`; `reasoning_effort` defaults to `medium` (blank also
-means medium); `seed` defaults to -1 (random/omitted). Auto rejects an image
+means medium); `seed` defaults to -1 (random/omitted). Auto rejects images
 when cached provider metadata explicitly marks that model text-only; enabled
-forces image input, while disable rejects it. Only the first image in a batch
-is used. Outputs: `output`, `reasoning` (when provider returns it), `stats`.
+forces image input, while disable rejects them. Batch images are sent together
+in order for joint analysis; see [Multiple images](multiple-images.md). Outputs:
+`output`, `reasoning` (when provider returns it), `stats`.
+Advanced `output_format` defaults to `text` and also supports `json`. Optional
+`json_schema` is multiline schema text; when nonempty it is parsed and validated
+for JSON output, while empty means strict JSON parsing without schema validation.
+`json_enforcement` is `auto` (default), `native`, or `local`; `json_retries`
+defaults to 1 (range 0..3). These controls apply to both Chat and Agent.
 Files are complete direct references; Chat does not perform RAG or tools.
 Sockets: `model`=`LLM_PROVIDER`, `model_config`=`LLM_MODEL_CONFIG`,
 `context_management`=`LLM_CONTEXT_MANAGEMENT`, `image`=IMAGE,
@@ -54,8 +60,9 @@ Sockets: `model`=`LLM_PROVIDER`, `model_config`=`LLM_MODEL_CONFIG`,
 Node ID: `LLMAgentConfig`.
 
 Inputs: `system_prompt` (empty means built-in generic agent), `output_format`
-(`text` default or `json`), `json_hint` (empty; comma-separated required JSON
-keys), `assets_tool` (true), optional `inspect_workflow_tool` (false),
+(`text` default or `json`), optional multiline `json_schema`
+(empty), `json_enforcement` (`auto` default, `native`, or `local`),
+`json_retries` (1, range 0..3), `assets_tool` (true), optional `inspect_workflow_tool` (false),
 `web_tool` (true), optional `allow_local_web` (displayed as
 `allow local network access`; false), optional advanced
 `tool_registration` (`dynamic` default, `static`, `discovery`), advanced
@@ -141,6 +148,17 @@ through `field_12`; visible labels follow configured pattern labels.
 `continue` fills missing values with empty strings; `block` blocks
 downstream execution if a configured value is missing/blank. Invalid regex
 configuration remains an error.
+
+### LLM Typed Pattern Extract
+
+Node ID: `LLMTypedPatternExtract`. Inputs: `text` (empty), optional connected
+`text_input` (takes precedence), and `patterns`. It accepts one to twelve
+`label : TYPE = path` declarations, at most three per type; unused types may
+be omitted. Outputs are three fixed groups of `STRING`, `INT`, `FLOAT`, and
+`BOOLEAN`, with original indices 0–3 unchanged. Unconfigured slots block their
+consumers instead of returning placeholders. All use genuine backend socket types;
+the legacy extractor remains twelve STRING outputs. See
+[Typed Pattern Extract](typed-extraction.md).
 
 ## Model lifecycle
 

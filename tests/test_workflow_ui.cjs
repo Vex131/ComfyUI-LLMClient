@@ -8,10 +8,10 @@ loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, console, 
 const migration = extensions.find(e => e.name === "LLMClient.WorkflowMigration");
 const web = extensions.find(e => e.name === "LLMClient.AgentWebAccess");
 // Comfy's v1 object-info groups required inputs before optional inputs.
-const agentNames = ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool",
+const agentNames = ["system_prompt", "output_format", "json_schema", "json_enforcement", "json_retries", "assets_tool", "web_tool",
     "tool_mode", "max_iterations", "inspect_workflow_tool", "allow_local_web", "tool_registration", "include_workflow_context"];
 const chatNames = ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate",
-    "system_prompt", "memory", "sessions", "include_workflow_context"];
+    "system_prompt", "memory", "sessions", "include_workflow_context", "output_format", "json_schema", "json_enforcement", "json_retries"];
 function create(comfyClass) {
     const widgets = (comfyClass === "LLMChat" ? chatNames : agentNames).map(name =>
         ({ name, value: null, type: "text", computeSize: () => [100, 20] }));
@@ -44,7 +44,7 @@ function fixture(name, type) {
 test("optional host controls are visually reordered before positional serialization", () => {
     const node = create("LLMAgentConfig");
     assert.deepEqual(node.widgets.map(w => w.name), [
-        "system_prompt", "output_format", "json_hint", "include_workflow_context",
+        "system_prompt", "output_format", "json_schema", "json_enforcement", "json_retries", "include_workflow_context",
         "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
         "web_tool", "allow_local_web", "max_iterations",
     ]);
@@ -124,14 +124,14 @@ test("version 3 preserves all positional values and connected sockets through mi
         widgets_values: ["saved prompt", "json", "answer", false, true, false, true,
             "discovery", "native", 23, true] });
     const expected = {
-        system_prompt: "saved prompt", output_format: "json", json_hint: "answer",
+        system_prompt: "saved prompt", output_format: "json", json_schema: "", json_enforcement: "auto", json_retries: 1,
         include_workflow_context: true, tool_registration: "discovery", tool_mode: "native",
         assets_tool: false, inspect_workflow_tool: true, web_tool: false, allow_local_web: true,
         max_iterations: 23,
     };
     assert.deepEqual(values(node), expected);
     assert.deepEqual(node.inputs, inputs);
-    assert.equal(node.properties.llmclient_agent_config_layout, 4);
+    assert.equal(node.properties.llmclient_agent_config_layout, 5);
     const reopened = create("LLMAgentConfig");
     reopened.inputs = structuredClone(node.inputs);
     load(reopened, { properties: { ...node.properties }, widgets_values: node.widgets.map(w => w.value) });
@@ -147,12 +147,12 @@ for (const [version, data] of [
     load(node, { properties: { llmclient_agent_config_layout: version }, widgets_values: data });
     const v = values(node);
     assert.equal(v.system_prompt, "prompt"); assert.equal(v.output_format, "json");
-    assert.equal(v.json_hint, "keys"); assert.equal(v.assets_tool, false);
+    assert.equal(v.json_schema, ""); assert.equal(v.assets_tool, false);
     assert.equal(v.inspect_workflow_tool, true); assert.equal(v.web_tool, true);
     assert.equal(v.allow_local_web, true); assert.equal(v.tool_mode, "json");
     assert.equal(v.max_iterations, 9); assert.equal(v.include_workflow_context, true);
     assert.equal(v.tool_registration, "dynamic");
-    assert.equal(node.properties.llmclient_agent_config_layout, 4);
+    assert.equal(node.properties.llmclient_agent_config_layout, 5);
     assert.equal(node.inputs[0].link, 42);
 });
 
@@ -186,7 +186,7 @@ test("named values override positional including explicit false and roundtrip", 
 
 test("named object and web callback restore conditional sizing", () => {
     const node = create("LLMAgentConfig");
-    assert.deepEqual(node.widgets.slice(6, 10).map(w => w.name),
+    assert.deepEqual(node.widgets.slice(8, 12).map(w => w.name),
         ["assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web"]);
     load(node, { widgets_values: { system_prompt: "kept", workflow_tool: true, workflow_context: "auto", web_tool: false } });
     assert.equal(values(node).system_prompt, "kept");
@@ -203,7 +203,7 @@ test("serialized pre-awareness workflow keeps all fields and RAG slot", () => {
     const { workflow, node } = fixture("agent_pre_awareness", "LLMAgentConfig");
     const v = values(node);
     assert.equal(v.system_prompt, "Pre-awareness system prompt");
-    assert.equal(v.output_format, "json"); assert.equal(v.json_hint, "positive, negative");
+    assert.equal(v.output_format, "json"); assert.equal(v.json_schema, "");
     assert.equal(v.assets_tool, false); assert.equal(v.inspect_workflow_tool, false);
     assert.equal(v.web_tool, true); assert.equal(v.allow_local_web, true);
     assert.equal(v.tool_mode, "json"); assert.equal(v.max_iterations, 9);
@@ -217,7 +217,7 @@ test("serialized initial agent manual preference survives a current-layout round
     const { node } = fixture("agent_initial_context", "LLMAgentConfig");
     const v = values(node);
     assert.equal(v.system_prompt, "Initial context system prompt");
-    assert.equal(v.output_format, "json"); assert.equal(v.json_hint, "answer, seed");
+    assert.equal(v.output_format, "json"); assert.equal(v.json_schema, "");
     assert.equal(v.assets_tool, true); assert.equal(v.inspect_workflow_tool, true);
     assert.equal(v.web_tool, false); assert.equal(v.allow_local_web, true);
     assert.equal(v.tool_mode, "native"); assert.equal(v.max_iterations, 13);

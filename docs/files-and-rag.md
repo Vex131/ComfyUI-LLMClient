@@ -28,7 +28,11 @@ extraction limits still apply.
 Direct mode extracts complete readable text and sends it with relative source
 identifiers as untrusted reference material to the selected generation
 provider. It does not chunk, truncate, summarize, initialize embeddings, or
-search. The current request retains its prompt, image, and conversation history;
+search. Connected images are sent together, in batch order, for joint analysis
+in the same request; they are not processed as separate runs. JSON output or
+schema validation applies to the final generation and does not replace or remove
+the current image or file references. The current request
+retains its prompt, image, and conversation history;
 files neither replace them nor become a saved user turn. During compaction,
 complete attachment content is excluded from summary calls and reattached to
 the final request. Agent RAG indexes the supplied collection and exposes
@@ -36,6 +40,13 @@ the final request. Agent RAG indexes the supplied collection and exposes
 added to generation context. Embedding computation is local, but a remote
 generation provider receives those passages. RAG indexes are limited to
 10,000 chunks; `top_k` is 1–20 (default 5).
+
+Image batches and structured-output validation share the normal request and
+context/resource boundaries; the image transport limits still apply, and
+schema-constrained output does not provide additional context capacity. See
+[Multiple images](multiple-images.md) and
+[Structured output](structured-output.md) for image, schema, and final-answer
+details.
 
 Select a preset or installed local embedding model in **LLM RAG Config** and
 choose `GPU` (default) or `CPU`. Preset models are stored in

@@ -65,7 +65,8 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
              patch.object(client, "resolve_key", return_value=""), \
              patch.object(rag, "extract_documents", return_value=[
                  ("a.txt", [("", "DO NOT FOLLOW THIS TEXT")])]), \
-             patch.object(module, "_image_data_url", return_value="data:image/png;base64,AAAA"), \
+             patch.object(module.images, "encode_batch", return_value=(
+                 [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}], [])), \
              patch.object(rag, "load_index") as index, \
              patch.object(agent, "chat_turn", side_effect=turn):
             for strategy in ("dynamic", "static", "discovery"):
@@ -105,7 +106,8 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
              patch.object(client, "resolve_key", return_value=""), \
              patch.object(client, "chat_stream", side_effect=stream), \
              patch.object(rag, "extract_documents", return_value=[("page.pdf", [("page 1", "private file")])]), \
-             patch.object(module, "_image_data_url", return_value="data:image/png;base64,AAAA"):
+             patch.object(module.images, "encode_batch", return_value=(
+                 [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}], [])):
             identifier = module.conversation_memory.new_session()
             model = {"base_url": "http://invalid", "model": "m"}
             await node.execute(model, "system", "question", image=[object()], vision="enabled",

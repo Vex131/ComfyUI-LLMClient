@@ -106,7 +106,7 @@ async def acceptance(root):
                 "cfg": 7.0, "seed": 1, "sampler_name": "euler", "scheduler": "normal",
                 "denoise": 1.0}},
             "10": {"class_type": "LLMAgentConfig", "inputs": {
-                "system_prompt": "", "output_format": "text", "json_hint": "",
+                "system_prompt": "", "output_format": "text",
                 "assets_tool": False, "web_tool": False, "tool_mode": "native",
                  "max_iterations": 4, "inspect_workflow_tool": True, "include_workflow_context": False}},
             "20": {"class_type": "AcceptanceSink", "inputs": {"text": ["1", 0]}},

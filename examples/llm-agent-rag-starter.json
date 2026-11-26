@@ -335,11 +335,11 @@
           "link": null
         },
         {
-          "localized_name": "json_hint",
-          "name": "json_hint",
+          "localized_name": "json_schema",
+          "name": "json_schema",
           "type": "STRING",
           "widget": {
-            "name": "json_hint"
+            "name": "json_schema"
           },
           "link": null
         },
@@ -393,21 +393,34 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
-        "Node name for S&R": "LLMAgentConfig"
+        "Node name for S&R": "LLMAgentConfig",
+        "llmclient_agent_config_layout": 5
       },
       "widgets_values": [
         "Search the supplied documents first. Ground every answer in the source and distinguish uncertainty.",
         "text",
         "",
-        false,
-        false,
         "auto",
+        1,
+        false,
+        "dynamic",
+        "auto",
+        false,
+        false,
+        false,
+        false,
         5
       ],
       "widgets_values_named": {
         "system_prompt": "Search the supplied documents first. Ground every answer in the source and distinguish uncertainty.",
         "output_format": "text",
-        "json_hint": "",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "include_workflow_context": false,
+        "tool_registration": "dynamic",
+        "inspect_workflow_tool": false,
+        "allow_local_web": false,
         "assets_tool": false,
         "web_tool": false,
         "tool_mode": "auto",

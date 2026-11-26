@@ -60,6 +60,8 @@ git diff --cached --check
 | Extraction caps, links, PDF page attribution, malformed/encrypted/unsupported files, index freshness and CPU executor | `tests/test_rag.py`, `tests/test_document_cpu_executor.py`, `tests/test_file_integration.py` |
 | Credential-store selection and masked handling | `tests/test_credstore.py` |
 | Workflow/API/node serialized compatibility | `tests/test_file_host_compat.py`, `tests/test_workflow_frontend.py`, `tests/test_file_examples.py` |
+| Restricted JSON Schema parsing, local validation and native format selection | `tests/test_structured_output.py`, installed HTTP feature fixture |
+| Image batch validation, encoding and multimodal request behavior | `tests/test_images.py`, `tests/test_image_integration.py` |
 
 Use fixtures/mocks for provider usage and genuine overflow response contracts.
 They prove classification/recovery behavior, not a live provider's precise
@@ -145,19 +147,60 @@ attribution** is unresolved: dead Python model references do not prove bounded
 native memory. Successful response does not prove unknown backend retention or
 absence of silent context shifting.
 
-## Preserved verification evidence and boundaries
+## Current verification evidence and boundaries
 
-The current 2026-11-26 gate used
-`C:/Users/ahmed/ComfyUI/venv/Scripts/python.exe -m unittest discover -s tests -q`:
-**478 tests: 477 passed, one opt-in skip, zero failures/errors**. The frontend
-suite passed **46 tests**, with zero failures/skips. Full `compileall`, ten
-frontend module syntax checks, architecture regressions within the Python
-suite, 41 documentation link/anchor checks and staged/unstaged whitespace
-checks passed. These totals supersede the earlier recorded gates. No production
-correction was made during this acceptance; the earlier independent review and
-unaffected live acceptance remain inherited evidence, not newly repeated checks.
+The final installed-Python gate ran `python -m unittest discover -s tests -q`:
+**561 tests run, 560 passed, 1 opt-in skip**, after the provider error-classifier
+restriction repair. The latest focused structured-output run passed **56 tests**.
+Frontend checks passed **54 tests**; listed-path `compileall` and staged/unstaged
+`git diff --check` passed (Windows line-ending warnings only). The independent
+review findings R001–R005 are resolved.
 
-Strata **0.1.58**, model `qwen3.8-flash-next-iq3_s-lowram`, reported **204000**
+The isolated mock-provider HTTP fixture passed **63 scenarios / 135 generation
+requests** after the major structured-output repairs. It covered Chat's three
+enforcement choices for schema-free and schema-bearing requests, including a
+connected schema and legacy extractor; Agent's nine registration/protocol
+combinations across schema-free, schema-bearing native/local, and text requests;
+and three protected images on every request. The HTTP run predates only the
+latest unsupported-error classifier tightening, so it is not evidence for that
+specific fallback classification.
+
+The latest classifier restriction was covered by the 56 focused structured
+tests and the final full Python gate above. The actual workflow-host executor
+run passed **28 scenarios / 36 requests** on the current task state.
+`tests/run_typed_host.py` also passed actual V3 executor checks for fixed typed
+slots, integral conversion, blocked unused outputs, and error cases.
+
+Rendered browser acceptance passed in an isolated desktop session
+(`1600×1000`, port 8193). Chat and Agent exposed only `text`/`json`, showed
+the three JSON controls conditionally, and resized correctly; Agent control
+ordering, conditional web controls, and the tooltip were also checked. A
+`STRING` schema input was connected on both nodes. After saving
+`BrowserAcceptanceStructuredConfig`, switching to a blank workflow, and
+reopening the saved workflow, both configurations and schema connections
+remained present. An edited Agent system prompt was saved as a browser
+`localStorage` draft and restored with its config/schema connections after page
+reload. Eight repeated serializations were each 6,064 bytes, and the saved
+workflow API returned HTTP 200. This acceptance covered configuration
+serialization and draft restoration only: no prompt was executed and no
+provider was contacted. Screenshots: `config-controls-wide.png` and
+`config-controls-reopened.png` (acceptance artifacts).
+
+A subsequent rendered-browser check executed the same Chat/Agent graph twice
+against the loopback fixture, with three images and connected schemas. Both
+executions succeeded and each made four generation requests. Serialization
+remained unchanged within each execution: 13,968 bytes for the first and 13,972
+for the second. The only cross-execution changes were intentional prompt spaces;
+ten further serializations stayed at 13,972 bytes. Generated output and
+diagnostics remained runtime data, not serialized widget values.
+
+These fixture results establish request and local-validation behavior, not
+provider constrained-decoding implementation. No real provider was contacted
+for the current acceptance. Historical real-provider observations below are
+retained as historical evidence only and were not rerun for this gate.
+
+Historical real-provider exercise: Strata **0.1.58**, model
+`qwen3.8-flash-next-iq3_s-lowram`, reported **204000**
 serving tokens. Seventeen native-count/generation pairs matched inclusive
 prompt usage exactly: text/languages/code/JSON/system, tools/history, reasoning,
 files, JSON invocation, synthetic workflow context and summary/post-compaction

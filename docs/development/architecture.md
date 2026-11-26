@@ -15,7 +15,7 @@ core/
   workflow/{context.py,frontend.py,profiles.py,workflow.py}
 nodes/                    ComfyUI node adapters and registry
 providers/                provider transport, profiles and compatibility imports
-services/                 documents, assets, extraction, platform, web*
+services/                 documents, assets, extraction, structured_output, images, platform, web*
 tools/
   registry.py, registration.py
   features/{definition.py, workflow.py, documents.py, ...}
@@ -24,7 +24,7 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers eleven public node classes; adding an importable class alone does not
+registers twelve public node classes; adding an importable class alone does not
 register a node. `api/routes.py` owns the nine HTTP endpoints; root `routes.py`
 is a compatibility alias. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
@@ -89,6 +89,8 @@ when serialized behavior changes.
 | Agent protocol loop and generation-boundary recovery | `core/agent/engine.py` |
 | Execution-local grants and tool dispatch | `tools/registry.py`, `tools/registration.py` |
 | Document discovery, extraction, index and embedding lifecycle | `services/documents.py` |
+| Image batch preparation and bounded encoding | `services/images.py` |
+| Restricted JSON Schema parsing and response validation | `services/structured_output.py` |
 | Persistent transcript/checkpoint semantics | `core/memory.py` and node orchestration |
 | Credential stores | `core/security/credstore.py` |
 
@@ -112,6 +114,14 @@ provider-confirmed overflow, without replaying Agent tools.
 Fresh provider/model/auth/URL metadata discovery runs before compactor planning,
 independently of count representability. Explicit `max_context` takes precedence
 within known serving capacity; `-1` uses reliable capacity or stays unknown.
+
+Structured responses are validated by `services/structured_output.py`, shared
+by Chat and Agent. Provider transport and conservative native-format selection
+remain in `providers/client.py`; native formatting is an optional request
+capability, not a claim that an arbitrary compatible server enforces decoding.
+Image normalization/encoding is shared through `services/images.py` and does
+not import Chat orchestration. See [Structured output](../structured-output.md)
+and [Multiple images](../multiple-images.md).
 
 Supported native request paths are deliberately narrow:
 

@@ -12,6 +12,12 @@ from pathlib import Path
 from filelock import AsyncFileLock
 
 _IDENTIFIER = re.compile(r"^[0-9a-f]{32}:[0-9a-f]{32}$")
+MAX_SESSION_BYTES = 128 * 1024 * 1024
+
+
+def _check_size(path):
+    if path.stat().st_size > MAX_SESSION_BYTES:
+        raise ValueError("Session exceeds the 128 MiB storage safety limit. Select a new session; existing content is unchanged.")
 
 
 def _valid_timestamp(value):
@@ -53,6 +59,7 @@ def list_sessions(kind, identifier):
             continue
         try:
             stat = item.stat()
+            _check_size(item)
             with item.open("r", encoding="utf-8") as handle:
                 data = json.load(handle)
             if not isinstance(data, dict) or not isinstance(data.get("messages"), list):
@@ -105,6 +112,7 @@ async def conversation(kind, identifier):
         if path.with_suffix(".deleted").exists():
             raise ValueError("This session was deleted. Select or create a different session.")
         if path.exists():
+            _check_size(path)
             with path.open("r", encoding="utf-8") as handle:
                 entry = json.load(handle)
             if not isinstance(entry, dict) or not isinstance(entry.get("messages"), list):
@@ -114,6 +122,13 @@ async def conversation(kind, identifier):
         else:
             entry = {"created_at": time.time(), "messages": []}
         yield entry
+        # Stream the size calculation so an oversized image history is not copied
+        # into another complete in-memory JSON string before it is rejected.
+        size = 0
+        for chunk in json.JSONEncoder(ensure_ascii=False).iterencode(entry):
+            size += len(chunk.encode("utf-8"))
+            if size > MAX_SESSION_BYTES:
+                raise ValueError("Session would exceed the 128 MiB storage safety limit. Select a new session; existing content is unchanged.")
         fd, temp_path = tempfile.mkstemp(prefix=".session-", suffix=".tmp", dir=path.parent)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:

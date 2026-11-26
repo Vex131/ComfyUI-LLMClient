@@ -145,9 +145,9 @@ class WorkflowIntegration(unittest.IsolatedAsyncioTestCase):
                     patch.object(agent, "chat_turn", side_effect=invalid):
                 result = await node.execute(self.model, "answer", agent_config={
                     "assets_tool": False, "web_tool": False, "workflow_tool": True,
-                    "output_format": "json", "json_hint": "answer"})
+                    "output_format": "json"})
             self.assertEqual(json.loads(result[0])["answer"], "recovered")
-            self.assertIn("Required keys: answer", captured[0]["messages"][0]["content"])
+        self.assertIn("single valid JSON value", captured[0]["messages"][0]["content"])
 
     async def test_missing_graph_and_inspection_exception_are_recoverable(self):
         node = self.nodes["agent"].LLMAgent
