@@ -26,6 +26,7 @@ EXPECTED_NODES = {
     "LLMRagConfig": "LLMRagConfig",
     "LLMAgent": "LLMAgent",
     "LLMPatternExtract": "LLMPatternExtract",
+    "LLMTypedPatternExtract": "LLMTypedPatternExtract",
     "LLMUnload": "LLMUnload",
     "LLMFreeComfyModels": "ComfyFreeModels",
 }
@@ -77,6 +78,8 @@ async def serve(root, port):
         nodes.NODE_CLASS_MAPPINGS[node_id] = cls
     await extension.LLMClientExtension().on_load()
     nodes.NODE_CLASS_MAPPINGS["PreviewAny"] = PreviewAny
+    from capability_fixtures import register as register_capabilities
+    register_capabilities(nodes)
     nodes.EXTENSION_WEB_DIRS["workflow_acceptance"] = str(repo / "web")
     requests = []
 
@@ -85,6 +88,11 @@ async def serve(root, port):
         body = await request.json()
         requests.append(body)
         messages = body["messages"]
+        from capability_fixtures import delta as capability_delta
+        feature_delta = capability_delta(body)
+        if feature_delta is not None:
+            return web.Response(text="data: " + json.dumps({"choices": [{"delta": feature_delta}]}) +
+                                "\n\ndata: [DONE]\n\n", content_type="text/event-stream")
         marker_index = next((i for i in range(len(messages) - 1, -1, -1)
                              if isinstance(messages[i].get("content"), str)
                              and messages[i]["content"].startswith("ACCEPT_REG:")), None)

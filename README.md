@@ -65,6 +65,16 @@ Examples: [Chat with files](examples/llm-chat-files-starter.json),
 [Agent direct files](examples/llm-agent-files-starter.json), and
 [Agent RAG](examples/llm-agent-rag-starter.json).
 
+## Structured output
+
+Chat and Agent support `output_format` (`text` by default or `json`), optional
+multiline `json_schema` (empty), `json_enforcement` (`auto` by default,
+`native`, or `local`), and `json_retries` (default 1, range 0–3). In JSON mode,
+a supplied schema is always validated; without one, output is strictly parsed
+as JSON. See the
+[structured-output guide](docs/structured-output.md), [typed extraction
+guide](docs/typed-extraction.md), and [multiple-image example](examples/multiple-images-structured-api.json).
+
 ## Nodes and guides
 
 The [complete node reference](docs/nodes.md) documents registered node
@@ -72,6 +82,9 @@ schemas, including pattern extraction, conversation/context controls, provider
 unload, and ComfyUI model cleanup. Other guides:
 
 - [Agent tools](docs/agent-tools.md)
+- [Structured output](docs/structured-output.md)
+- [Typed pattern extraction](docs/typed-extraction.md)
+- [Multiple images](docs/multiple-images.md)
 - [Files and RAG](docs/files-and-rag.md)
 - [Context and memory](docs/context-and-memory.md)
 - [Security](docs/security.md)

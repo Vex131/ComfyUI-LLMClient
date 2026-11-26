@@ -16,6 +16,13 @@ except ImportError:
     from tools import ToolContext, ToolDefinition, ToolRegistry, regular_names
     from tools.registration import exposed_dispatch
 
+try:
+    from ...services import structured_output
+    from ...providers.client import UnsupportedJSONError, use_native_json, json_response_format
+except ImportError:
+    from services import structured_output
+    from providers.client import UnsupportedJSONError, use_native_json, json_response_format
+
 TOOL_SCHEMAS = {
     schema["function"]["name"]: schema
     for schema in ToolRegistry(ToolContext(frozenset())).schemas(regular_names)
@@ -71,7 +78,13 @@ def _balanced_objects(text: str) -> list:
     return objects
 
 
-def parse_react(text: str):
+def parse_react(text: str, strict=False):
+    if strict:
+        try:
+            obj = structured_output.strict_json(text)
+        except ValueError:
+            return None
+        return obj if isinstance(obj, dict) else None
     fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text or "", re.DOTALL)
     for candidate in fenced + _balanced_objects(text or ""):
         try:
@@ -198,11 +211,36 @@ def _react_messages(messages, schemas):
     return result
 
 
+def schema_messages(messages, output, *, final_request=False, json_protocol=False,
+                    non_turn_indices=(), response_format=None):
+    """Request-only requirements; never persist these as conversation turns."""
+    view = list(messages)
+    indices = tuple(non_turn_indices)
+    guidance = output.guidance() if final_request else (
+        ("The following JSON Schema applies only to your final answer, not to intermediate "
+         "tool calls or their arguments. Gather the information it requires before answering.\n"
+         + output.schema_text) if output.schema is not None else
+        "Your final answer must be a single valid JSON value; intermediate tool calls and "
+        "their arguments follow the tool protocol.")
+    if json_protocol and not final_request:
+        guidance += ('\nUse the JSON tool protocol final envelope: {"final": <JSON value>}. '
+                     'Use the actual value, including quotes for a JSON string.')
+        if output.validator is not None:
+            guidance += ' A schema-matching JSON-encoded string in "final" is also accepted.'
+    if view and view[0].get("role") == "system":
+        view[0] = dict(view[0], content=(view[0].get("content") or "") + "\n\n" + guidance)
+    else:
+        view.insert(0, {"role": "system", "content": guidance})
+        indices = tuple(index + 1 for index in indices)
+    return RequestMessages(view, indices, response_format, final_request)
+
+
 async def run_loop(session, base_url: str, api_key: str, model: str, messages: list,
                    sampling=None, seed: int = -1, tool_impls=None,
                    max_iterations: int = 8, tool_mode: str = "auto",
                    on_chunk=None, should_interrupt=None, prepare_messages=None, stats=None,
-                   dispatcher=None, registered_tools=None, validate_request=None, recover_messages=None) -> dict:
+                   dispatcher=None, registered_tools=None, validate_request=None, recover_messages=None,
+                   structured_schema=None, json_enforcement="auto", json_retries=1) -> dict:
     tool_impls = tool_impls or {}
     schemas = list(registered_tools) if registered_tools is not None else tool_schemas(tool_impls)
     if dispatcher is None:
@@ -217,9 +255,16 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
     recovered = False
     iterations = 0
     closing_request = False
+    final_native = False
+    native = use_native_json(structured_schema, json_enforcement, base_url, model)
+
+    def schema_source(items, non_turn_indices=(), response_format=None, final_request=True):
+        return schema_messages(items, structured_schema, final_request=final_request,
+                               json_protocol=react, non_turn_indices=non_turn_indices,
+                               response_format=response_format)
 
     async def generate(payload, active_tools):
-        nonlocal recovered
+        nonlocal recovered, iterations
         try:
             return await chat_turn(session, base_url, api_key, payload,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
@@ -231,6 +276,9 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             recovered = True
             source = (RequestMessages(messages, (len(messages) - 1,))
                       if closing_request else messages)
+            if structured_schema and not closing_request:
+                source = schema_source(messages, response_format=payload.get("response_format"),
+                                       final_request=not schemas)
             retry_messages = await recover_messages(source, active_tools)
             if react:
                 retry_messages = _react_messages(retry_messages, schemas)
@@ -238,21 +286,34 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 retry_messages = project_native_history(retry_messages)
             if retry_messages == payload["messages"]:
                 raise
+            if structured_schema:
+                if iterations >= max(1, max_iterations):
+                    raise ValueError("Agent iteration budget exhausted before a validated final answer.")
+                iterations += 1
             retry = dict(payload, messages=retry_messages)
             return await chat_turn(session, base_url, api_key, retry,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
                                    context_target=(sampling or {}).get("max_context"),
                                    **({"stats": stats} if stats else {}))
-    for iteration in range(1, max(1, max_iterations) + 1):
-        iterations = iteration
+    while iterations < max(1, max_iterations):
+        iterations += 1
         if should_interrupt is not None and should_interrupt():
             break
-        request_messages = await prepare_messages(messages, tools) if prepare_messages else messages
+        source = messages
+        if structured_schema:
+            initial_native = not schemas and native
+            source = schema_source(messages, response_format=
+                                   json_response_format(structured_schema) if initial_native else None,
+                                   final_request=not schemas)
+        request_messages = await prepare_messages(source, tools) if prepare_messages else source
         if react:
             request_messages = _react_messages(request_messages, schemas)
         elif tool_mode == "json" or (tool_mode == "auto" and not schemas):
             request_messages = project_native_history(request_messages)
         payload: dict = dict(build_chat_payload(model, request_messages, sampling or {}, seed))
+        if structured_schema and not schemas:
+            if native:
+                payload["response_format"] = json_response_format(structured_schema)
         if tools:
             payload["tools"] = list(tools)
             payload["tool_choice"] = "auto"
@@ -262,6 +323,12 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             text, reasoning, calls = await generate(payload, tools)
         except ContextOverflowError:
             raise
+        except UnsupportedJSONError:
+            if "response_format" not in payload or json_enforcement != "auto":
+                raise
+            native = False
+            json_enforcement = "local"
+            continue
         except RuntimeError as exc:
             if tools and tool_mode == "auto" and not fell_back and "tool" in str(exc).lower():
                 fell_back = True
@@ -269,6 +336,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 react = True
                 continue
             raise
+        final_native = "response_format" in payload
         if reasoning:
             reasoning_total += (reasoning_total and "\n" or "") + reasoning
         assistant: dict = {"role": "assistant"}
@@ -290,9 +358,10 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
         if text:
             last_text = text
         if react:
-            obj = parse_react(text)
-            if obj and obj.get("final") is not None:
-                final = str(obj["final"])
+            obj = parse_react(text, strict=bool(structured_schema))
+            if obj and ("final" in obj if structured_schema else obj.get("final") is not None):
+                final = (structured_output.final_json_text(text, structured_schema) if structured_schema
+                         else str(obj["final"]))
                 break
             if obj and obj.get("tool"):
                 args = obj.get("args", {})
@@ -316,6 +385,8 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                       else await _call_tool(tool_impls, c["name"], args, session))
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
     else:
+        if structured_schema:
+            raise ValueError("Agent iteration budget exhausted before a validated final answer.")
         if should_interrupt is None or not should_interrupt():
             messages.append({"role": "user",
                              "content": "Iteration budget exhausted. Produce your complete final "
@@ -356,6 +427,75 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 final = "[max iterations reached]\n" + (last_text or "")
     if final is None:
         final = last_text
+    if structured_schema and not (should_interrupt is not None and should_interrupt()):
+        try:
+            structured_schema.validate(final)
+            valid = True
+        except ValueError:
+            valid = False
+        if messages and messages[-1].get("role") == "assistant" and not messages[-1].get("tool_calls"):
+            messages.pop()
+        mandatory_native = native and not final_native
+        if mandatory_native or not valid:
+            # The first native finalization satisfies the transport contract;
+            # only subsequent validation repairs consume json_retries.
+            repairs = 0 if mandatory_native else 1
+            if repairs > json_retries:
+                raise ValueError("Structured output validation failed: no repair attempts remaining.")
+            final_messages = list(messages) + [
+                {"role": "user", "content": "Produce the final answer without tool calls."}]
+            if final:
+                final_messages.insert(-1, {"role": "assistant", "content": final})
+            while True:
+                if should_interrupt is not None and should_interrupt():
+                    break
+                if iterations >= max(1, max_iterations):
+                    raise ValueError("Agent iteration budget exhausted before a validated final answer.")
+                iterations += 1
+                source = schema_source(final_messages,
+                                       tuple(i for i in range(len(messages), len(final_messages))
+                                             if final_messages[i].get("role") == "user"),
+                                       json_response_format(structured_schema) if native else None)
+                view = await prepare_messages(source, []) if prepare_messages else source
+                view = project_native_history(view)
+                payload = dict(build_chat_payload(model, view, sampling or {}, seed))
+                if native:
+                    payload["response_format"] = json_response_format(structured_schema)
+                if validate_request:
+                    validate_request(payload)
+                try:
+                    text, reasoning, calls = await chat_turn(
+                        session, base_url, api_key, payload, on_chunk=on_chunk,
+                        should_interrupt=should_interrupt, context_target=(sampling or {}).get("max_context"),
+                        **({"stats": stats} if stats else {}))
+                except (ContextOverflowError, ContextBudgetError):
+                    raise ContextBudgetError(
+                        "Agent structured finalization exceeds the provider context. "
+                        "Reduce the prompt, files, images, or conversation and retry.") from None
+                except UnsupportedJSONError:
+                    if not native or json_enforcement != "auto":
+                        raise
+                    native = False
+                    continue
+                if should_interrupt is not None and should_interrupt():
+                    break
+                if reasoning:
+                    reasoning_total += (reasoning_total and "\n" or "") + reasoning
+                try:
+                    if calls:
+                        raise ValueError("Unexpected tool call in final response")
+                    structured_schema.validate(text)
+                    final = text
+                    valid = True
+                    break
+                except ValueError as exc:
+                    if repairs >= json_retries:
+                        raise ValueError("Structured output validation failed: {}".format(exc)) from exc
+                    repairs += 1
+                    final_messages += [{"role": "assistant", "content": text},
+                                       {"role": "user", "content": "Correct the previous response."}]
+        if valid and not (should_interrupt is not None and should_interrupt()):
+            messages.append({"role": "assistant", "content": final})
     return {
         "final": final,
         "reasoning": reasoning_total,

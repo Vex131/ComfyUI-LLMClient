@@ -9,7 +9,8 @@ app.registerExtension({
     nodeCreated(node) {
         if (node.comfyClass !== "LLMAgentConfig") return;
         const widgets = node.widgets || [];
-        const order = ["system_prompt", "output_format", "json_hint", "include_workflow_context",
+        const order = ["system_prompt", "output_format", "json_schema", "json_enforcement",
+            "json_retries", "include_workflow_context",
             "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
             "web_tool", "allow_local_web", "max_iterations"];
         const ordered = order.map(name => getWidget(node, name)).filter(Boolean);
@@ -53,37 +54,54 @@ app.registerExtension({
 });
 
 app.registerExtension({
-    name: "LLMClient.AgentJsonHint",
+    name: "LLMClient.JsonControls",
     nodeCreated(node) {
-        if (node.comfyClass !== "LLMAgentConfig") return;
+        if (!["LLMAgentConfig", "LLMChat"].includes(node.comfyClass)) return;
         const format = getWidget(node, "output_format");
-        const hint = getWidget(node, "json_hint");
-        if (!format || !hint) return;
-        const originalType = hint.type;
-        const originalSize = hint.computeSize;
-        const originalDisplay = hint.element?.style.display;
-        let visible = format.value === "json";
+        if (!format) return;
+        const fields = ["json_schema", "json_enforcement", "json_retries"]
+            .map(name => ({ name, widget: getWidget(node, name) }))
+            .filter(field => field.widget)
+            .map(field => ({ ...field, type: field.widget.type, size: field.widget.computeSize,
+                display: field.widget.element?.style.display }));
         const refresh = () => {
-            visible = format.value === "json";
-            hint.type = visible ? originalType : "hidden";
-            hint.computeSize = visible ? originalSize : () => [0, -4];
-            if (hint.element) hint.element.style.display = visible ? originalDisplay : "none";
+            for (const field of fields) {
+                const visible = format.value === "json";
+                // Modern ComfyUI exposes widget-backed input slots even when
+                // unconnected. Only a link (or an old converted-widget marker)
+                // suppresses the editor.
+                const connected = node.inputs?.some(input =>
+                    input.widget?.name === field.name && input.link != null);
+                const converted = field.widget.type?.startsWith("converted-widget");
+                if (converted) continue;
+                field.widget.type = visible && !connected ? field.type : "hidden";
+                field.widget.computeSize = visible && !connected ? field.size : () => [0, -4];
+                if (field.widget.element)
+                    field.widget.element.style.display = visible && !connected ? field.display : "none";
+            }
             node.setDirtyCanvas?.(true, true);
         };
         const callback = format.callback;
         format.callback = function (...args) {
+            const height = () => fields.reduce((sum, field) =>
+                sum + (field.widget.type === "hidden" ? 0 :
+                    ((field.size?.call(field.widget, node.size?.[0])?.[1] ?? 20) + 4)), 0);
+            const before = height();
             const result = callback?.apply(this, args);
-            const changed = visible !== (format.value === "json");
             refresh();
-            if (changed && node.size && node.setSize) {
-                const height = originalSize?.call(hint, node.size[0])?.[1] ?? 20;
-                node.setSize([node.size[0], node.size[1] + (visible ? 1 : -1) * (height + 4)]);
-            }
+            if (node.size && node.setSize)
+                node.setSize([node.size[0], node.size[1] + height() - before]);
             return result;
         };
         const configured = node.onConfigure;
         node.onConfigure = function (...args) {
             const result = configured?.apply(this, args);
+            refresh();
+            return result;
+        };
+        const connected = node.onConnectionsChange;
+        node.onConnectionsChange = function (...args) {
+            const result = connected?.apply(this, args);
             refresh();
             return result;
         };

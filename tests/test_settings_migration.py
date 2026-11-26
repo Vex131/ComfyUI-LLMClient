@@ -33,6 +33,13 @@ class SettingsMigrationTests(unittest.TestCase):
             node = module.LLMAgentConfig
             fields = node.define_schema().inputs
             names = [f.name for f in fields]
+            self.assertNotIn("json_hint", names)
+            self.assertNotIn("schema_enforcement", names)
+            self.assertNotIn("schema_retries", names)
+            self.assertEqual(next(f for f in fields if f.name == "output_format").options, ["text", "json"])
+            self.assertEqual(next(f for f in fields if f.name == "json_schema").default, "")
+            self.assertEqual(next(f for f in fields if f.name == "json_enforcement").default, "auto")
+            self.assertEqual(next(f for f in fields if f.name == "json_retries").default, 1)
             start = names.index("assets_tool")
             self.assertEqual(names[start:start + 4],
                              ["assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web"])
@@ -52,9 +59,13 @@ class SettingsMigrationTests(unittest.TestCase):
             switch = next(f for f in fields if f.name == "include_workflow_context")
             self.assertFalse(switch.default)
             self.assertTrue(switch.advanced)
-            args = ("prompt", "text", "", True, True, "auto", 18)
+            args = ("prompt", "text", True, True, "auto", 18)
             self.assertEqual(node.execute(*args)[0]["tool_registration"], "dynamic")
-            old_api_inputs = dict(system_prompt="prompt", output_format="text", json_hint="",
+            config = node.execute(*args)[0]
+            self.assertEqual((config["json_schema"], config["json_enforcement"], config["json_retries"]),
+                             ("", "auto", 1))
+            self.assertFalse({"json_hint", "schema_enforcement", "schema_retries"} & config.keys())
+            old_api_inputs = dict(system_prompt="prompt", output_format="text",
                                   assets_tool=True, web_tool=True, tool_mode="auto", max_iterations=18)
             self.assertNotIn("tool_registration", old_api_inputs)
             self.assertEqual(node.execute(**old_api_inputs)[0]["tool_registration"], "dynamic")

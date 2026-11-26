@@ -95,6 +95,17 @@ statistics without changing saved configuration. Advertised architectural
 maxima and unreliable cached metadata are not promoted to serving limits.
 Unknown capacity has no invented utilization percentage.
 
+Structured-output controls and their effective JSON/schema guidance are part of
+the outbound representation. A schema-free request or formal schema may be
+unrepresentable by a provider's native token-count adapter; in that case native
+counting is unavailable for that request and planning uses the documented local
+fallback. A changed format, schema, or enforcement path can invalidate a
+compatible usage anchor. It can also invalidate a compaction checkpoint whose
+request representation depended on the previous format, while leaving the old
+transcript messages intact. Temporary finalization/repair instructions and
+rejected answers are request-only; they are not saved to transcript, checkpoint,
+or memory.
+
 At the final transport boundary, an equivalent authoritative native count plus
 any explicitly configured output reservation is checked against the applicable
 target and physical capacity. Unknown output reservation is not invented. The
@@ -173,6 +184,11 @@ eligible prior history, not transient current attachments or the active turn.
 If there is no eligible useful history, ordinary generation proceeds rather than
 failing on an estimate. Compaction is lossy and can cause the provider to rebuild
 prompt cache.
+
+Output-format guidance, schema content, images and image configuration are part
+of the outgoing request representation. Changing them can invalidate compatible
+usage anchors or checkpoint representations; estimates remain advisory for
+multimodal requests.
 
 When a generation is genuinely rejected for context overflow, enabled management
 may attempt one meaningful older-history reduction and retry generation once.

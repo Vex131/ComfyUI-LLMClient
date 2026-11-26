@@ -1,11 +1,9 @@
-import base64
 import asyncio
-from io import BytesIO
+import hashlib
 
 import aiohttp
 import comfy.model_management
 from comfy_api.latest import ComfyAPISync, io
-from PIL import Image
 
 from .. import config
 from ..providers import client, context, stats
@@ -16,14 +14,7 @@ from .config import LLMModelConfigType
 from .context import LLMContextManagementType
 from .provider import LLMProviderType
 from .rag import LLMDocumentsType
-from ..services import documents
-
-
-def _image_data_url(image) -> str:
-    array = (image.cpu().numpy() * 255.0).clip(0, 255).astype("uint8")
-    buffer = BytesIO()
-    Image.fromarray(array).save(buffer, format="PNG")
-    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+from ..services import documents, images, structured_output
 
 
 class LLMChat(io.ComfyNode):
@@ -40,7 +31,7 @@ class LLMChat(io.ComfyNode):
                                 tooltip="Optional instructions that set the model's role and behavior."),
                 io.String.Input("prompt", multiline=True, default="", tooltip="Message to send to the model."),
                 LLMContextManagementType.Input("context_management", optional=True),
-                io.Image.Input("image", optional=True, tooltip="Optional image for a vision model; only the first image in a batch is used."),
+                io.Image.Input("image", optional=True, tooltip="IMAGE batch for joint vision analysis; all images are sent in batch order."),
                 LLMDocumentsType.Input("files", optional=True, tooltip="Full extracted text and source IDs are sent to the generation provider as untrusted reference data."),
                 io.Combo.Input(
                     "vision",
@@ -63,6 +54,12 @@ class LLMChat(io.ComfyNode):
                                  tooltip="Selected session; use the sessions menu to create or switch sessions."),
                 io.Boolean.Input("include_workflow_context", default=False, optional=True, advanced=True,
                                  tooltip="Include sanitized execution context sent to the LLM provider."),
+                io.Combo.Input("output_format", options=["text", "json"], default="text", optional=True),
+                io.String.Input("json_schema", multiline=True, default="", optional=True,
+                                tooltip="Optional. Leave empty for valid JSON without schema constraints."),
+                io.Combo.Input("json_enforcement", options=["auto", "native", "local"], default="auto", optional=True,
+                               tooltip="Native sends response_format; an unknown server may ignore it. Without a schema, native JSON mode (including auto-selected OpenAI) restricts output to a top-level object, with no wrapping or coercion. Every answer is validated locally."),
+                io.Int.Input("json_retries", default=1, min=0, max=3, optional=True),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[
@@ -76,7 +73,9 @@ class LLMChat(io.ComfyNode):
     async def execute(cls, model, system_prompt, prompt, image=None, model_config=None, vision="auto",
                       reasoning_effort="medium", seed=-1, memory=False, sessions="",
                       context_management=None, workflow_context=None, target_model="",
-                      include_workflow_context=None, files=None) -> io.NodeOutput:
+                      include_workflow_context=None, files=None, output_format="text",
+                      json_schema="", json_enforcement="auto", json_retries=1) -> io.NodeOutput:
+        schema = structured_output.settings(output_format, json_schema, json_enforcement, json_retries)
         if workflow_context is None:
             workflow_context = wc.legacy_settings_for(getattr(cls, "hidden", None)).get("workflow_context", "disabled")
         include_workflow_context = wc.include_context(include_workflow_context, workflow_context)
@@ -86,10 +85,12 @@ class LLMChat(io.ComfyNode):
             async with conversation_memory.conversation("chat", sessions) as entry:
                 return await cls._execute(model, system_prompt, prompt, image, model_config, vision,
                                           reasoning_effort, seed, entry, context_management, run_stats,
-                                          include_workflow_context, files=files)
+                                          include_workflow_context, files=files, schema=schema,
+                                          json_enforcement=json_enforcement, json_retries=json_retries)
         return await cls._execute(model, system_prompt, prompt, image, model_config, vision,
                                   reasoning_effort, seed, None, context_management, run_stats,
-                                   include_workflow_context, files=files)
+                                   include_workflow_context, files=files, schema=schema,
+                                    json_enforcement=json_enforcement, json_retries=json_retries)
 
     @classmethod
     async def fingerprint_inputs(cls, memory=False, seed=-1, workflow_context=None, include_workflow_context=None, files=None, **kwargs):
@@ -107,13 +108,19 @@ class LLMChat(io.ComfyNode):
     @classmethod
     async def _execute(cls, model, system_prompt, prompt, image, model_config, vision,
                        reasoning_effort, seed, entry, context_management=None, run_stats=None,
-                       workflow_context="disabled", target_model="", files=None):
+                       workflow_context="disabled", target_model="", files=None, schema=None,
+                       json_enforcement="auto", json_retries=1):
         run_stats = run_stats or stats.RunStats((model_config or {}).get("max_context", -1),
                                                context.model_scope(model, reasoning_effort))
         base_url = model["base_url"]
         model_id = model["model"]
+        original_system_prompt = system_prompt
+        schema_signature = hashlib.sha256(schema.schema_text.encode("utf-8")).hexdigest() if schema else None
+        schema_checkpoint_compatible = not entry or entry.get("chat_schema_signature") == schema_signature
 
         messages = []
+        if schema:
+            system_prompt = (system_prompt + "\n\n" if system_prompt else "") + schema.guidance()
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         history = conversation_memory.messages(entry) if entry is not None else []
@@ -126,27 +133,18 @@ class LLMChat(io.ComfyNode):
                                  wc.include_context(None, workflow_context)) if aware else None,
             historical=historical)
 
-        content = prompt
-        if image is not None:
-            if vision in ("disable", "no"):
-                raise ValueError("Vision override is set to 'disable' but an image is connected.")
-            if vision == "auto":
-                for model_entry in config.cached_models(base_url):
-                    if model_entry.get("id") == model_id and model_entry.get("vision") is False:
-                        raise ValueError(
-                            "Selected model '{}' does not support image input. Set the vision override to 'enabled' to force it.".format(model_id)
-                        )
-            content = [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": _image_data_url(image[0])}},
-            ]
+        content, run_stats.images = images.user_content(
+            prompt, image, model_config, vision, config.cached_models(base_url), model_id,
+            comfy.model_management.throw_exception_if_processing_interrupted)
         messages.append({"role": "user", "content": content})
 
         sampling = dict(model_config) if model_config else {}
         sampling["reasoning_effort"] = (reasoning_effort or "").strip() or "medium"
+        native_schema = client.use_native_json(schema, json_enforcement, base_url, model_id)
+        response_format = client.json_response_format(schema) if native_schema else None
         def measured_estimate(request_messages, tools=None):
             anchor = run_stats.last_anchor() or (entry.get("context_usage_anchor") if entry else None)
-            return context.estimate_request(request_messages, tools, anchor, run_stats.model_key)
+            return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
 
         reference = (context.file_reference(await asyncio.to_thread(
             documents.extract_documents, documents.descriptor_path(files))) if files is not None else None)
@@ -155,6 +153,8 @@ class LLMChat(io.ComfyNode):
                                  None, sampling, context_management, reference, history_compactable)
 
         payload = client.build_chat_payload(model_id, execution_context.attach(messages), sampling, seed)
+        if native_schema:
+            payload["response_format"] = response_format
         max_tokens = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
 
         api = ComfyAPISync()
@@ -178,15 +178,18 @@ class LLMChat(io.ComfyNode):
                 if not system_prompt:
                     messages.insert(0, {"role": "system", "content": ""})
                 compactor = context.Compactor(context_management, sampling,
-                                              (wc.checkpoint_for(entry) if aware or historical else entry.get("context_checkpoint")) if entry else None,
-                                              entry.get("context_usage_anchor") if entry else None,
+                                              (wc.checkpoint_for(entry) if aware or historical else entry.get("context_checkpoint")) if entry and schema_checkpoint_compatible else None,
+                                              entry.get("context_usage_anchor") if entry and schema_checkpoint_compatible else None,
                                               run_stats.model_key)
                 compactor.request_transform = lambda view, tools: context.attach_files(
                     execution_context.attach(view), reference)
+                compactor.response_format = response_format
                 async def count_request(view, tools):
+                    count_payload = client.build_chat_payload(model_id, view, sampling, seed)
+                    if response_format is not None:
+                        count_payload["response_format"] = response_format
                     return await client.count_chat(
-                        session, base_url, api_key,
-                        client.build_chat_payload(model_id, view, sampling, seed))
+                        session, base_url, api_key, count_payload)
                 compactor.count_request = count_request
 
                 async def summarize(summary_messages, allowance, tools):
@@ -205,15 +208,35 @@ class LLMChat(io.ComfyNode):
                     prepared = messages[:1] + context.checkpoint_view(messages[1:], compactor.checkpoint)
                 payload["messages"] = execution_context.attach(prepared)
             payload["messages"] = context.attach_files(payload["messages"], reference)
-            context.validate_request(payload["messages"], None, sampling, context_management, reference,
-                                     history_compactable, getattr(compactor, "estimate", measured_estimate))
+            async def validate_payload():
+                count = await client.count_chat(session, base_url, api_key, payload)
+                context.validate_request(payload["messages"], None, sampling, context_management, reference,
+                                         history_compactable, measured_estimate, count,
+                                         client.reliable_context(base_url, api_key, model_id))
+            async def generate():
+                nonlocal native_schema, response_format
+                await validate_payload()
+                try:
+                    return await client.chat_stream(
+                        session, base_url, api_key, payload, on_chunk,
+                        should_interrupt=comfy.model_management.processing_interrupted,
+                        stats=run_stats, context_target=sampling["max_context"])
+                except client.UnsupportedJSONError:
+                    if not native_schema or json_enforcement != "auto":
+                        raise
+                    native_schema = False
+                    response_format = None
+                    payload.pop("response_format", None)
+                    if compactor is not None:
+                        compactor.response_format = None
+                    comfy.model_management.throw_exception_if_processing_interrupted()
+                    await validate_payload()
+                    return await client.chat_stream(
+                        session, base_url, api_key, payload, on_chunk,
+                        should_interrupt=comfy.model_management.processing_interrupted,
+                        stats=run_stats, context_target=sampling["max_context"])
             try:
-                text, reasoning = await client.chat_stream(
-                    session, base_url, api_key, payload, on_chunk,
-                    should_interrupt=comfy.model_management.processing_interrupted,
-                    stats=run_stats,
-                    context_target=sampling["max_context"],
-                )
+                text, reasoning = await generate()
             except (client.ContextOverflowError, context.ContextBudgetError):
                 if compactor is None or summary_overflow:
                     raise
@@ -222,14 +245,42 @@ class LLMChat(io.ComfyNode):
                 if retry_messages == payload["messages"]:
                     raise
                 payload["messages"] = retry_messages
-                text, reasoning = await client.chat_stream(
-                    session, base_url, api_key, payload, on_chunk,
-                    should_interrupt=comfy.model_management.processing_interrupted,
-                    stats=run_stats,
-                    context_target=sampling["max_context"],
-                )
+                text, reasoning = await generate()
+            if schema:
+                repairs = []
+                for attempt in range(json_retries + 1):
+                    comfy.model_management.throw_exception_if_processing_interrupted()
+                    try:
+                        schema.validate(text)
+                        break
+                    except ValueError as exc:
+                        if attempt == json_retries:
+                            raise ValueError("Structured output validation failed: {}".format(exc)) from exc
+                    repairs += [
+                        {"role": "assistant", "content": text},
+                        {"role": "user", "content": "Correct the previous response. " + schema.guidance()}]
+                    source = context.RequestMessages(
+                        list(messages) + repairs,
+                        tuple(range(len(messages), len(messages) + len(repairs))))
+                    if compactor is not None:
+                        prepared = await compactor.prepare(source, summarize)
+                    else:
+                        prepared = source
+                    payload["messages"] = context.attach_files(execution_context.attach(prepared), reference)
+                    try:
+                        text, reasoning = await generate()
+                    except (client.ContextOverflowError, context.ContextBudgetError):
+                        if compactor is None or summary_overflow:
+                            raise
+                        prepared = await compactor.prepare(source, summarize, force=True)
+                        retry_messages = context.attach_files(execution_context.attach(prepared), reference)
+                        if retry_messages == payload["messages"]:
+                            raise
+                        payload["messages"] = retry_messages
+                        text, reasoning = await generate()
         comfy.model_management.throw_exception_if_processing_interrupted()
         if entry is not None:
+            entry["chat_schema_signature"] = schema_signature
             if compactor is not None:
                 entry["context_checkpoint"] = compactor.checkpoint
                 entry["workflow_history_version"] = 2
@@ -243,6 +294,6 @@ class LLMChat(io.ComfyNode):
                 {"role": "user", "content": content},
                 assistant,
             ])
-            entry.setdefault("runs", []).append({"system_prompt": system_prompt, "model": model_id,
+            entry.setdefault("runs", []).append({"system_prompt": original_system_prompt, "model": model_id,
                                                   "reasoning": reasoning})
         return io.NodeOutput(text, reasoning, run_stats.render())

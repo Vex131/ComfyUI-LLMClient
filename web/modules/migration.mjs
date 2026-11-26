@@ -9,6 +9,22 @@ export function register(context) {
 app.registerExtension({
     name: "LLMClient.WorkflowMigration",
     nodeCreated(node) {
+        if (node.comfyClass === "LLMTypedPatternExtract") {
+            // Append only: old workflows keep their first four socket indices and links.
+            const configured = node.onConfigure;
+            node.onConfigure = function (info, ...args) {
+                const result = configured?.call(this, info, ...args);
+                const types = ["STRING", "INT", "FLOAT", "BOOLEAN"];
+                while ((this.outputs?.length || 0) < 12) {
+                    const index = this.outputs?.length || 0;
+                    const type = types[index % 4];
+                    const slot = Math.floor(index / 4) + 1;
+                    this.addOutput(type.toLowerCase() + (slot === 1 ? "" : `_${slot}`), type);
+                }
+                return result;
+            };
+            return;
+        }
         const loader = node.comfyClass === "LLMLoadDocuments";
         const fileAgent = node.comfyClass === "LLMAgent";
         if (loader || fileAgent) {
@@ -96,7 +112,7 @@ app.registerExtension({
         const agent = node.comfyClass === "LLMAgentConfig";
         if (!agent && node.comfyClass !== "LLMChat") return;
         const marker = agent ? "llmclient_agent_config_layout" : "llmclient_chat_layout";
-        const currentVersion = agent ? 4 : 2;
+        const currentVersion = agent ? 5 : 3;
         let notice;
         const showNotice = () => {
             const preference = node.properties?.llmclient_legacy_target_model;
@@ -115,18 +131,36 @@ app.registerExtension({
                 const positional = Array.isArray(info?.widgets_values) ? info.widgets_values : [];
                 const named = { ...(info?.widgets_values && !Array.isArray(info.widgets_values) ? info.widgets_values : {}),
                     ...info?.widgets_values_named };
+                // Both v2 host orderings exist. The seed's numeric position
+                // identifies them even when neither prompt is a converted socket.
+                const systemFirst = typeof positional[4] === "number" ? true :
+                    typeof positional[3] === "number" ? false :
+                    (info?.inputs || []).find(input => ["prompt", "system_prompt"].includes(input.widget?.name))
+                        ?.widget?.name === "system_prompt";
                 const names = agent
-                    ? (version === 3
-                        ? ["system_prompt", "output_format", "json_hint", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_registration", "tool_mode", "max_iterations", "include_workflow_context"]
+                    ? (version === 4
+                        ? ["system_prompt", "output_format", null, "include_workflow_context", "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "max_iterations"]
+                        : version === 3
+                        ? ["system_prompt", "output_format", null, "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_registration", "tool_mode", "max_iterations", "include_workflow_context"]
                         : version === 2
-                        ? ["system_prompt", "output_format", "json_hint", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "include_workflow_context"]
+                        ? ["system_prompt", "output_format", null, "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "include_workflow_context"]
                         : version === 1
-                        ? ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "workflow_tool", "workflow_context", "target_model"]
-                        : ["system_prompt", "output_format", "json_hint", "assets_tool", "web_tool", "tool_mode", "max_iterations", "allow_local_web", "workflow_tool", "workflow_context", "target_model"])
-                    : ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate", "system_prompt", "memory", "sessions", "workflow_context", "target_model"];
-                const values = Object.fromEntries(names.map((name, i) => [name, positional[i]]));
+                        ? ["system_prompt", "output_format", null, "assets_tool", "web_tool", "allow_local_web", "tool_mode", "max_iterations", "workflow_tool", "workflow_context", "target_model"]
+                        : ["system_prompt", "output_format", null, "assets_tool", "web_tool", "tool_mode", "max_iterations", "allow_local_web", "workflow_tool", "workflow_context", "target_model"])
+                    : version === 2
+                        ? (systemFirst
+                            ? ["system_prompt", "prompt", "vision", "reasoning_effort", "seed", "control_after_generate", "memory", "sessions", "include_workflow_context"]
+                            : ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate", "system_prompt", "memory", "sessions", "include_workflow_context"])
+                        : ["prompt", "vision", "reasoning_effort", "seed", "control_after_generate", "system_prompt", "memory", "sessions", "workflow_context", "target_model"];
+                const values = Object.fromEntries(names.flatMap((name, i) => name ? [[name, positional[i]]] : []));
                 Object.assign(values, named);
+                for (const [name, fallback] of Object.entries({ output_format: "text",
+                    json_schema: "", json_enforcement: "auto", json_retries: 1 })) {
+                    const widget = getWidget(node, name);
+                    if (widget) widget.value = values[name] ?? fallback;
+                }
                 for (const name of names) {
+                    if (!name) continue;
                     const widget = getWidget(node, name);
                     if (widget && values[name] !== undefined) widget.value = values[name];
                 }

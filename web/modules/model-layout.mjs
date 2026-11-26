@@ -48,17 +48,35 @@ app.registerExtension({
                 if (output && typeof oldOutput === "number") output.value = oldOutput;
                 if (legacyOutput && typeof oldLegacyOutput === "number") legacyOutput.value = oldLegacyOutput;
             } else if (layout === 3) {
+                const names = ["temperature", "top_p", "top_k", "max_context",
+                    "max_output_tokens", "max_tokens", "timeout_seconds"];
+                for (const [index, name] of names.entries()) {
+                    const widget = getWidget(node, name);
+                    const value = info?.widgets_values_named?.[name] ?? info?.widgets_values?.[index];
+                    if (widget && value !== undefined) widget.value = value;
+                }
+                for (const [name, value] of Object.entries(info?.widgets_values_named || {})) {
+                    const widget = getWidget(node, name);
+                    if (widget && value !== undefined) widget.value = value;
+                }
+            } else if (layout === 4) {
                 for (const [name, value] of Object.entries(info?.widgets_values_named || {})) {
                     const widget = getWidget(node, name);
                     if (widget && value !== undefined) widget.value = value;
                 }
             }
+            if (layout !== 4) {
+                for (const [name, fallback] of Object.entries({ max_images: 8, image_max_size: 0, image_labels: true })) {
+                    const widget = getWidget(node, name);
+                    if (widget) widget.value = info?.widgets_values_named?.[name] ?? fallback;
+                }
+            }
             node.properties ||= {};
-            node.properties.llmclient_model_config_layout = 3;
+            node.properties.llmclient_model_config_layout = 4;
             return result;
         };
         node.properties ||= {};
-        node.properties.llmclient_model_config_layout = 3;
+        node.properties.llmclient_model_config_layout = 4;
     },
 });
 

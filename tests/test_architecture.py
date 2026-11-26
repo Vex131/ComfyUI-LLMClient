@@ -65,7 +65,7 @@ class ExplicitNodeRegistry(unittest.TestCase):
         groups = {
             "agent": ["LLMAgent"], "agent_config": ["LLMAgentConfig"],
             "chat": ["LLMChat"], "config": ["LLMModelConfig"],
-            "context": ["LLMContextManagement"], "extract": ["LLMPatternExtract"],
+            "context": ["LLMContextManagement"], "extract": ["LLMPatternExtract", "LLMTypedPatternExtract"],
             "free_models": ["ComfyFreeModels"], "provider": ["LLMProvider"],
             "rag": ["LoadDocuments", "LLMRagConfig"], "unload": ["LLMUnload"],
         }
@@ -86,16 +86,16 @@ class ExplicitNodeRegistry(unittest.TestCase):
             spec.loader.exec_module(module)
         return module
 
-    def test_eleven_public_nodes_in_historical_order(self):
+    def test_public_nodes_in_historical_order(self):
         module = self.load_registry()
         self.assertEqual([cls.__name__ for cls in module.node_list()], [
             "LLMProvider", "LLMModelConfig", "LLMContextManagement", "LLMChat",
             "LLMAgentConfig", "LoadDocuments", "LLMRagConfig", "LLMAgent",
-            "LLMPatternExtract", "LLMUnload", "ComfyFreeModels",
+            "LLMPatternExtract", "LLMTypedPatternExtract", "LLMUnload", "ComfyFreeModels",
         ])
         result = module.node_list()
         result.clear()
-        self.assertEqual(len(module.node_list()), 11)
+        self.assertEqual(len(module.node_list()), 12)
 
     def test_duplicate_or_invalid_ids_rejected(self):
         module = self.load_registry()

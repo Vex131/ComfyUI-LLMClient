@@ -1,7 +1,11 @@
 """Reusable structured text and pattern extraction."""
 
 import json
+import math
 import re
+from decimal import Decimal
+
+from .structured_output import strict_json
 
 
 class ExtractError(ValueError):
@@ -99,3 +103,136 @@ def extract_all(text: str, mode: str, pairs: list) -> list:
             else:
                 values.append(match.group(0))
     return values
+
+
+_TYPED_DECLARATION = re.compile(r"^([^:=]+?)\s*:\s*(STRING|INT|FLOAT|BOOLEAN)\s*=\s*(.*)$")
+_PATH_PART = re.compile(r"([^\.\[\]]+)|\[([0-9]+)\]")
+_SAFE_INT = (1 << 53) - 1
+TYPED_TYPES = ("STRING", "INT", "FLOAT", "BOOLEAN")
+TYPED_SLOTS_PER_TYPE = 3
+TYPED_UNUSED = object()
+TYPED_MAX_TEXT_BYTES = 1024 * 1024
+TYPED_MAX_PATTERN_BYTES = 8192
+
+
+def _typed_bounded_text(value, limit, description):
+    if not isinstance(value, str) or len(value) > limit:
+        raise ExtractError("{} must be a UTF-8 string of at most {} bytes.".format(description, limit))
+    try:
+        size = len(value.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise ExtractError("{} must be valid UTF-8.".format(description)) from exc
+    if size > limit:
+        raise ExtractError("{} must be a UTF-8 string of at most {} bytes.".format(description, limit))
+    return value
+
+
+def parse_typed_patterns(text):
+    """Map each type's declarations in line order to stable fixed backend slots."""
+    text = _typed_bounded_text(text, TYPED_MAX_PATTERN_BYTES, "Typed patterns")
+    declarations = {}
+    labels = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        match = _TYPED_DECLARATION.fullmatch(line)
+        if not match:
+            raise ExtractError("Expected 'label : TYPE = pattern' with TYPE STRING, INT, FLOAT or BOOLEAN.")
+        label, kind, spec = match.groups()
+        label = label.strip()
+        if label in labels:
+            raise ExtractError("Duplicate typed output label '{}'.".format(label))
+        if not label or len(declarations.get(kind, [])) >= TYPED_SLOTS_PER_TYPE:
+            raise ExtractError("Typed declarations allow at most three declarations per type.")
+        labels.add(label)
+        declarations.setdefault(kind, []).append((label, spec.strip()))
+    if not declarations:
+        raise ExtractError("Set at least one typed declaration.")
+    return declarations
+
+
+def _typed_path(data, path, label):
+    if not path or len(path) > 512:
+        raise ExtractError("Invalid or too long JSON path for '{}'.".format(label))
+    parts = []
+    pos = 0
+    expect_key = True
+    while pos < len(path):
+        if path[pos] == ".":
+            if expect_key:
+                raise ExtractError("Invalid JSON path for '{}'.".format(label))
+            expect_key = True
+            pos += 1
+            continue
+        match = _PATH_PART.match(path, pos)
+        if not match or (expect_key and match.group(1) is None) or (not expect_key and match.group(1) is not None):
+            raise ExtractError("Invalid JSON path for '{}'.".format(label))
+        key, index = match.groups()
+        if index is not None and (len(index) > 7 or int(index) > 1000000):
+            raise ExtractError("JSON path index too large for '{}'.".format(label))
+        parts.append(key if key is not None else int(index))
+        if len(parts) > 32:
+            raise ExtractError("JSON path too deep for '{}'.".format(label))
+        expect_key = False
+        pos = match.end()
+    if expect_key:
+        raise ExtractError("Invalid JSON path for '{}'.".format(label))
+    current = data
+    for part in parts:
+        if isinstance(part, str) and isinstance(current, dict) and part in current:
+            current = current[part]
+        elif isinstance(part, int) and isinstance(current, list) and part < len(current):
+            current = current[part]
+        else:
+            raise ExtractError("Missing value for '{}' at '{}'.".format(label, path))
+    if current is None:
+        raise ExtractError("Null value for '{}' at '{}'.".format(label, path))
+    return current
+
+
+def _typed_value(value, kind, label):
+    valid = False
+    if kind == "STRING":
+        valid = isinstance(value, str)
+    elif kind == "INT":
+        if type(value) is int or isinstance(value, Decimal):
+            valid = abs(value) <= _SAFE_INT and value == int(value)
+            if valid:
+                value = int(value)
+    elif kind == "FLOAT":
+        if isinstance(value, Decimal) or type(value) is float or (type(value) is int and abs(value) <= _SAFE_INT):
+            try:
+                value = float(value)
+                valid = math.isfinite(value)
+            except OverflowError:
+                pass
+    elif kind == "BOOLEAN":
+        valid = type(value) is bool
+    if not valid:
+        raise ExtractError("Value for '{}' must be a valid {}.".format(label, kind))
+    return value
+
+
+def extract_typed(text, mode, declarations):
+    if mode != "json":
+        raise ExtractError("Typed extraction supports JSON only; use LLM Pattern Extract for regex.")
+    text = _typed_bounded_text(text, TYPED_MAX_TEXT_BYTES, "Typed input")
+    try:
+        data = strict_json(text, TYPED_MAX_TEXT_BYTES, exact=True)
+    except ValueError as exc:
+        detail = str(exc) if not isinstance(exc, json.JSONDecodeError) else "Invalid JSON syntax"
+        raise ExtractError("Typed input must be a valid complete JSON object. " + detail) from None
+    if not isinstance(data, dict):
+        raise ExtractError("Typed input must be a valid complete JSON object.")
+    result = []
+    for slot in range(TYPED_SLOTS_PER_TYPE):
+        for kind in TYPED_TYPES:
+            entries = declarations.get(kind, [])
+            if slot >= len(entries):
+                result.append(TYPED_UNUSED)
+                continue
+            label, spec = entries[slot]
+            value = _typed_path(data, spec or label, label)
+            result.append(_typed_value(value, kind, label))
+    return result

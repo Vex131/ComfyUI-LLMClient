@@ -15,6 +15,7 @@ from aiohttp.test_utils import TestServer
 from providers import agent, client, context, memory, rag, stats, workflow_context
 from core.agent import policy
 import tools
+from services import images, structured_output
 
 
 def load_nodes():
@@ -50,6 +51,9 @@ def load_nodes():
     modules["timeout_test.core.workflow"].context = workflow_context
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
     modules["timeout_test.services"].documents = rag
+    modules["timeout_test.services"].images = images
+    modules["timeout_test.services"].structured_output = structured_output
+    modules["timeout_test.config"].cached_models = lambda base: []
     modules["timeout_test.tools"] = tools
     modules["timeout_test.providers"].client = client
     modules["timeout_test.providers"].context = context
@@ -467,7 +471,8 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(aiohttp, "ClientSession", return_value=session), \
              patch.object(client, "resolve_key", return_value="key"), \
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as run_loop, \
-             patch.object(nodes["agent"], "_image_data_url", return_value="data:image/png;base64,test") as encode, \
+             patch.object(nodes["agent"].images, "encode_batch", return_value=(
+                 [{"type": "image_url", "image_url": {"url": "data:image/png;base64,test"}}], [])) as encode, \
              patch.object(nodes["agent"].config, "cached_models", return_value=[{"id": "test", "vision": False}], create=True):
             with self.assertRaisesRegex(ValueError, "does not support image"):
                 await node.execute(model, "describe", image=["first"])
@@ -476,7 +481,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "override"):
                 await node.execute(model, "describe", image=["first"], vision="disable")
             await node.execute(model, "describe", image=["first", "second"], vision="enabled")
-            encode.assert_called_once_with("first")
+            self.assertEqual(encode.call_args.args[0], ["first", "second"])
             content = run_loop.call_args.args[4][1]["content"]
             self.assertEqual(content, [
                 {"type": "text", "text": "describe"},
@@ -511,9 +516,11 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
     def test_config_schema_and_old_execute(self):
         node = load_nodes()["config"].LLMModelConfig
         fields = node.define_schema().inputs
-        self.assertEqual(fields[-1].name, "timeout_seconds")
-        self.assertEqual(fields[-1].display_name, "timeout")
-        self.assertEqual(fields[-1].default, 300)
+        timeout = next(field for field in fields if field.name == "timeout_seconds")
+        self.assertEqual(timeout.display_name, "timeout")
+        self.assertEqual(timeout.default, 300)
+        self.assertEqual([field.name for field in fields[-3:]],
+                         ["max_images", "image_max_size", "image_labels"])
         self.assertEqual(node.execute(-1, -1, -1, -1)[0]["timeout_seconds"], 300)
         self.assertEqual(node.execute(-1, -1, -1, -1, 900)[0]["timeout_seconds"], 900)
         configured = node.execute(-1, -1, -1, -1, 900, 8192)[0]

@@ -88,8 +88,13 @@ Example prompts:
 - “Inspect the related workflow branch and write a prompt that fits its
   connected model. Report uncertainty; do not invent model metadata.”
 
-For structured output, select `json`, set `json_hint` (for example
-`positive, negative`), then connect Agent output to **LLM Pattern Extract**.
+For JSON output, select `json`. If `json_schema` is nonempty, the result is
+validated against that supported schema; if empty, the result is strictly parsed
+as JSON without schema validation. Connect
+the final JSON to **LLM Typed Pattern
+Extract** when genuine typed sockets are needed. See
+[Structured output](structured-output.md) and
+[Typed Pattern Extract](typed-extraction.md).
 The [Agent direct-files](../examples/llm-agent-files-starter.json) and
 [Agent RAG](../examples/llm-agent-rag-starter.json) workflows illustrate the
 two file modes.

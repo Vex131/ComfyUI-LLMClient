@@ -93,7 +93,8 @@ class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def chat(self, entry=None, management=None, sampling=None, files=None, image=None):
         module = load_nodes()["chat"]
         with patch.object(client, "resolve_key", return_value=""), \
-             patch.object(module, "_image_data_url", return_value="data:image/png;base64,AA=="):
+             patch.object(module.images, "encode_batch", return_value=(
+                 [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}], [])):
             return await module.LLMChat._execute(
                 {"base_url": self.base, "model": "m"}, "SYSTEM", "ACTIVE", image,
                 sampling or {"max_context": -1}, "enabled", "medium", -1, entry, management, files=files)
@@ -178,7 +179,8 @@ class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
             return original(config, sampling, *args)
         import sys
         from types import SimpleNamespace
-        with patch.dict(sys.modules, {"config": SimpleNamespace(cached_entry=lambda _: {"profile": "strata"})}), \
+        with patch.dict(sys.modules, {"config": SimpleNamespace(cached_entry=lambda _: {"profile": "strata"},
+                                                                 cached_models=lambda _: [])}), \
              patch.object(client, "probe", side_effect=probe), patch.object(context, "Compactor", side_effect=compactor):
             await self.chat(management={"enabled": True}, image=[object()])
         self.assertEqual(seen, [1000])

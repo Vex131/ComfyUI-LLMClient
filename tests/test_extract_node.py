@@ -13,7 +13,7 @@ class ExecutionBlocker:
         self.message = message
 
 
-def load_node():
+def load_node_module():
     io = types.SimpleNamespace(ComfyNode=object, Schema=object,
                                NodeOutput=lambda *values: values)
     modules = {
@@ -34,7 +34,11 @@ def load_node():
     module = importlib.util.module_from_spec(spec)
     with patch.dict(sys.modules, modules):
         spec.loader.exec_module(module)
-    return module.LLMPatternExtract
+    return module
+
+
+def load_node():
+    return load_node_module().LLMPatternExtract
 
 
 class ExtractNodeTests(unittest.TestCase):

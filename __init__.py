@@ -5,7 +5,7 @@ from comfy_api.latest import ComfyExtension, io
 # Retain class exports for existing integrations; enumeration is centrally owned.
 from .nodes.registry import (
     LLMAgent, LLMAgentConfig, LLMChat, LLMModelConfig, LLMContextManagement,
-    LLMPatternExtract, ComfyFreeModels, LLMProvider, LoadDocuments, LLMRagConfig,
+    LLMPatternExtract, LLMTypedPatternExtract, ComfyFreeModels, LLMProvider, LoadDocuments, LLMRagConfig,
     LLMUnload, node_list,
 )
 

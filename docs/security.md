@@ -145,8 +145,11 @@ Direct mode sends the complete readable file text and relative source identifier
 to the selected generation provider. RAG computes embeddings locally, but sends
 retrieved passages and source identifiers to that provider. A remote provider
 therefore receives user-selected document content; local embeddings do not make
-retrieval private. Images and ordinary prompts also follow the configured
-provider's request path.
+retrieval private. Images, ordinary prompts, and JSON Schema instructions follow
+the configured provider's request path. With `json_enforcement=native`, the
+schema is also sent as a provider request-format field; local validation still
+runs and does not prove the server enforced constrained decoding. See
+[Structured output](structured-output.md).
 
 Conversation sessions are unencrypted files under
 `ComfyUI/user/llmclient/sessions`. They may contain prompts, images, assistant

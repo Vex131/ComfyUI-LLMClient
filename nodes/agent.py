@@ -14,9 +14,8 @@ from ..core.agent import engine as agent, policy
 from ..tools import ToolContext, ToolRegistry
 from ..tools import registration as tool_registration
 from ..tools.registration import ASSET_SYSTEM, STABLE_WORKFLOW_SYSTEM
-from ..services import assets, documents as rag
+from ..services import assets, documents as rag, images, structured_output
 from .agent_config import LLMAgentConfigType
-from .chat import _image_data_url
 from .config import LLMModelConfigType
 from .context import LLMContextManagementType
 from .provider import LLMProviderType
@@ -29,7 +28,9 @@ DEFAULT_SYSTEM = (
 DEFAULT_AGENT_CONFIG = {
     "system_prompt": "",
     "output_format": "text",
-    "json_hint": "",
+    "json_schema": "",
+    "json_enforcement": "auto",
+    "json_retries": 1,
     "assets_tool": True,
     "web_tool": True,
     "allow_local_web": False,
@@ -59,7 +60,7 @@ class LLMAgent(io.ComfyNode):
                 io.String.Input("prompt", multiline=True, default="",
                                 tooltip="The task for the agent"),
                 LLMContextManagementType.Input("context_management", optional=True),
-                io.Image.Input("image", optional=True, tooltip="Optional image for a vision model; only the first image in a batch is used."),
+                io.Image.Input("image", optional=True, tooltip="IMAGE batch for joint vision analysis; all images are sent in batch order."),
                 LLMDocumentsType.Input("files", optional=True,
                                        tooltip="Without RAG config, full extracted text and source IDs are sent to the generation provider; with RAG, retrieved passages and source IDs are sent."),
                 io.Combo.Input(
@@ -150,16 +151,13 @@ class LLMAgent(io.ComfyNode):
         cfg = dict(DEFAULT_AGENT_CONFIG)
         if agent_config:
             cfg.update(agent_config)
+        schema = structured_output.settings(cfg["output_format"], cfg.get("json_schema", ""),
+                                            cfg.get("json_enforcement", "auto"),
+                                            cfg.get("json_retries", 1))
 
         registration = tool_registration.strategy(cfg.get("tool_registration", "dynamic"))
         system = cfg["system_prompt"] or DEFAULT_SYSTEM
         system += tool_registration.guidance(registration, cfg["assets_tool"], document_search=False)
-        if cfg["output_format"] == "json":
-            system += "\nRespond with ONLY a single valid JSON object as your final answer."
-            if cfg["json_hint"]:
-                keys = ", ".join(k.strip() for k in cfg["json_hint"].split(",") if k.strip())
-                if keys:
-                    system += " Required keys: {}.".format(keys)
 
         messages = [{"role": "system", "content": system}]
         history = conversation_memory.messages(entry) if entry is not None else []
@@ -176,20 +174,9 @@ class LLMAgent(io.ComfyNode):
         if registration != "dynamic":
             execution_context.messages = ([{"role": "system", "content": automatic_context}]
                                           if automatic_context else [])
-        content = prompt
-        if image is not None:
-            if vision in ("disable", "no"):
-                raise ValueError("Vision override is set to 'disable' but an image is connected.")
-            if vision == "auto":
-                for model_entry in config.cached_models(base_url):
-                    if model_entry.get("id") == model_id and model_entry.get("vision") is False:
-                        raise ValueError(
-                            "Selected model '{}' does not support image input. Set the vision override to 'enabled' to force it.".format(model_id)
-                        )
-            content = [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": _image_data_url(image[0])}},
-            ]
+        content, run_stats.images = images.user_content(
+            prompt, image, model_config, vision, config.cached_models(base_url), model_id,
+            comfy.model_management.throw_exception_if_processing_interrupted)
         index = None
         top_k = None
         reference = None
@@ -238,7 +225,8 @@ class LLMAgent(io.ComfyNode):
             tuple(definition.name for definition in registry.enumerate() if not definition.discovery))
             if registration == "static" else schemas)
         representation_signature = tool_registration.representation_signature(
-            messages[0]["content"], registration, cfg["tool_mode"], signature_schemas)
+            messages[0]["content"] + ("\n" + schema.guidance() if schema else ""),
+            registration, cfg["tool_mode"], signature_schemas)
         authorization_signature = tool_registration.authorization_signature(
             allowed, cfg.get("allow_local_web") is True)
         messages.append({"role": "user", "content": content})
@@ -248,6 +236,9 @@ class LLMAgent(io.ComfyNode):
         mandatory = messages[:1] + messages[current_turn_start:]
         mandatory = context.attach_files(execution_context.attach(
             policy.outbound(mandatory, active_policy)), reference)
+        if schema:
+            mandatory = agent.schema_messages(mandatory, schema, final_request=not schemas,
+                                              json_protocol=cfg["tool_mode"] == "json")
         def preflight_react():
             projected = agent._react_messages(mandatory, schemas) if schemas else agent.project_native_history(mandatory)
             context.validate_request(projected, None, sampling, context_management, reference, history_compactable)
@@ -267,6 +258,12 @@ class LLMAgent(io.ComfyNode):
         async with aiohttp.ClientSession(timeout=timeout) as session:
             discovery_messages = context.attach_files(
                 policy.outbound(execution_context.attach(messages), active_policy), reference)
+            if schema:
+                discovery_messages = agent.schema_messages(
+                    discovery_messages, schema, final_request=not schemas,
+                    json_protocol=cfg["tool_mode"] == "json")
+            if schemas and cfg["tool_mode"] == "json":
+                discovery_messages = agent._react_messages(discovery_messages, schemas)
             discovery_payload = client.build_chat_payload(model_id, discovery_messages, sampling, seed)
             if schemas and cfg["tool_mode"] != "json":
                 discovery_payload.update(tools=list(schemas), tool_choice="auto")
@@ -276,6 +273,7 @@ class LLMAgent(io.ComfyNode):
             compactor = None
             prepare_messages = None
             summary_overflow = False
+            preparing_final = False
             if context_management and context_management.get("enabled"):
                 prior_representation = entry.get("agent_representation_signature") if entry else None
                 checkpoint_compatible = (prior_representation == representation_signature if prior_representation
@@ -288,6 +286,8 @@ class LLMAgent(io.ComfyNode):
                                               run_stats.model_key)
                 def request_transform(view, tools):
                     view = context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
+                    if preparing_final:
+                        return agent.project_native_history(view)
                     if not tools and schemas and cfg["tool_mode"] != "native":
                         return agent._react_messages(view, schemas)
                     if not tools and cfg["tool_mode"] != "native":
@@ -299,6 +299,8 @@ class LLMAgent(io.ComfyNode):
                     if tools:
                         payload["tools"] = list(tools)
                         payload["tool_choice"] = "auto"
+                    if compactor.response_format is not None:
+                        payload["response_format"] = compactor.response_format
                     return await client.count_chat(session, base_url, api_key, payload)
                 compactor.count_request = count_request
 
@@ -318,7 +320,9 @@ class LLMAgent(io.ComfyNode):
                     return text
 
                 async def prepare_messages(full_messages, tools, force=False):
-                    nonlocal summary_overflow
+                    nonlocal summary_overflow, preparing_final
+                    preparing_final = getattr(full_messages, "final_request", False)
+                    compactor.response_format = getattr(full_messages, "response_format", None)
                     compactor.anchor = run_stats.last_anchor() or compactor.anchor
                     try:
                         if summary_overflow and not force:
@@ -355,16 +359,17 @@ class LLMAgent(io.ComfyNode):
                         return context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
                     return await ordinary_prepare(full_messages, tools, force=True)
                 options["recover_messages"] = recover_messages
-            def measured_estimate(request_messages, tools=None):
+            def measured_estimate(request_messages, tools=None, response_format=None):
                 compatible = (entry
                               and entry.get("agent_representation_signature") == representation_signature
                               and entry.get("agent_authorization_signature") == authorization_signature)
                 anchor = run_stats.last_anchor() or (entry.get("context_usage_anchor") if compatible else None)
-                return context.estimate_request(request_messages, tools, anchor, run_stats.model_key)
+                return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
 
             options["validate_request"] = lambda payload: context.validate_request(
                 payload["messages"], payload.get("tools"), sampling, context_management, reference,
-                history_compactable, getattr(compactor, "estimate", measured_estimate))
+                history_compactable, lambda view, tools=None: measured_estimate(
+                    view, tools, payload.get("response_format")))
             result = await agent.run_loop(
                 session, base_url, api_key, model_id, messages,
                 sampling=sampling,
@@ -376,6 +381,9 @@ class LLMAgent(io.ComfyNode):
                 on_chunk=on_chunk,
                 should_interrupt=comfy.model_management.processing_interrupted,
                 stats=run_stats,
+                **({"structured_schema": schema,
+                    "json_enforcement": cfg.get("json_enforcement", "auto"),
+                    "json_retries": cfg.get("json_retries", 1)} if schema else {}),
                 **options,
             )
         comfy.model_management.throw_exception_if_processing_interrupted()

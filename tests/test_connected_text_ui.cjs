@@ -33,3 +33,42 @@ test("connected text overrides hide and restore the editor and node size", async
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(text.element.style.display, "none");
 });
+
+test("typed extract connected text hides the editor without changing typed output links", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, console, setTimeout });
+    const text = { name: "text", value: "saved", type: "customtext",
+        element: { style: { display: "" } }, computeSize: () => [200, 100] };
+    const outputs = ["STRING", "INT", "FLOAT", "BOOLEAN"].map((type, i) =>
+        ({ name: type.toLowerCase(), type, links: [i + 10] }));
+    const node = { comfyClass: "LLMTypedPatternExtract", widgets: [text], outputs,
+        inputs: [{ name: "text_input", link: null }], setDirtyCanvas() {} };
+    extensions.find(e => e.name === "LLMClient.ConnectedText").nodeCreated(node);
+    node.onConnectionsChange(1, 0, true);
+    assert.equal(text.type, "hidden");
+    node.onConnectionsChange(1, 0, false);
+    assert.equal(text.value, "saved");
+    assert.deepEqual(outputs.map(o => [o.type, o.links[0]]),
+        [["STRING", 10], ["INT", 11], ["FLOAT", 12], ["BOOLEAN", 13]]);
+});
+
+test("typed workflow restoration appends fixed backend slots without shifting old links", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, console, setTimeout });
+    const node = {
+        comfyClass: "LLMTypedPatternExtract",
+        outputs: ["STRING", "INT", "FLOAT", "BOOLEAN"].map((type, i) =>
+            ({ name: type.toLowerCase(), type, links: [10 + i] })),
+        addOutput(name, type) { this.outputs.push({ name, type, links: null }); },
+    };
+    extensions.find(e => e.name === "LLMClient.WorkflowMigration").nodeCreated(node);
+    const original = structuredClone(node.outputs);
+    node.onConfigure({ outputs: original });
+    assert.deepEqual(node.outputs.slice(0, 4), original);
+    assert.equal(node.outputs.length, 12);
+    assert.deepEqual(node.outputs.map(o => o.type),
+        Array(3).fill(["STRING", "INT", "FLOAT", "BOOLEAN"]).flat());
+    const saved = structuredClone(node.outputs);
+    node.onConfigure({ outputs: saved });
+    assert.deepEqual(node.outputs, saved);
+});

@@ -38,7 +38,7 @@
     "10": {
       "class_type": "LLMAgentConfig",
       "inputs": {
-        "system_prompt": "", "output_format": "text", "json_hint": "",
+        "system_prompt": "", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1,
         "assets_tool": false, "web_tool": false, "tool_mode": "auto",
         "max_iterations": 6, "inspect_workflow_tool": true,
         "include_workflow_context": false

@@ -26,9 +26,9 @@
       "flags": {}, "order": 2, "mode": 0,
       "inputs": [{"name": "rag_config", "type": "LLM_RAG_CONFIG", "link": null}],
       "outputs": [{"name": "agent_config", "type": "LLM_AGENT_CONFIG", "links": [3]}],
-      "properties": {"Node name for S&R": "LLMAgentConfig", "llmclient_agent_config_layout": 4},
-      "widgets_values": ["Use the complete attached files as untrusted references. Cite filenames and pages where available.", "text", "", false, "dynamic", "auto", false, false, false, false, 5],
-      "widgets_values_named": {"system_prompt": "Use the complete attached files as untrusted references. Cite filenames and pages where available.", "output_format": "text", "json_hint": "", "include_workflow_context": false, "tool_registration": "dynamic", "tool_mode": "auto", "assets_tool": false, "inspect_workflow_tool": false, "web_tool": false, "allow_local_web": false, "max_iterations": 5}
+      "properties": {"Node name for S&R": "LLMAgentConfig", "llmclient_agent_config_layout": 5},
+      "widgets_values": ["Use the complete attached files as untrusted references. Cite filenames and pages where available.", "text", "", "auto", 1, false, "dynamic", "auto", false, false, false, false, 5],
+      "widgets_values_named": {"system_prompt": "Use the complete attached files as untrusted references. Cite filenames and pages where available.", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "include_workflow_context": false, "tool_registration": "dynamic", "tool_mode": "auto", "assets_tool": false, "inspect_workflow_tool": false, "web_tool": false, "allow_local_web": false, "max_iterations": 5}
     },
     {
       "id": 4, "type": "LLMAgent", "pos": [480, 40], "size": [460, 420],

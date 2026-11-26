@@ -58,7 +58,7 @@ async def check(base, evidence):
                 "10": {"class_type": "LLMAgentConfig", "inputs": {
                     "assets_tool": False, "web_tool": False, "inspect_workflow_tool": True,
                     "include_workflow_context": False, "tool_mode": "native",
-                    "system_prompt": "", "output_format": "text", "json_hint": "", "max_iterations": 4}},
+                    "system_prompt": "", "output_format": "text", "max_iterations": 4}},
                 "20": {"class_type": "PreviewAny", "inputs": {"source": ["1", 0]}}}
             initial = None
             for mode, status in ((4, "bypassed"), (2, "muted")):
