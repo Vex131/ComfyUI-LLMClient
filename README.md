@@ -84,6 +84,7 @@ unload, and ComfyUI model cleanup. Other guides:
 - [Agent tools](docs/agent-tools.md)
 - [Structured output](docs/structured-output.md)
 - [Typed pattern extraction](docs/typed-extraction.md)
+- [Text Preview node](docs/text-preview.md)
 - [Multiple images](docs/multiple-images.md)
 - [Files and RAG](docs/files-and-rag.md)
 - [Context and memory](docs/context-and-memory.md)

@@ -24,7 +24,7 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers twelve public node classes; adding an importable class alone does not
+registers thirteen public node classes; adding an importable class alone does not
 register a node. `api/routes.py` owns the nine HTTP endpoints; root `routes.py`
 is a compatibility alias. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
@@ -47,6 +47,14 @@ extension steps are maintained here so the architecture guide remains useful
 without separate how-to documents.
 
 ## Extending frontend behavior
+
+The `LLMTextPreview` node is implemented by `nodes/text_preview.py`; its
+frontend behavior is isolated in `web/modules/text-preview.mjs`. The preview
+module keeps execution output in node-owned UI state and does not put output
+text into widget values, workflow serialization, or prompt serialization.
+`NodeOutput` still passes the original string through unchanged. The visible
+preview is bounded independently from the passthrough: see the
+[Text Preview guide](../text-preview.md) for limits and measured acceptance.
 
 Add a focused ES module under `web/modules/` and export `register(context)`.
 The loader imports each module's `register` function and calls it with the shared

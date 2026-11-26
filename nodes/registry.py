@@ -10,6 +10,7 @@ from .free_models import ComfyFreeModels
 from .provider import LLMProvider
 from .rag import LoadDocuments, LLMRagConfig
 from .unload import LLMUnload
+from .text_preview import LLMTextPreview
 
 
 NODE_CLASSES = (
@@ -25,6 +26,7 @@ NODE_CLASSES = (
     LLMTypedPatternExtract,
     LLMUnload,
     ComfyFreeModels,
+    LLMTextPreview,
 )
 
 

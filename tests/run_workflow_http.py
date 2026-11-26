@@ -29,6 +29,7 @@ EXPECTED_NODES = {
     "LLMTypedPatternExtract": "LLMTypedPatternExtract",
     "LLMUnload": "LLMUnload",
     "LLMFreeComfyModels": "ComfyFreeModels",
+    "LLMTextPreview": "LLMTextPreview",
 }
 
 
