@@ -6,7 +6,7 @@ from comfy_api.latest import ComfyExtension, io
 from .nodes.registry import (
     LLMAgent, LLMAgentConfig, LLMChat, LLMModelConfig, LLMContextManagement,
     LLMPatternExtract, LLMTypedPatternExtract, ComfyFreeModels, LLMProvider, LoadDocuments, LLMRagConfig,
-    LLMUnload, node_list,
+    LLMUnload, LLMTextPreview, node_list,
 )
 
 WEB_DIRECTORY = "web"

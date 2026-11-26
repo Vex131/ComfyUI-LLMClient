@@ -68,6 +68,7 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "context": ["LLMContextManagement"], "extract": ["LLMPatternExtract", "LLMTypedPatternExtract"],
             "free_models": ["ComfyFreeModels"], "provider": ["LLMProvider"],
             "rag": ["LoadDocuments", "LLMRagConfig"], "unload": ["LLMUnload"],
+            "text_preview": ["LLMTextPreview"],
         }
         modules = {}
         for module_name, names in groups.items():
@@ -91,11 +92,11 @@ class ExplicitNodeRegistry(unittest.TestCase):
         self.assertEqual([cls.__name__ for cls in module.node_list()], [
             "LLMProvider", "LLMModelConfig", "LLMContextManagement", "LLMChat",
             "LLMAgentConfig", "LoadDocuments", "LLMRagConfig", "LLMAgent",
-            "LLMPatternExtract", "LLMTypedPatternExtract", "LLMUnload", "ComfyFreeModels",
+            "LLMPatternExtract", "LLMTypedPatternExtract", "LLMUnload", "ComfyFreeModels", "LLMTextPreview",
         ])
         result = module.node_list()
         result.clear()
-        self.assertEqual(len(module.node_list()), 12)
+        self.assertEqual(len(module.node_list()), 13)
 
     def test_duplicate_or_invalid_ids_rejected(self):
         module = self.load_registry()

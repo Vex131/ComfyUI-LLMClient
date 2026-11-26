@@ -1,6 +1,6 @@
 # Node reference
 
-This is the authoritative reference for the twelve classes registered by
+This is the authoritative reference for the thirteen classes registered by
 `nodes/registry.py`. Inputs below use their public socket/widget names; optional
 means the socket may be left unconnected. “Model” sockets carry custom provider
 or config objects, not strings. Responses become available when execution
@@ -119,6 +119,17 @@ The dynamic combo initially offers **Local path / local model** with
 reflect local model availability.
 
 ## Memory and parsing
+
+### LLM Text Preview
+
+Node ID: `LLMTextPreview` (display name **LLM Text Preview**, category
+**LLM Client**).
+
+Required input: `text` (`STRING`, force-connected). Output: `text`
+(`STRING`), an exact passthrough of the original input. This is a terminal
+output node (`is_output_node = true`) with a read-only text preview; it does not
+call a provider or model. Preview counts and size limits, clear/copy behavior,
+and workflow serialization details are in the [Text Preview guide](text-preview.md).
 
 ### LLM Context Management
 

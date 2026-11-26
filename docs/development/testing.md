@@ -32,7 +32,7 @@ The Windows Credential Manager test is opt-in via
 Do not set that flag casually on a host with real credentials: it exercises the
 platform credential store. No secrets should be printed or committed.
 
-To syntax-check all ten frontend sources (including the ES-module entry point),
+To syntax-check all eleven frontend sources (including the ES-module entry point),
 feed each file to Node in module mode. Run from the repository root:
 
 ```text
@@ -69,6 +69,35 @@ capacity. A provider endpoint returning success does not certify multimodal
 tokenization or absence of silent context shifting.
 
 ## Opt-in installed-host fixtures
+
+### Text Preview acceptance
+
+The Text Preview-specific opt-in checks use an isolated disposable ComfyUI
+installation and synthetic text only. They do not contact a generation provider.
+The host executor check runs the node against stock STRING-producing nodes and
+checks the terminal output and exact passthrough:
+
+```text
+python tests/run_preview_host.py PATH_TO_DISPOSABLE_COMFYUI [METRICS_FILE]
+```
+
+For isolated loopback HTTP/browser acceptance, start the fixture:
+
+```text
+python tests/run_preview_http.py --comfy-root PATH_TO_DISPOSABLE_COMFYUI --port 8197
+```
+
+`tests/fixtures/text_preview_browser.js` is a DevTools helper for an isolated
+browser session; its `.create` and `.matrix` actions create the node and run
+the preview-size matrix. The autosave procedure exercises the host's actual
+draft callback: create a workflow, wait at least the 512 ms draft debounce,
+move the node, clear it, then compare the saved draft and workflow graph. Keep
+the host bound to loopback and use isolated user/cache directories and browser
+profiles. Stop the fixture explicitly when finished.
+
+These are opt-in environmental acceptance checks, not ordinary docs checks.
+They do not certify third-party browser storage behavior or a cross-machine
+deployment.
 
 These fixtures are separate from the portable offline unit suite. Use a
 disposable ComfyUI installation/worktree with no active user workload and only
