@@ -1,6 +1,11 @@
 import ipaddress
+import asyncio
 import json
+import logging
 import re
+import hashlib
+import time
+from collections import OrderedDict
 from contextlib import AsyncExitStack, asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -8,8 +13,254 @@ import aiohttp
 
 from . import credstore
 from .profiles import CAPABILITIES
+from .context import validate_request
 
 _PRIVATE_HOSTS = ("127.0.0.1", "localhost", "::1")
+_native_instances = OrderedDict()
+_native_results = OrderedDict()
+
+
+def _bounded_put(cache, key, value, maximum=128):
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > maximum:
+        cache.popitem(last=False)
+
+
+def _instance_key(base_url, api_key):
+    return (normalize_root(base_url), hashlib.sha256(api_key.encode("utf-8")).hexdigest())
+
+
+def _valid_count(value, minimum=0):
+    return isinstance(value, int) and not isinstance(value, bool) and minimum <= value <= 10**12
+
+
+def reliable_context(base_url, api_key, model):
+    """Return only fresh provider metadata scoped to the selected model."""
+    instance = _native_instances.get(_instance_key(base_url, api_key))
+    if not instance or instance.get("expires", 0) <= time.monotonic():
+        return None
+    if instance.get("profile") == "vllm":
+        capacity = (instance.get("model_contexts") or {}).get(model)
+    elif instance.get("profile") == "strata":
+        capacity = instance.get("context") if model == instance.get("context_model") else None
+    elif instance.get("profile") == "llamacpp":
+        capacity = instance.get("context") if model in instance.get("models", ()) else None
+    else:
+        return None
+    return capacity if _valid_count(capacity, 1) else None
+
+
+def _strata_count_body(payload):
+    """Translate only the text/tool subset verified against Strata's converters."""
+    allowed = {"model", "messages", "tools", "tool_choice", "reasoning_effort",
+               "temperature", "top_p", "top_k", "max_tokens", "seed"}
+    if set(payload) - allowed:
+        return None
+    if any(payload.get(k) is not None for k in ("response_format", "chat_template_kwargs", "reasoning")):
+        return None
+    effort = payload.get("reasoning_effort")
+    if not isinstance(effort, str) or not effort.strip():
+        return None
+    result = {"model": payload.get("model"), "messages": []}
+    effort = effort.strip().lower()
+    if effort in ("none", "off", "minimal", "disabled", "false"):
+        result["thinking"] = {"type": "disabled"}
+    else:
+        result["output_config"] = {"effort": effort}
+    choice = payload.get("tool_choice")
+    if choice not in (None, "auto", "none"):
+        return None
+    if choice != "none" and payload.get("tools"):
+        converted = []
+        for tool in payload["tools"]:
+            if not isinstance(tool, dict) or set(tool) != {"type", "function"} or tool["type"] != "function":
+                return None
+            fn = tool["function"]
+            if not isinstance(fn, dict) or set(fn) != {"name", "description", "parameters"}:
+                return None
+            converted.append({"name": fn["name"], "description": fn["description"], "input_schema": fn["parameters"]})
+        result["tools"] = converted
+    for index, message in enumerate(payload.get("messages", [])):
+        if not isinstance(message, dict):
+            return None
+        role, content = message.get("role"), message.get("content")
+        if role == "system":
+            if index != 0 or not isinstance(content, str) or not content or content.startswith("x-anthropic-billing-header:"):
+                return None
+            result["system"] = content
+            continue
+        if role not in ("user", "assistant", "tool") or not isinstance(content, (str, type(None))):
+            return None
+        if role == "tool":
+            if not isinstance(content, str) or not isinstance(message.get("tool_call_id"), str):
+                return None
+            result["messages"].append({"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": message["tool_call_id"], "content": content}]})
+            continue
+        calls, thought = message.get("tool_calls"), message.get("reasoning_content")
+        if not calls and not thought:
+            if not isinstance(content, str):
+                return None
+            result["messages"].append({"role": role, "content": content})
+            continue
+        if role != "assistant" or (thought is not None and not isinstance(thought, str)):
+            return None
+        blocks = []
+        if thought:
+            blocks.append({"type": "thinking", "thinking": thought})
+        if content:
+            blocks.append({"type": "text", "text": content})
+        for call in calls or []:
+            try:
+                fn = call["function"]
+                arguments = json.loads(fn["arguments"]) if isinstance(fn["arguments"], str) else fn["arguments"]
+                if not isinstance(arguments, dict) or not isinstance(call["id"], str):
+                    return None
+                blocks.append({"type": "tool_use", "id": call["id"], "name": fn["name"], "input": arguments})
+            except (TypeError, KeyError, ValueError):
+                return None
+        if not blocks:
+            return None
+        result["messages"].append({"role": "assistant", "content": blocks})
+    return result
+
+
+async def count_chat(session, base_url, api_key, payload):
+    """Count an equivalent chat request only for a freshly identified server."""
+    instance = _native_instances.get(_instance_key(base_url, api_key))
+    if not instance or instance["expires"] <= time.monotonic():
+        # Persistent profiles are only hints: re-identify with current credentials.
+        try:
+            try:
+                from .. import config
+            except ImportError:
+                import config
+            entry = config.cached_entry(base_url) or config.cached_entry(normalize_root(base_url)) or {}
+            if not isinstance(entry, dict) or entry.get("profile") not in ("llamacpp", "vllm", "strata"):
+                return None
+            await asyncio.wait_for(probe(session, base_url, api_key), timeout=2)
+        except (ImportError, OSError, ValueError, RuntimeError, TimeoutError, aiohttp.ClientError):
+            _bounded_put(_native_instances, _instance_key(base_url, api_key),
+                         {"profile": "unavailable", "expires": time.monotonic() + 5})
+            return None
+        instance = _native_instances.get(_instance_key(base_url, api_key))
+        if not instance or instance["expires"] <= time.monotonic():
+            _bounded_put(_native_instances, _instance_key(base_url, api_key),
+                         {"profile": "unavailable", "expires": time.monotonic() + 5})
+            return None
+    profile = instance["profile"]
+    model = payload.get("model")
+    model = model if isinstance(model, str) else ""
+    cooldowns = instance.setdefault("cooldowns", OrderedDict())
+    if (profile not in ("llamacpp", "vllm", "strata")
+            or cooldowns.get(model, 0) > time.monotonic()):
+        return None
+    messages = payload.get("messages")
+    if not isinstance(messages, list):
+        return None
+    # llama.cpp's native count uses the generation multimodal encoder.
+    if any(not isinstance(m, dict) or (profile != "llamacpp" and isinstance(m.get("content"), list)
+           and any(not isinstance(part, dict) or part.get("type") != "text"
+                   for part in m["content"])) for m in messages):
+        return None
+    body = {k: v for k, v in payload.items() if k not in ("stream", "stream_options")}
+    try:
+        cache_body = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError):
+        return None
+    if profile == "strata":
+        try:
+            body = _strata_count_body(body)
+        except (TypeError, ValueError, KeyError):
+            return None
+        if body is None:
+            return None
+    equivalent = True
+    if profile == "vllm":
+        effort = body.get("reasoning_effort")
+        if body.get("tool_choice") not in (None, "auto"):
+            return None
+        if body.get("tools") or body.get("response_format"):
+            return None
+        allowed_request = {"model", "messages", "tools", "tool_choice", "response_format",
+                           "chat_template", "chat_template_kwargs", "add_generation_prompt",
+                           "add_special_tokens", "temperature", "top_p", "top_k", "max_tokens", "seed",
+                           "reasoning_effort"}
+        if set(body) - allowed_request:
+            return None
+        if effort is not None:
+            if (effort not in ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+                    or body.get("tools") or body.get("response_format")
+                    or any("reasoning_content" in message for message in messages)):
+                return None
+            template_kwargs = body.get("chat_template_kwargs")
+            if template_kwargs is not None and not isinstance(template_kwargs, dict):
+                return None
+            template_kwargs = dict(template_kwargs or {})
+            template_kwargs.setdefault("reasoning_effort", effort)
+            template_kwargs.setdefault("enable_thinking", effort != "none")
+            body["chat_template_kwargs"] = template_kwargs
+            # vLLM version and server-side parser are not reliably identified.
+            equivalent = False
+        allowed = ("model", "messages", "tools", "response_format", "chat_template",
+                   "chat_template_kwargs", "add_generation_prompt", "add_special_tokens")
+        body = {k: v for k, v in body.items() if k in allowed}
+        body.setdefault("add_generation_prompt", True)
+        body.setdefault("add_special_tokens", False)
+    try:
+        json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return None
+    key = (_instance_key(base_url, api_key), instance["generation"], profile,
+           hashlib.sha256(cache_body).hexdigest())
+    cached = _native_results.get(key)
+    now = time.monotonic()
+    if cached and cached[0] > now:
+        return cached[1]
+    started = time.monotonic()
+    try:
+        url = (normalize_root(base_url) + "/chat/completions/input_tokens" if profile == "llamacpp"
+               else normalize_root(base_url) + "/messages/count_tokens" if profile == "strata"
+               else origin_root(base_url) + "/tokenize")
+        async with session.post(url,
+                                json=body, headers=_headers(api_key),
+                                timeout=aiohttp.ClientTimeout(total=2),
+                                allow_redirects=False) as resp:
+            if resp.status != 200:
+                logging.getLogger(__name__).debug("Native token count HTTP %d after %d ms",
+                                                  resp.status, round((time.monotonic() - started) * 1000))
+                if resp.status in (404, 405):
+                    _bounded_put(cooldowns, model, time.monotonic() + 30)
+                else:
+                    _bounded_put(cooldowns, model, time.monotonic() + 5)
+                return None
+            data = await resp.json(content_type=None)
+    except (aiohttp.ClientError, ValueError, TimeoutError):
+        _bounded_put(cooldowns, model, time.monotonic() + 5)
+        logging.getLogger(__name__).debug("Native token count transport/timeout or invalid JSON after %d ms",
+                                         round((time.monotonic() - started) * 1000))
+        return None
+    tokens = data.get("count" if profile == "vllm" else "input_tokens") if isinstance(data, dict) else None
+    if not _valid_count(tokens):
+        _bounded_put(cooldowns, model, time.monotonic() + 5)
+        logging.getLogger(__name__).debug("Native token count malformed response after %d ms",
+                                         round((time.monotonic() - started) * 1000))
+        return None
+    capacity = data.get("max_model_len") if profile == "vllm" else instance.get("context")
+    if profile == "strata" and payload.get("model") != instance.get("context_model"):
+        capacity = None
+    if not _valid_count(capacity, 1):
+        capacity = None
+    if profile == "vllm" and capacity is not None and isinstance(payload.get("model"), str):
+        contexts = instance.setdefault("model_contexts", OrderedDict())
+        _bounded_put(contexts, payload["model"], capacity)
+    result = {"tokens": tokens, "capacity": capacity,
+              "provenance": "provider-native", "status": "ok", "authoritative": equivalent,
+              "equivalent": equivalent,
+              "elapsed_ms": round((time.monotonic() - started) * 1000)}
+    _bounded_put(_native_results, key, (now + 30, result))
+    return result
 # Explicit allowlist instead of ipaddress.is_private: the stdlib treats
 # documentation prefixes (203.0.113.0/24 etc.) as private and RFC 6598 CGNAT
 # (100.64.0.0/10) as public, which is the opposite of this policy.
@@ -211,12 +462,19 @@ async def probe(session, base_url: str, api_key: str) -> dict:
         return {"ok": False, "profile": "generic", "models": [], "context": None, "error": str(exc)}
 
     models = []
-    entries = data.get("data", []) if isinstance(data, dict) else []
+    entries = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return {"ok": False, "profile": "generic", "models": [], "context": None,
+                "error": "Provider models response has invalid data."}
     for entry in entries:
-        model_id = entry.get("id")
-        if not model_id:
+        if not isinstance(entry, dict):
             continue
-        capabilities = entry.get("capabilities") or {}
+        model_id = entry.get("id")
+        if not isinstance(model_id, str) or not model_id.strip():
+            continue
+        capabilities = entry.get("capabilities")
+        if not isinstance(capabilities, dict):
+            capabilities = {}
         vision = capabilities.get("multimodal")
         if vision is None:
             vision = entry.get("multimodal")
@@ -237,12 +495,47 @@ async def probe(session, base_url: str, api_key: str) -> dict:
     if isinstance(health, dict) and health.get("service") == "strata":
         profile = "strata"
         if isinstance(props, dict):
-            context = props.get("total_n_ctx") or props.get("slot_n_ctx")
-    elif isinstance(props, dict) and ("total_n_ctx" in props or "slot_n_ctx" in props):
+            context = props.get("slot_n_ctx")
+        if (not context and health.get("model")
+                and any(model["id"] == health["model"] for model in models)):
+            context = health.get("max_context")
+    elif isinstance(props, dict) and (
+            "total_n_ctx" in props or "slot_n_ctx" in props or
+            (isinstance(props.get("default_generation_settings"), dict)
+             and _valid_count(props["default_generation_settings"].get("n_ctx"), 1)
+             and _valid_count(props.get("total_slots"), 1)
+             and isinstance(props.get("model_alias"), str)
+             and isinstance(props.get("chat_template"), str)
+             and isinstance(props.get("build_info"), str))):
         profile = "llamacpp"
-        context = props.get("total_n_ctx") or props.get("slot_n_ctx")
-    elif isinstance(await _get_json(session, origin + "/is_sleeping", headers), bool):
-        profile = "vllm"
+        settings = props.get("default_generation_settings")
+        context = props.get("slot_n_ctx") or (settings.get("n_ctx") if isinstance(settings, dict) else None)
+    else:
+        sleeping = await _get_json(session, origin + "/is_sleeping", headers)
+        if isinstance(sleeping, bool) or (isinstance(sleeping, dict)
+                                           and isinstance(sleeping.get("is_sleeping"), bool)):
+            profile = "vllm"
+        elif models and all(isinstance(entry, dict) and entry.get("object") == "model"
+                            and entry.get("owned_by") == "vllm" for entry in entries):
+            # vLLM's ModelCard protocol identifies its own model listings.
+            profile = "vllm"
+    if not _valid_count(context, 1):
+        context = None
+    key = _instance_key(base_url, api_key)
+    _native_instances.pop(key, None)
+    if profile in ("llamacpp", "vllm", "strata"):
+        now = time.monotonic()
+        _bounded_put(_native_instances, key, {"profile": profile, "context": context,
+                                             "context_model": health.get("model") if profile == "strata" else None,
+                                             "models": tuple(model["id"] for model in models),
+                                             "generation": now, "expires": now + 300})
+        if profile == "vllm":
+            contexts = OrderedDict()
+            for entry in entries:
+                if (isinstance(entry, dict) and isinstance(entry.get("id"), str)
+                        and _valid_count(entry.get("max_model_len"), 1)):
+                    _bounded_put(contexts, entry["id"], entry["max_model_len"])
+            _native_instances[key]["model_contexts"] = contexts
     return {"ok": True, "profile": profile, "models": models, "context": context, "error": None}
 
 
@@ -266,9 +559,11 @@ def build_chat_payload(model: str, messages: list, sampling: dict = None, seed: 
 
 
 @asynccontextmanager
-async def stream_post(session, url, api_key, payload, request_usage=False, on_request=None):
+async def stream_post(session, url, api_key, payload, request_usage=False, on_request=None, on_count=None,
+                      context_target=None):
     try:
-        async with _stream_post(session, url, api_key, payload, request_usage, on_request) as resp:
+        async with _stream_post(session, url, api_key, payload, request_usage, on_request, on_count,
+                                context_target) as resp:
             yield resp
     except TimeoutError:
         raise TimeoutError(
@@ -277,13 +572,21 @@ async def stream_post(session, url, api_key, payload, request_usage=False, on_re
 
 
 @asynccontextmanager
-async def _stream_post(session, url, api_key, payload, request_usage=False, on_request=None):
+async def _stream_post(session, url, api_key, payload, request_usage=False, on_request=None, on_count=None,
+                       context_target=None):
     body = dict(payload, stream=True)
     if request_usage:
         body["stream_options"] = {"include_usage": True}
     for _ in range(4):
         if on_request:
             on_request(body)
+        base_url = url.removesuffix("/chat/completions")
+        result = await count_chat(session, base_url, api_key, body)
+        if on_count:
+            on_count(result)
+        validate_request(body.get("messages"), body.get("tools"),
+                         {"max_context": context_target, "max_tokens": body.get("max_tokens")},
+                         native_count=result, provider_capacity=reliable_context(base_url, api_key, body.get("model")))
         async with AsyncExitStack() as stack:
             try:
                 resp = await stack.enter_async_context(
@@ -323,13 +626,16 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
 
 
 async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_chunk,
-                      should_interrupt=None, stats=None, compaction=False) -> tuple[str, str]:
+                      should_interrupt=None, stats=None, compaction=False, context_target=None) -> tuple[str, str]:
     root = normalize_root(base_url)
     text = ""
     reasoning = ""
     request = stats.start(payload, compaction) if stats else None
     on_request = (lambda body: stats.update_payload(request, body)) if stats else None
-    async with stream_post(session, root + "/chat/completions", api_key, payload, bool(stats), on_request) as resp:
+    on_count = (lambda result: request.update(native_count=result, provider_capacity=reliable_context(
+        base_url, api_key, payload.get("model")))) if stats else None
+    async with stream_post(session, root + "/chat/completions", api_key, payload, bool(stats), on_request, on_count,
+                           context_target) as resp:
         if resp.status in (301, 302, 303, 307, 308):
             raise RuntimeError("HTTP {} redirect from {} not followed for credentialed requests".format(
                 resp.status, root + "/chat/completions"))

@@ -54,6 +54,7 @@ git diff --cached --check
 | --- | --- |
 | Module identity, API paths, public node registration/order | `tests/test_architecture.py` |
 | Measured usage anchors, estimate provenance, cache/reasoning breakdowns, attachments and compaction | `tests/test_context.py`, `tests/test_context_corrections.py` |
+| Native count endpoint discovery, bounded count/cache/fallback, final authoritative validation, runtime capacity, payload compatibility and mixed input/cache accounting | `tests/test_native_count.py`, `tests/test_context_boundary.py`, `tests/test_stats.py` |
 | Active Agent call/result recovery, permission policy, cancellation and no repeated side effects | `tests/test_agent.py`, `tests/test_agent_policy.py`, `tests/test_timeouts.py` |
 | Sessions/checkpoints and migration | `tests/test_memory.py`, `tests/test_settings_migration.py` |
 | Extraction caps, links, PDF page attribution, malformed/encrypted/unsupported files, index freshness and CPU executor | `tests/test_rag.py`, `tests/test_document_cpu_executor.py`, `tests/test_file_integration.py` |
@@ -104,50 +105,37 @@ overflow. Preserve evidence only when it contains synthetic/sanitized values.
 
 ## Outstanding installed-host acceptance
 
-After an explicitly authorized ComfyUI restart has loaded the changed Python,
-use disposable sessions and synthetic files. Record source identity,
-provider/model, device, request counts and sanitized outcomes. Do not record
-credentials, private source text or full image bodies. Do not disturb an active
-queue or change model/provider configuration just to force a failure.
+The 2026-11-26 host had loaded the current Python, including compact statistics:
+ComfyUI 0.45.6 started after the latest production edit and loaded this working
+tree through its installed custom-node junction. Installed direct Chat/Agent
+extraction passed with a synthetic unreadable page 77, readable page 78, nested
+sources and mixed unreadable/unsupported files. Explicit unreadable selections,
+unusable directories and invalid RAG failed without provider disclosure.
 
-1. **Estimate is not rejection:** with Context Management disconnected, disabled
-   and enabled, submit a complete synthetic attachment whose approximate count
-   exceeds a positive target but which the safe provider accepts. Verify the
-   captured outbound request contains the complete content, succeeds on a first
-   request without an anchor, and retains explicit output settings.
-2. **Usage provenance:** complete a request, add a user turn and Agent tool
-   results, and compare completed prompt usage with next-request planning.
-   Check measured prefix plus estimated suffix; no double-counted assistant,
-   cache or discarded reasoning. Exercise absent/partial usage in fixtures;
-   unknown context/output must not become invented headroom or utilization.
-3. **Anchor invalidation:** independently change provider/model, system
-   instructions, tool schema/strategy, workflow context, file and image. Confirm
-   incompatible anchors are not reused. Removing/replacing transient files must
-   preserve a compatible checkpoint and must not accumulate raw attachment text
-   in session history.
-4. **Compaction and genuine overflow:** with older complete turns and a current
-   file/image, verify proactive compaction preserves all mandatory current
-   content. A deterministic captured provider response can test exactly one
-   meaningful reduction/retry and failure after a second rejection. Genuine
-   provider overflow is a separate authorized environmental check; never send
-   an enormous request to a loaded large model or alter provider configuration
-   merely to obtain it.
-5. **Active Agent side effects:** complete a synthetic tool call before the next
-   generation overflows. Verify recovery includes call/result and dispatches the
-   tool once. Cancellation, summary failure/overflow and recovery failure must
-   leave persistent session state unchanged.
-6. **Tolerant extraction:** use synthetic long PDF pages including a
-   non-extractable page 77 followed by readable pages, plus readable, scanned,
-   encrypted, malformed and unsupported files. Check complete available text,
-   original page attribution, coverage notice and no fabricated OCR. A selected
-   unreadable file fails; mixed readable directories continue; unusable
-   directories fail; old-policy indexes are not reused.
-7. **CPU lifecycle:** repeat equivalent CPU index/search work across actual
-   ComfyUI execution boundaries; record warmup and repeated RSS/private-memory,
-   thread/handle and latency curves, plus failure, cancellation, concurrency
-   and source-change behavior. Confirm direct mode does not initialize
-   embeddings and keep GPU acceptance separate; only run a focused GPU smoke
-   check if the final change affects GPU behavior.
+**Environmental block:** CPU embedding initialization failed in Transformers'
+progress output, through Colorama/ComfyUI-Manager to ComfyUI's logger flush
+(`OSError: [Errno 22] Invalid argument`). The host subsequently retained a
+pending test workflow without a running workflow. HTTP responsiveness alone
+does not establish executor health. No automatic restart or launcher change
+was performed; recover the host's output/execution environment with owner
+authorization before resuming queued acceptance.
+
+Remaining installed-host checks, using only disposable sessions and synthetic
+fixtures:
+
+1. **Context integration:** runtime capacity with automatic/smaller/oversized/
+   unknown targets; discovered capacity activating compaction; equivalent final
+   counts plus explicit output reservations; advisory buffer; excessive estimates
+   with management disconnected/disabled/enabled; transformed-request recounting.
+2. **Recovery and accounting:** bounded fixture overflow with protected current
+   files/images and active Agent exchanges, no repeated completed tool effects,
+   unchanged-request avoidance and failed-turn rollback; partial/mixed usage,
+   cache compatibility and anchor invalidation across actual queued executions.
+3. **CPU RAG lifecycle:** successful tolerant-PDF retrieval and source freshness,
+   then repeated separate workflow executions with warmup/intermediate/tail
+   RSS, private-memory, thread/handle and latency samples. Establish boundedness,
+   worker reuse and cache/model lifecycle; failed initialization is not a memory
+   curve. Isolated executor concurrency/cancellation tests are not host evidence.
 
 Still separate: **cross-machine upload** requires a genuinely separate
 controlled computer; a second local browser context is insufficient.
@@ -159,22 +147,28 @@ absence of silent context shifting.
 
 ## Preserved verification evidence and boundaries
 
-The final recorded measurement-first run reported **440 Python tests run: 439
-passed, one opt-in skip, zero failures; 46 frontend tests passed**. Python
-compilation, all ten frontend syntax checks via the module-mode driver,
-architecture regressions, and staged and unstaged whitespace checks were
-reported passing. An independent read-only review passed after three findings
-were repaired and rechecked. The earlier 395-test/46-frontend result was
-superseded for that correction. The exact tested commit/source snapshot was not
-recorded; the report associated these results with an uncommitted correction
-source and a measurement-first run.
+The current 2026-11-26 gate used
+`C:/Users/ahmed/ComfyUI/venv/Scripts/python.exe -m unittest discover -s tests -q`:
+**478 tests: 477 passed, one opt-in skip, zero failures/errors**. The frontend
+suite passed **46 tests**, with zero failures/skips. Full `compileall`, ten
+frontend module syntax checks, architecture regressions within the Python
+suite, 41 documentation link/anchor checks and staged/unstaged whitespace
+checks passed. These totals supersede the earlier recorded gates. No production
+correction was made during this acceptance; the earlier independent review and
+unaffected live acceptance remain inherited evidence, not newly repeated checks.
 
-These historical results do not certify the current checkout or a running
-ComfyUI process. The recorded `f8e6b56b4b6c5bc3776662f703812301d99108e0`
-identifies the checkout observed during the documentation audit only; it is not
-established as the tested baseline. Installed-host changed-Python behavior
-remains pending the controlled acceptance above. Do not perform a restart or
-live check without authorization.
+Strata **0.1.58**, model `qwen3.8-flash-next-iq3_s-lowram`, reported **204000**
+serving tokens. Seventeen native-count/generation pairs matched inclusive
+prompt usage exactly: text/languages/code/JSON/system, tools/history, reasoning,
+files, JSON invocation, synthetic workflow context and summary/post-compaction
+requests. Images and combined file/image requests retained fallback. Initial
+native counts took approximately 1-34 ms; identical cached counts were below
+0.1 ms. Separate unchanged-source real-provider execution verified a two-step
+Agent, cumulative cache/input totals, explicit-reservation rejection without
+generation, and protected compaction from 880 to 202 input tokens. Those
+executions ran outside the stalled ComfyUI queue and do **not** certify queued
+node integration or CPU worker boundedness. Other optional provider runtimes
+were unavailable/unverified, not proven unsupported.
 
 Native-memory evidence is an isolated 64-cycle controlled comparison, not a
 portable regression command or proof of native allocator attribution. Harnesses

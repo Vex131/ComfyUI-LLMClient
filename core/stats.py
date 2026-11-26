@@ -1,7 +1,7 @@
 """Run-level statistics from provider usage and local timing."""
 import time
 
-from .context import estimate_request, usage_anchor
+from .context import effective_capacity, estimate_request, usage_anchor
 try:
     from ..providers.client import normalize_usage
 except ImportError:
@@ -10,6 +10,58 @@ except ImportError:
 
 def _number(value):
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _input_accounting(request):
+    """Return displayed input, inclusive prompt, approximation and cache compatibility."""
+    usage = request.get("usage") or {}
+    details = usage.get("prompt_tokens_details")
+    details = details if isinstance(details, dict) else {}
+    read, write = _number(details.get("cached_tokens")), _number(details.get("cache_write_tokens"))
+    noncached = _number(usage.get("noncached_input_tokens"))
+    prompt = _number(usage.get("prompt_tokens"))
+    approximate = False
+    completion, total = _number(usage.get("completion_tokens")), _number(usage.get("total_tokens"))
+    if (prompt is None and completion is not None and total is not None
+            and total - completion >= (noncached or 0) + (read or 0) + (write or 0)):
+        # Inclusive provider totals can supply a missing prompt component
+        # without substituting a tokenizer estimate for measured total usage.
+        prompt = total - completion
+    if prompt is None:
+        native = request.get("native_count") or {}
+        if (native.get("status") == "ok" and native.get("equivalent") is True
+                and native.get("authoritative") is True):
+            prompt = _number(native.get("tokens"))
+        if prompt is None:
+            prompt = _number(request.get("estimate"))
+            approximate = True
+            if prompt is not None:
+                # A heuristic must not contradict already measured components.
+                prompt = max(prompt, (noncached or 0) + (read or 0) + (write or 0))
+    minimum = (noncached or 0) + (read or 0) + (write or 0)
+    if prompt is not None and prompt < minimum:
+        # Request equivalence alone does not reconcile contradictory accounting
+        # units. Keep actual disjoint input, but do not use this inclusive
+        # measurement for totals or cache rates.
+        estimate = _number(request.get("estimate"))
+        prompt = max(estimate, minimum) if estimate is not None else None
+        approximate = True
+    cache_parts = (read or 0) + (write or 0)
+    compatible = prompt is not None and not approximate and minimum <= prompt
+    if noncached is not None:
+        inputs = noncached
+        input_estimated = False
+    elif compatible:
+        # Subtract only reported, compatible components; absent cache fields
+        # stay N/A, rather than turning an otherwise measured input into N/A.
+        inputs = prompt - cache_parts
+        input_estimated = False
+    else:
+        # Estimated prompts are inclusive: do not subtract measured cache usage
+        # from a tokenizer/representation that has not been shown equivalent.
+        inputs = prompt
+        input_estimated = prompt is not None
+    return inputs, prompt, input_estimated, approximate, compatible
 
 
 class RunStats:
@@ -77,24 +129,26 @@ class RunStats:
         latest = completed[-1] if completed else (normal[-1] if normal else None)
         usage = (latest.get("usage") or {}) if latest else {}
         actual = _number(usage.get("prompt_tokens"))
-        used = actual if actual is not None else (latest["estimate"] if latest else None)
+        native = (latest.get("native_count") or {}) if latest else {}
+        native_tokens = _number(native.get("tokens")) if native.get("status") == "ok" else None
+        used = actual if actual is not None else (
+            native_tokens if native_tokens is not None else (latest["estimate"] if latest else None))
+        exact = actual is not None or (native_tokens is not None and native.get("equivalent") is True)
+        provider_capacity = _number(latest.get("provider_capacity")) if latest else None
+        if provider_capacity is None:
+            provider_capacity = _number(native.get("capacity"))
+        capacity = effective_capacity(self.max_context, provider_capacity)
         context = "N/A"
         if used is not None:
-            context = ("~" if actual is None else "") + "{:,}".format(used)
-            if isinstance(self.max_context, int) and self.max_context > 0:
-                context += " / {:,} ({:.1f}%)".format(self.max_context, 100 * used / self.max_context)
+            context = ("" if exact else "~") + "{:,}".format(used)
+            if isinstance(capacity, int) and not isinstance(capacity, bool) and capacity > 0:
+                context += " / {:,}".format(capacity)
             else:
                 context += " / N/A"
-        source = ("measured completed prompt" if actual is not None else
-                  "estimated completed request (no provider prompt usage)" if completed else
-                  "unknown (no completed request)")
-        planned = normal[-1].get("estimate") if normal else None
-        plan = ("{:,} ({}; retrospective planning, not certified preflight)".format(
-                    planned, getattr(planned, "provenance", "unknown"))
-                if planned is not None else "N/A (unknown)")
-
         inputs, outputs, reasoning, cached, written, total = [], [], [], [], [], []
-        output_estimated = reasoning_estimated = False
+        input_estimated = output_estimated = reasoning_estimated = total_estimated = False
+        prompt_totals = []
+        cache_compatible = True
         durations = []
         pp_tokens = pp_seconds = pp_count = 0
         completed_requests = [r for r in self.requests if r["end"] is not None]
@@ -109,11 +163,11 @@ class RunStats:
                        if isinstance(completion_details, dict) else None)
             cached.append(cache)
             written.append(write)
-            cache_parts = (cache or 0) + (write or 0)
-            noncached = _number(u.get("noncached_input_tokens"))
-            inputs.append(noncached if noncached is not None else
-                          prompt - cache_parts if (prompt is not None and cache is not None
-                                                   and write is not None and cache_parts <= prompt) else None)
+            step_input, inclusive, estimated_input, estimated_prompt, compatible = _input_accounting(r)
+            inputs.append(step_input)
+            prompt_totals.append(inclusive)
+            input_estimated |= estimated_input
+            cache_compatible &= compatible
             valid_thought = thought is not None and (completion is None or thought <= completion)
             if valid_thought:
                 reasoning.append(thought)
@@ -130,8 +184,16 @@ class RunStats:
             else:
                 outputs.append(None)
             provider_total = _number(u.get("total_tokens"))
-            total.append(provider_total if provider_total is not None else
-                         prompt + completion if prompt is not None and completion is not None else None)
+            if inclusive is not None and completion is not None:
+                total.append(inclusive + completion)
+                total_estimated |= estimated_prompt
+            elif provider_total is not None:
+                total.append(provider_total)
+            elif inclusive is not None and r["response_seen"]:
+                total.append(inclusive + (r["output_bytes"] + 3) // 4 + (r["reasoning_bytes"] + 3) // 4)
+                total_estimated = True
+            else:
+                total.append(None)
             if completion is not None and r["first"] is not None and r["end"] is not None:
                 durations.append((completion, r["end"] - r["first"]))
             timings = r["timings"] or {}
@@ -148,9 +210,9 @@ class RunStats:
             return ("~" if estimated else "") + "{:,}".format(value) if value is not None else "N/A"
 
         input_total, cache_total, write_total = summation(inputs), summation(cached), summation(written)
-        rate_base = (input_total + cache_total + write_total
-                     if input_total is not None and cache_total is not None and write_total is not None else None)
-        rate = ("{:.1f}%".format(100 * cache_total / rate_base) if rate_base else "N/A")
+        rate_base = summation(prompt_totals) if cache_compatible else None
+        rate = ("{:.1f}%".format(100 * cache_total / rate_base)
+                if rate_base and cache_total is not None else "N/A")
         generation_seconds = sum(seconds for _, seconds in durations)
         tps = ("{:.1f} tok/s".format(sum(n for n, _ in durations) / generation_seconds)
                if len(durations) == len(completed_requests) and generation_seconds > 0 else "N/A")
@@ -162,11 +224,9 @@ class RunStats:
         runtime = "{:02d}:{:02d}:{:02d}".format(elapsed // 3600, elapsed // 60 % 60, elapsed % 60)
         return "\n".join([
             "Context:    " + context, "Steps:      " + str(len(normal)),
-            "Context source: " + source, "Last request plan: " + plan,
-            "Input:      " + display(input_total), "Output:     " + display(summation(outputs), output_estimated),
+            "Input:      " + display(input_total, input_estimated), "Output:     " + display(summation(outputs), output_estimated),
             "Reasoning:  " + display(summation(reasoning), reasoning_estimated), "Cache Read: " + display(cache_total),
-            "Cache Write: " + display(write_total),
-            "Cache Rate: " + rate, "Total:      " + display(summation(total)), "",
+            "Cache Rate: " + rate, "Total:      " + display(summation(total), total_estimated), "",
             "TPS:        " + tps, "PP:         " + pp, "TTFT:       " + ttft,
             "Run Time:   " + runtime,
         ])

@@ -2,12 +2,12 @@ import copy
 import json
 import re
 
-from ..context import RequestMessages
+from ..context import ContextBudgetError, RequestMessages
 
 try:
-    from ...providers.client import ContextOverflowError, build_chat_payload, normalize_root, provider_http_error, stream_post
+    from ...providers.client import ContextOverflowError, build_chat_payload, normalize_root, provider_http_error, reliable_context, stream_post
 except ImportError:
-    from providers.client import ContextOverflowError, build_chat_payload, normalize_root, provider_http_error, stream_post
+    from providers.client import ContextOverflowError, build_chat_payload, normalize_root, provider_http_error, reliable_context, stream_post
 
 try:
     from ...tools import ToolContext, ToolDefinition, ToolRegistry, regular_names
@@ -84,14 +84,17 @@ def parse_react(text: str):
 
 
 async def chat_turn(session, base_url: str, api_key: str, payload: dict, on_chunk=None,
-                    should_interrupt=None, stats=None, compaction=False) -> tuple[str, str, list]:
+                    should_interrupt=None, stats=None, compaction=False, context_target=None) -> tuple[str, str, list]:
     root = normalize_root(base_url)
     text = ""
     reasoning = ""
     calls: dict = {}
     request = stats.start(payload, compaction) if stats else None
     on_request = (lambda body: stats.update_payload(request, body)) if stats else None
-    async with stream_post(session, root + "/chat/completions", api_key, payload, bool(stats), on_request) as resp:
+    on_count = (lambda result: request.update(native_count=result, provider_capacity=reliable_context(
+        base_url, api_key, payload.get("model")))) if stats else None
+    async with stream_post(session, root + "/chat/completions", api_key, payload, bool(stats), on_request, on_count,
+                           context_target) as resp:
         if resp.status in (301, 302, 303, 307, 308):
             raise RuntimeError("HTTP {} redirect from provider not followed for credentialed "
                                "requests".format(resp.status))
@@ -220,8 +223,9 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
         try:
             return await chat_turn(session, base_url, api_key, payload,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
+                                   context_target=(sampling or {}).get("max_context"),
                                    **({"stats": stats} if stats else {}))
-        except ContextOverflowError:
+        except (ContextOverflowError, ContextBudgetError):
             if recovered or recover_messages is None:
                 raise
             recovered = True
@@ -237,6 +241,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             retry = dict(payload, messages=retry_messages)
             return await chat_turn(session, base_url, api_key, retry,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
+                                   context_target=(sampling or {}).get("max_context"),
                                    **({"stats": stats} if stats else {}))
     for iteration in range(1, max(1, max_iterations) + 1):
         iterations = iteration
