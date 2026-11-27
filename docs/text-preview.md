@@ -2,7 +2,7 @@
 
 **LLM Text Preview** displays completed text output on the ComfyUI canvas. Add
 it where a workflow currently needs a connected STRING output node, such as
-Easy-Use **Show Anything**, and connect the LLM Chat or Agent `output` to its
+Easy-Use **Show Anything**, and connect Generate `output` to its
 required `text` input. It can also be used with any other STRING source.
 Optionally connect `text` to downstream nodes, for example
 **LLM Pattern Extract**. This is an explicit replacement choice; existing

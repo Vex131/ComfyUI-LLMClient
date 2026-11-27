@@ -10,15 +10,16 @@ ComfyUI, or add the nodes to your existing workflow. This partial example
 requires your own CLIP connections and downstream image workflow before it can
 run.
 
-1. Connect **LLM Provider** `model` to **LLM Chat** `model`. Configure the
+1. Connect **LLM Provider** `model` to **LLM Generate** `model`. Configure the
    provider URL and choose a model.
-2. Ask Chat to return a JSON object with string keys `positive_prompt` and
+2. Set Generate `output_format` to `json` and ask it to return an object with
+   string keys `positive_prompt` and
    `negative_prompt`. For example:
 
    > Write prompts for a lighthouse in a storm. Return only a JSON object with
    > two string keys: `positive_prompt` and `negative_prompt`.
 
-3. Connect Chat `output` to **LLM Pattern Extract** `text_input`. Set `mode`
+3. Connect Generate `output` to **LLM Pattern Extract** `text_input`. Set `mode`
    to `json` and `patterns` to:
 
    ```text

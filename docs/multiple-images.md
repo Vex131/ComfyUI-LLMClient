@@ -1,6 +1,6 @@
 # Multiple images
 
-Chat and Agent use their existing **IMAGE** socket. Connect a ComfyUI IMAGE
+Generate uses its optional **IMAGE** socket. Connect a ComfyUI IMAGE
 batch, not a list of numbered sockets. All images are sent in batch order in
 one user message for **joint analysis**, not independent batch execution.
 Single-image messages retain their previous prompt/image formatting.

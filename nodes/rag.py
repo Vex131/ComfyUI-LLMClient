@@ -16,11 +16,11 @@ class LoadDocuments(io.ComfyNode):
             display_name="Load Files",
             category="LLM Client",
             inputs=[
-                io.String.Input("file_path", default="", optional=True, tooltip="File or folder on the ComfyUI server; use upload buttons for local files. Chat and direct Agent send full extracted text and source IDs to the generation provider; RAG sends retrieved passages and source IDs."),
+                io.String.Input("file_path", default="", optional=True, tooltip="File or folder on the ComfyUI server; use upload buttons for local files. Generate sends full extracted text and source IDs to the provider unless configured for RAG, which sends retrieved passages and source IDs."),
                 io.String.Input("document_path", optional=True, advanced=True,
                                 tooltip="Legacy API alias for file_path."),
             ],
-            outputs=[LLMDocumentsType.Output("files", tooltip="Connect to LLM Chat or LLM Agent.")],
+            outputs=[LLMDocumentsType.Output("files", tooltip="Connect to LLM Generate.")],
         )
 
     @classmethod

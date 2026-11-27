@@ -126,7 +126,7 @@ async def provider_integration(execution, nodes, io, extension, events, executor
             received[label] = text
             return io.NodeOutput()
 
-    nodes.NODE_CLASS_MAPPINGS.update(LLMChat=extension.LLMChat, LLMAgent=extension.LLMAgent,
+    nodes.NODE_CLASS_MAPPINGS.update(LLMGenerate=extension.LLMGenerate,
                                      LLMPatternExtract=extension.LLMPatternExtract,
                                      LLMTypedPatternExtract=extension.LLMTypedPatternExtract,
                                      PreviewCapture=Capture)
@@ -145,17 +145,19 @@ async def provider_integration(execution, nodes, io, extension, events, executor
     async with TestServer(app) as mock:
         model = {"base_url": str(mock.make_url("/v1")), "model": "preview-fixture"}
         graph = {
-            "chat": {"class_type": "LLMChat", "inputs": {
+            "chat": {"class_type": "LLMGenerate", "inputs": {
                 "model": model, "system_prompt": "", "prompt": "synthetic chat",
-                "output_format": "json", "seed": 1, "vision": "auto", "reasoning_effort": "medium"}},
-            "agent": {"class_type": "LLMAgent", "inputs": {
-                "model": model, "prompt": "synthetic agent", "seed": 1,
-                "vision": "auto", "reasoning_effort": "medium",
+                "output_format": "json", "json_schema": "", "json_enforcement": "auto",
+                "json_retries": 1, "seed": 1, "memory": False, "sessions": ""}},
+            "agent": {"class_type": "LLMGenerate", "inputs": {
+                "model": model, "system_prompt": "", "prompt": "synthetic agent", "seed": 1,
+                "output_format": "json", "json_schema": "", "json_enforcement": "auto",
+                "json_retries": 1, "memory": False, "sessions": "",
                 "agent_config": {"assets_tool": False, "web_tool": False, "tool_mode": "native",
-                                 "output_format": "json", "max_iterations": 2}}},
+                                 "max_iterations": 2}}},
         }
         outputs = []
-        for name, slots in (("chat", (0, 1, 2)), ("agent", (0, 1, 3))):
+        for name, slots in (("chat", (0, 1, 3)), ("agent", (0, 1, 3))):
             for label, slot in zip(("answer", "reasoning", "stats"), slots):
                 key = name + "_" + label
                 graph["preview_" + key] = {"class_type": "LLMTextPreview",

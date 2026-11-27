@@ -20,11 +20,10 @@ EXPECTED_NODES = {
     "LLMProvider": "LLMProvider",
     "LLMModelConfig": "LLMModelConfig",
     "LLMContextManagement": "LLMContextManagement",
-    "LLMChat": "LLMChat",
+    "LLMGenerate": "LLMGenerate",
     "LLMAgentConfig": "LLMAgentConfig",
     "LLMLoadDocuments": "LoadDocuments",
     "LLMRagConfig": "LLMRagConfig",
-    "LLMAgent": "LLMAgent",
     "LLMPatternExtract": "LLMPatternExtract",
     "LLMTypedPatternExtract": "LLMTypedPatternExtract",
     "LLMUnload": "LLMUnload",
@@ -89,6 +88,17 @@ async def serve(root, port):
         body = await request.json()
         requests.append(body)
         messages = body["messages"]
+        if "GENERATE_DRAFT_LARGE" in json.dumps(messages):
+            response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+            await response.prepare(request)
+            answer = json.dumps({"answer": "GENERATE_ANSWER_SENTINEL_" + "x" * (256 * 1024)})
+            for offset in range(0, len(answer), 4096):
+                delta = {"content": answer[offset:offset + 4096]}
+                await response.write(("data: " + json.dumps({"choices": [{"delta": delta}]})
+                                      + "\n\n").encode())
+            await response.write(b"data: [DONE]\n\n")
+            await response.write_eof()
+            return response
         from capability_fixtures import delta as capability_delta
         feature_delta = capability_delta(body)
         if feature_delta is not None:

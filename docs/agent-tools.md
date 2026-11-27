@@ -1,9 +1,10 @@
 # Agent tools
 
-Tools are available only to **LLM Agent**. Connect **LLM Agent Config** to
-select features. With no config, generic instructions enable local-asset and
-web tools; workflow inspection remains off, local-network fetching remains
-off, and document search is unavailable. A configured system prompt describes
+Tools are available only when **LLM Agent Config** is connected to **Generate**.
+Without that connection Generate runs directly with no tool loop or agent
+guidance. Agent Config defaults enable local-asset and web tools; workflow
+inspection and local-network fetching remain off, and document search is
+unavailable without retrieval configuration. A configured system prompt describes
 the job, not permissions: permissions are enforced by the execution-local
 dispatcher. Tool results and documents are untrusted; review the final answer.
 
@@ -29,7 +30,7 @@ services, so use only with trusted workflows and networks. See
 Files without RAG are sent as full direct references but do not expose
 `search_documents`. Invalid connected retrieval settings fail explicitly.
 Inspection and automatic workflow context are separate opt-ins; automatic
-context is attached to Chat/Agent requests, while inspection is an Agent tool.
+context is attached through Context Management, while inspection is an Agent tool.
 See [Files and RAG](files-and-rag.md) and the workflow-context section of
 [Security](security.md).
 
@@ -72,10 +73,12 @@ See
 
 ## Agent workflow and examples
 
-`max_iterations` defaults to 18 (1–64). If exhausted, the engine requests one
-final tools-off answer; a truncated final answer is marked
-`[max iterations reached]`. An Agent `session` output contains the transcript,
-including assistant turns, calls, and results.
+`max_iterations` defaults to 18. If exhausted, the engine requests one final
+tools-off answer; a truncated final answer is marked `[max iterations reached]`.
+Generate's `session` output is a JSON transcript of the full uncompacted request
+conversation, system/current-run messages, assistant turns, calls, and results.
+It is not a raw on-disk session export. Direct mode returns analogous history
+and current-turn messages without fabricated tool calls.
 
 Example prompts:
 
@@ -102,9 +105,10 @@ two file modes.
 ## Workflow context and inspection
 
 Workflow assistance is read-only and opt-in; it does not run generation nodes
-or alter widgets/workflows. **LLM Agent Config** must be connected for Agent
-settings. Inspection is an on-demand Agent tool; automatic context is a
-request-time compact snapshot. They are independent:
+or alter widgets/workflows. Inspection is an on-demand Agent tool controlled by
+`inspect_workflow_tool` on **LLM Agent Config**. Automatic context is controlled
+by `include_workflow_context` on **LLM Context Management** and is a request-time
+compact snapshot. They are independent:
 
 | `inspect_workflow_tool` | `include_workflow_context` | Effect |
 |---|---|---|
@@ -113,14 +117,11 @@ request-time compact snapshot. They are independent:
 | false | true | Attach bounded current facts to the request; no inspection tool. |
 | true | true | Both; the tool can inspect further. |
 
-Both Agent options default false. Chat has only advanced
-`include_workflow_context` (false), with no tool loop. Tool-only mode keeps the
-initial request independent of graph contents. API callers should use
-`inspect_workflow_tool` and `include_workflow_context`; legacy
-`workflow_tool` and `workflow_context` aliases remain supported. Explicit
-canonical false wins over legacy true; legacy context `auto` enables
-automatic context, while `manual` and `disabled` do not. The former manual
-target-model preference is not applied.
+Both options default false. Direct Generate has no tool loop. Tool-only mode
+keeps the initial request independent of graph contents. The current workflow
+controls are `inspect_workflow_tool` on Agent Config and
+`include_workflow_context` on Context Management; legacy API aliases are not
+current controls and are not documented as supported.
 
 ### Inspection request and response
 
@@ -217,7 +218,8 @@ not proof.
 Automatic context changes the outbound system prefix and may affect provider
 prefix/KV reuse. On the tested ComfyUI host graph data is unavailable during
 node fingerprinting: opting into either workflow feature makes the affected
-Agent Config/Chat execution non-reusable, even with a fixed seed. This does
+Generate execution with the relevant configuration non-reusable, even with a
+fixed seed. This does
 not disable all ComfyUI caching; disabled settings preserve normal behavior.
 Transient automatic context is not saved in history. Inspection exchanges
 are saved when memory is enabled and can be sent on later turns; disabling
@@ -229,7 +231,7 @@ for session-history and checkpoint behavior.
 
 ### Workflow troubleshooting
 
-- `unavailable`: execute Agent/Chat in the intended workflow; snapshot or
+- `unavailable`: execute Generate in the intended workflow; snapshot or
   current node ID may be missing.
 - Node ID not found: request a fresh summary/topology and use a returned ID.
 - Inspection tool absent: connect Agent Config and enable

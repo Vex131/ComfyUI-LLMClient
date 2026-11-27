@@ -20,6 +20,10 @@ async def check(base, evidence):
         client = uuid.uuid4().hex
         async with session.ws_connect(base + "/ws?clientId=" + client) as ws:
             async def run(prompt, workflow):
+                prompt["1"]["inputs"] = {
+                    "system_prompt": "", "prompt": "", "output_format": "text", "json_schema": "",
+                    "json_enforcement": "auto", "json_retries": 1, "seed": -1,
+                    "memory": False, "sessions": "", **prompt["1"]["inputs"]}
                 async with session.get(base + "/acceptance/requests") as response:
                     before = len(await response.json())
                 async with session.post(base + "/prompt", json={
@@ -52,18 +56,16 @@ async def check(base, evidence):
 
             model = {"base_url": base + "/acceptance/v1", "model": "acceptance-llm"}
             graph = {
-                "1": {"class_type": "LLMAgent", "inputs": {
-                    "model": model, "prompt": "Inspect node 5", "agent_config": ["10", 0], "seed": 7,
-                    "vision": "disable", "reasoning_effort": "default"}},
+                "1": {"class_type": "LLMGenerate", "inputs": {
+                    "model": model, "prompt": "Inspect node 5", "agent_config": ["10", 0], "seed": 7}},
                 "10": {"class_type": "LLMAgentConfig", "inputs": {
                     "assets_tool": False, "web_tool": False, "inspect_workflow_tool": True,
-                    "include_workflow_context": False, "tool_mode": "native",
-                    "system_prompt": "", "output_format": "text", "max_iterations": 4}},
+                    "tool_mode": "native", "max_iterations": 4}},
                 "20": {"class_type": "PreviewAny", "inputs": {"source": ["1", 0]}}}
             initial = None
             for mode, status in ((4, "bypassed"), (2, "muted")):
                 workflow = fixture({5: mode})
-                workflow["nodes"][0]["type"] = "LLMAgent"
+                workflow["nodes"][0]["type"] = "LLMGenerate"
                 workflow["nodes"][4]["widgets_values"] = {"steps": 22, "prompt": "PRIVATE"}
                 calls = await run(graph, workflow)
                 view = json.loads(next(m["content"] for m in calls[-1]["messages"] if m["role"] == "tool"))
@@ -78,7 +80,11 @@ async def check(base, evidence):
                 initial = calls[0]
 
             graph["1"]["inputs"]["prompt"] = "task"
-            graph["10"]["inputs"].update(inspect_workflow_tool=False, include_workflow_context=True)
+            graph["10"]["inputs"]["inspect_workflow_tool"] = False
+            graph["12"] = {"class_type": "LLMContextManagement", "inputs": {
+                "max_context": -1, "auto_compaction": False, "buffer": "15%",
+                "keep_recent_tokens": 2048, "include_workflow_context": True}}
+            graph["1"]["inputs"]["context_management"] = ["12", 0]
             for modes in ((0,), (4,), (2,), (0, 4, 2)):
                 current = copy.deepcopy(graph)
                 if modes[0] == 0:
@@ -90,7 +96,7 @@ async def check(base, evidence):
                         "5": {"class_type": "KSampler", "inputs": {
                             "positive": ["2", 0], "model": ["7", 0]}}})
                 workflow = lora_fixture(modes)
-                workflow["nodes"][0]["type"] = "LLMAgent"
+                workflow["nodes"][0]["type"] = "LLMGenerate"
                 first = None
                 for equivalent in (False, True):
                     if equivalent:
@@ -122,9 +128,10 @@ async def check(base, evidence):
                         memory=True, sessions=uuid.uuid4().hex + ":" + uuid.uuid4().hex)
                     current["10"]["inputs"].update(
                         tool_registration=strategy, tool_mode=mode,
-                        assets_tool=False, web_tool=True, include_workflow_context=False)
+                        assets_tool=False, web_tool=True)
+                    current["12"]["inputs"]["include_workflow_context"] = False
                     workflow = fixture({5: 4})
-                    workflow["nodes"][0]["type"] = "LLMAgent"
+                    workflow["nodes"][0]["type"] = "LLMGenerate"
                     workflow["nodes"][4]["widgets_values"] = {"steps": 22, "prompt": "PRIVATE"}
                     runs = []
                     for enabled, direct in ([(True, False), (False, False), (True, True)]

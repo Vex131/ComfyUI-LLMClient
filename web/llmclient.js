@@ -10,6 +10,7 @@ import { register as registerSessions } from "./modules/sessions.mjs";
 import { register as registerDocuments } from "./modules/documents.mjs";
 import { register as registerMisc } from "./modules/misc.mjs";
 import { register as registerTextPreview } from "./modules/text-preview.mjs";
+import { register as registerGenerateLayout } from "./modules/generate-layout.mjs";
 
 function getWidget(node, name) {
     return node?.widgets?.find((w) => w.name === name);
@@ -33,3 +34,4 @@ registerSessions(context);
 registerDocuments(context);
 registerMisc(context);
 registerTextPreview(context);
+registerGenerateLayout(context);

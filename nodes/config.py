@@ -37,18 +37,7 @@ class LLMModelConfig(io.ComfyNode):
                     optional=True,
                     tooltip="Maximum generated tokens per request, not the context window. -1 uses the provider default.",
                 ),
-                io.Int.Input(
-                    "max_context",
-                    default=-1,
-                    min=-1,
-                    max=10000000,
-                    optional=True,
-                    advanced=True,
-                    tooltip="Context-window size in tokens; -1 means unknown. Does not change the provider.",
-                ),
-                io.Int.Input("max_tokens", default=-1, min=-1, max=1000000,
-                             optional=True, advanced=True,
-                             tooltip="Legacy max_tokens input for older workflows; use max_output_tokens."),
+                io.String.Input("reasoning_effort", default="medium", advanced=True),
                 io.Int.Input(
                     "timeout_seconds",
                     display_name="timeout",
@@ -58,25 +47,27 @@ class LLMModelConfig(io.ComfyNode):
                     tooltip="Maximum seconds for each complete model request, including streaming",
                 ),
                 io.Int.Input("max_images", default=8, min=1, max=32, optional=True, advanced=True),
+                io.Combo.Input("vision", options=["auto", "enabled", "disable"], default="auto", advanced=True),
                 io.Int.Input("image_max_size", default=0, min=0, max=16384, optional=True, advanced=True,
                              tooltip="Maximum image edge; 0 preserves original dimensions. Never upscales."),
                 io.Boolean.Input("image_labels", default=True, optional=True, advanced=True,
                                  tooltip="Label images in multi-image batches as Image 1, Image 2, etc."),
             ],
-            outputs=[LLMModelConfigType.Output("model_config", tooltip="Connect to Chat or Agent to apply these settings.")],
+            outputs=[LLMModelConfigType.Output("model_config", tooltip="Connect to LLM Generate to apply these settings.")],
         )
 
     @classmethod
-    def execute(cls, temperature, top_p, top_k, max_output_tokens=-1, timeout_seconds=300,
-                max_context=-1, max_tokens=-1, max_images=8, image_max_size=0, image_labels=True) -> io.NodeOutput:
+    def execute(cls, temperature=-1, top_p=-1, top_k=-1, max_output_tokens=-1, reasoning_effort="medium",
+                timeout_seconds=300, vision="auto", max_images=8, image_max_size=0, image_labels=True) -> io.NodeOutput:
         return io.NodeOutput(
             {
                 "temperature": temperature,
                 "top_p": top_p,
                 "top_k": top_k,
-                "max_output_tokens": max_output_tokens if max_output_tokens != -1 else max_tokens,
+                "max_output_tokens": max_output_tokens,
+                "reasoning_effort": reasoning_effort,
                 "timeout_seconds": timeout_seconds,
-                "max_context": max_context,
+                "vision": vision,
                 "max_images": max_images,
                 "image_max_size": image_max_size,
                 "image_labels": image_labels,

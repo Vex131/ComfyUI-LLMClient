@@ -1,7 +1,7 @@
 // Load the actual side-effect-free ES modules synchronously with test host objects.
 const modules = [
     "connected", "migration", "agent-layout", "provider-vault", "reasoning",
-    "model-layout", "sessions", "documents", "misc", "text-preview",
+    "model-layout", "sessions", "documents", "misc", "text-preview", "generate-layout",
 ].map(name => require(`../web/modules/${name}.mjs`));
 
 module.exports = function loadUI(context) {

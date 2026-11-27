@@ -1,0 +1,38 @@
+{
+  "prompt": {
+    "1": {
+      "class_type": "LLMProvider",
+      "inputs": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "REPLACE_WITH_YOUR_LLM_ID"
+      }
+    },
+    "2": {
+      "class_type": "LLMGenerate",
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Explain a rainbow in two sentences.",
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "seed": 7,
+        "memory": false,
+        "sessions": "",
+        "model": [
+          "1",
+          0
+        ]
+      }
+    },
+    "3": {
+      "class_type": "LLMTextPreview",
+      "inputs": {
+        "text": [
+          "2",
+          0
+        ]
+      }
+    }
+  }
+}

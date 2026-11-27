@@ -30,6 +30,21 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(memory.list_sessions("chat", self.session)), 1)
         self.assertEqual(len(json.loads(memory._session_path("chat", self.session).read_text())["messages"]), 2)
 
+    async def test_generate_namespace_preserves_legacy_sessions(self):
+        for kind in ("chat", "agent"):
+            async with memory.conversation(kind, self.session) as entry:
+                memory.append(entry, [{"role": "user", "content": kind}])
+        legacy = {kind: memory._session_path(kind, self.session).read_bytes()
+                  for kind in ("chat", "agent")}
+        async with memory.conversation("generate", self.session) as entry:
+            self.assertEqual(memory.messages(entry), [])
+            memory.append(entry, [{"role": "user", "content": "generate"}])
+        async with memory.conversation("generate", self.session) as entry:
+            self.assertEqual(memory.messages(entry)[0]["content"], "generate")
+        self.assertEqual(len(memory.list_sessions("generate", self.session)), 1)
+        for kind, original in legacy.items():
+            self.assertEqual(memory._session_path(kind, self.session).read_bytes(), original)
+
     async def test_failed_run_does_not_save(self):
         with self.assertRaisesRegex(RuntimeError, "failure"):
             async with memory.conversation("chat", self.session) as entry:

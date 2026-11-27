@@ -10,6 +10,7 @@ the current implementation; provider capability differences remain real.
 __init__.py, config.py, routes.py
 api/routes.py
 core/
+  generation/{preparation.py,direct.py,agent.py}
   agent/{engine.py,policy.py}
   context.py, memory.py, stats.py, security/credstore.py
   workflow/{context.py,frontend.py,profiles.py,workflow.py}
@@ -24,13 +25,17 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers thirteen public node classes; adding an importable class alone does not
+registers twelve public node classes; adding an importable class alone does not
 register a node. `api/routes.py` owns the nine HTTP endpoints; root `routes.py`
 is a compatibility alias. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
 
-The dependency direction is adapters to shared contracts: node orchestration
-calls core/provider/service/registry interfaces; tool feature handlers use
+The dependency direction is adapters to shared contracts: `nodes/generate.py`
+adapts the Generate node to `core/generation/preparation.py` and the direct or
+agent generation path. Shared normalization, system/history preparation,
+workflow context, media, sampling, document references, and fingerprints are
+prepared once; provider, image, document, structured-output and tool-registry
+services remain shared services. Tool feature handlers use
 `ToolContext` and service references, not Agent-node internals. `core/agent/engine.py`
 owns the shared native/JSON/fallback tool loop. `tools/registry.py` owns
 definition lookup, authorization, availability, validation, result/resource
@@ -102,7 +107,7 @@ when serialized behavior changes.
 | Persistent transcript/checkpoint semantics | `core/memory.py` and node orchestration |
 | Credential stores | `core/security/credstore.py` |
 
-Chat and Agent share context accounting; there is no second token engine,
+Direct and agent Generate paths share context accounting; there is no second token engine,
 measurement database, parser or session implementation. Provider prompt usage
 measures a completed outbound request, while the next request may differ. Reuse
 requires a compatible digest of the actual outbound prefix, tools and model
@@ -124,11 +129,11 @@ independently of count representability. Explicit `max_context` takes precedence
 within known serving capacity; `-1` uses reliable capacity or stays unknown.
 
 Structured responses are validated by `services/structured_output.py`, shared
-by Chat and Agent. Provider transport and conservative native-format selection
+by both Generate paths. Provider transport and conservative native-format selection
 remain in `providers/client.py`; native formatting is an optional request
 capability, not a claim that an arbitrary compatible server enforces decoding.
 Image normalization/encoding is shared through `services/images.py` and does
-not import Chat orchestration. See [Structured output](../structured-output.md)
+not import generation-node orchestration. See [Structured output](../structured-output.md)
 and [Multiple images](../multiple-images.md).
 
 Supported native request paths are deliberately narrow:

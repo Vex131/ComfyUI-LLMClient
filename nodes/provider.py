@@ -31,7 +31,7 @@ class LLMProvider(io.ComfyNode):
                 ),
             ],
             outputs=[
-                LLMProviderType.Output("model", tooltip="Connect the provider and selected model to Chat, Agent or Unload."),
+                LLMProviderType.Output("model", tooltip="Connect the provider and selected model to Generate or Unload."),
             ],
         )
 

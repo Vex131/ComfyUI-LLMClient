@@ -36,6 +36,7 @@ def load_nodes():
     names = (
         "timeout_test", "timeout_test.nodes", "timeout_test.providers",
         "timeout_test.core", "timeout_test.core.agent", "timeout_test.core.workflow",
+        "timeout_test.core.generation",
         "timeout_test.services",
         "timeout_test.nodes.provider", "timeout_test.nodes.agent_config",
         "timeout_test.nodes.rag",
@@ -74,15 +75,25 @@ def load_nodes():
     modules["comfy_api.latest"].io = io
     modules["comfy_api.latest"].ComfyAPISync = MagicMock()
     modules["PIL"].Image = MagicMock()
-    root = Path(__file__).resolve().parents[1] / "nodes"
+    root = Path(__file__).resolve().parents[1]
     with patch.dict(sys.modules, modules):
         loaded = {}
-        for name in ("config", "context", "chat", "agent"):
-            spec = importlib.util.spec_from_file_location("timeout_test.nodes." + name, root / (name + ".py"))
+        targets = [("config", "nodes", "config"), ("context", "nodes", "context"),
+                   ("preparation", "core.generation", "preparation"),
+                   ("chat", "core.generation", "direct"), ("agent", "core.generation", "agent"),
+                   ("generate", "nodes", "generate")]
+        for key, package, name in targets:
+            spec = importlib.util.spec_from_file_location("timeout_test." + package + "." + name,
+                                                          root / Path(*package.split(".")) / (name + ".py"))
             module = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = module
             spec.loader.exec_module(module)
-            loaded[name] = module
+            if key in ("chat", "agent"):
+                adapter = (root / "tests" / "legacy_generation_adapters.py").read_text(encoding="utf-8")
+                exec(compile(adapter, "legacy_generation_adapters.py", "exec"), module.__dict__)
+            loaded[key] = module
+            if package == "core.generation":
+                setattr(modules["timeout_test.core.generation"], name, module)
     return loaded
 
 
@@ -131,9 +142,8 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         switch = next(item for item in node.define_schema().inputs if item.name == "allow_local_web")
         self.assertFalse(switch.default)
         self.assertTrue(switch.optional)
-        self.assertFalse(node.execute("", "text", "", True, True, "auto", 18)[0]["allow_local_web"])
-        self.assertTrue(node.execute("", "text", "", True, True, "auto", 18,
-                                     allow_local_web=True)[0]["allow_local_web"])
+        self.assertFalse(node.execute()[0]["allow_local_web"])
+        self.assertTrue(node.execute(allow_local_web=True)[0]["allow_local_web"])
 
     async def test_agent_local_web_requires_explicit_config(self):
         nodes = load_nodes()
@@ -162,18 +172,15 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
     async def test_stats_output_is_appended_to_existing_outputs(self):
         nodes = load_nodes()
         with patch.object(rag, "model_options", return_value=[rag.DIRECT_MODEL]):
-            self.assertEqual([o.name for o in nodes["chat"].LLMChat.define_schema().outputs],
-                             ["output", "reasoning", "stats"])
-            self.assertEqual([o.name for o in nodes["agent"].LLMAgent.define_schema().outputs],
+            self.assertEqual([o.name for o in nodes["generate"].LLMGenerate.define_schema().outputs],
                              ["output", "reasoning", "session", "stats"])
 
-    async def test_model_config_accepts_legacy_output_limit(self):
+    async def test_model_config_uses_canonical_output_limit(self):
         node = load_nodes()["config"].LLMModelConfig
-        legacy = node.execute(-1, -1, -1, max_tokens=512)[0]
-        modern = node.execute(-1, -1, -1, max_output_tokens=256, max_tokens=512)[0]
-        self.assertEqual(legacy["max_output_tokens"], 512)
-        self.assertEqual(modern["max_output_tokens"], 256)
-        self.assertEqual(client.build_chat_payload("m", [], legacy)["max_tokens"], 512)
+        configured = node.execute(-1, -1, -1, max_output_tokens=512)[0]
+        self.assertEqual(configured["max_output_tokens"], 512)
+        self.assertNotIn("max_tokens", configured)
+        self.assertEqual(client.build_chat_payload("m", [], configured)["max_tokens"], 512)
 
     async def test_model_config_default_does_not_limit_output(self):
         node = load_nodes()["config"].LLMModelConfig
@@ -462,7 +469,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         nodes = load_nodes()
         node = nodes["agent"].LLMAgent
         with patch.object(rag, "model_options", return_value=[rag.DIRECT_MODEL]):
-            self.assertIn("image", [field.name for field in node.define_schema().inputs])
+            self.assertIn("image", [field.name for field in nodes["generate"].LLMGenerate.define_schema().inputs])
         model = {"base_url": "http://localhost", "model": "test"}
         session = MagicMock()
         session.__aenter__ = AsyncMock(return_value=session)
@@ -519,13 +526,12 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         timeout = next(field for field in fields if field.name == "timeout_seconds")
         self.assertEqual(timeout.display_name, "timeout")
         self.assertEqual(timeout.default, 300)
-        self.assertEqual([field.name for field in fields[-3:]],
-                         ["max_images", "image_max_size", "image_labels"])
+        self.assertEqual([field.name for field in fields[-4:]],
+                         ["max_images", "vision", "image_max_size", "image_labels"])
         self.assertEqual(node.execute(-1, -1, -1, -1)[0]["timeout_seconds"], 300)
-        self.assertEqual(node.execute(-1, -1, -1, -1, 900)[0]["timeout_seconds"], 900)
-        configured = node.execute(-1, -1, -1, -1, 900, 8192)[0]
-        self.assertEqual(configured["max_context"], 8192)
-        self.assertNotIn("max_context", client.build_chat_payload("m", [], configured))
+        configured = node.execute(timeout_seconds=900)[0]
+        self.assertEqual(configured["timeout_seconds"], 900)
+        self.assertNotIn("max_context", configured)
 
     def test_context_buffer_defaults_to_percentage(self):
         node = load_nodes()["context"].LLMContextManagement

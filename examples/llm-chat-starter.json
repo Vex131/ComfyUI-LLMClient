@@ -82,7 +82,6 @@
       "mode": 0,
       "inputs": [
         {
-          "localized_name": "temperature",
           "name": "temperature",
           "type": "FLOAT",
           "widget": {
@@ -91,7 +90,6 @@
           "link": null
         },
         {
-          "localized_name": "top_p",
           "name": "top_p",
           "type": "FLOAT",
           "widget": {
@@ -100,7 +98,6 @@
           "link": null
         },
         {
-          "localized_name": "top_k",
           "name": "top_k",
           "type": "INT",
           "widget": {
@@ -109,16 +106,22 @@
           "link": null
         },
         {
-          "localized_name": "max_tokens",
-          "name": "max_tokens",
+          "name": "max_output_tokens",
           "type": "INT",
           "widget": {
-            "name": "max_tokens"
+            "name": "max_output_tokens"
           },
           "link": null
         },
         {
-          "localized_name": "timeout_seconds",
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "widget": {
+            "name": "reasoning_effort"
+          },
+          "link": null
+        },
+        {
           "name": "timeout_seconds",
           "type": "INT",
           "widget": {
@@ -127,12 +130,34 @@
           "link": null
         },
         {
-          "localized_name": "max_context",
-          "name": "max_context",
-          "shape": 7,
+          "name": "vision",
+          "type": "COMBO",
+          "widget": {
+            "name": "vision"
+          },
+          "link": null
+        },
+        {
+          "name": "max_images",
           "type": "INT",
           "widget": {
-            "name": "max_context"
+            "name": "max_images"
+          },
+          "link": null
+        },
+        {
+          "name": "image_max_size",
+          "type": "INT",
+          "widget": {
+            "name": "image_max_size"
+          },
+          "link": null
+        },
+        {
+          "name": "image_labels",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "image_labels"
           },
           "link": null
         }
@@ -148,7 +173,7 @@
         }
       ],
       "properties": {
-        "llmclient_model_config_layout": 2,
+        "llmclient_model_config_layout": 5,
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
         "Node name for S&R": "LLMModelConfig"
@@ -158,55 +183,80 @@
         0.9,
         -1,
         256,
-        -1,
-        300
+        "medium",
+        300,
+        "auto",
+        8,
+        0,
+        true
       ],
       "widgets_values_named": {
         "temperature": 0.7,
         "top_p": 0.9,
         "top_k": -1,
-        "max_tokens": 256,
-        "max_context": -1,
-        "timeout_seconds": 300
+        "max_output_tokens": 256,
+        "reasoning_effort": "medium",
+        "timeout_seconds": 300,
+        "vision": "auto",
+        "max_images": 8,
+        "image_max_size": 0,
+        "image_labels": true
       }
     },
     {
       "id": 3,
-      "type": "LLMChat",
+      "type": "LLMGenerate",
       "pos": [
         520,
         90
       ],
       "size": [
-        450,
-        326
+        460,
+        460
       ],
       "flags": {},
       "order": 2,
       "mode": 0,
       "inputs": [
         {
-          "localized_name": "model",
           "name": "model",
           "type": "LLM_PROVIDER",
           "link": 1
         },
         {
-          "localized_name": "model_config",
           "name": "model_config",
-          "shape": 7,
           "type": "LLM_MODEL_CONFIG",
           "link": 2
         },
         {
-          "localized_name": "image",
+          "name": "context_management",
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
+        },
+        {
+          "name": "agent_config",
+          "type": "LLM_AGENT_CONFIG",
+          "link": null
+        },
+        {
           "name": "image",
-          "shape": 7,
           "type": "IMAGE",
           "link": null
         },
         {
-          "localized_name": "prompt",
+          "name": "files",
+          "type": "LLM_DOCUMENTS",
+          "link": null
+        },
+        {
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
           "name": "prompt",
           "type": "STRING",
           "widget": {
@@ -215,25 +265,38 @@
           "link": null
         },
         {
-          "localized_name": "vision",
-          "name": "vision",
+          "name": "output_format",
           "type": "COMBO",
           "widget": {
-            "name": "vision"
+            "name": "output_format"
           },
           "link": null
         },
         {
-          "localized_name": "reasoning_effort",
-          "name": "reasoning_effort",
+          "name": "json_schema",
           "type": "STRING",
           "widget": {
-            "name": "reasoning_effort"
+            "name": "json_schema"
           },
           "link": null
         },
         {
-          "localized_name": "seed",
+          "name": "json_enforcement",
+          "type": "COMBO",
+          "widget": {
+            "name": "json_enforcement"
+          },
+          "link": null
+        },
+        {
+          "name": "json_retries",
+          "type": "INT",
+          "widget": {
+            "name": "json_retries"
+          },
+          "link": null
+        },
+        {
           "name": "seed",
           "type": "INT",
           "widget": {
@@ -242,19 +305,7 @@
           "link": null
         },
         {
-          "localized_name": "system_prompt",
-          "name": "system_prompt",
-          "shape": 7,
-          "type": "STRING",
-          "widget": {
-            "name": "system_prompt"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "memory",
           "name": "memory",
-          "shape": 7,
           "type": "BOOLEAN",
           "widget": {
             "name": "memory"
@@ -262,9 +313,7 @@
           "link": null
         },
         {
-          "localized_name": "sessions",
           "name": "sessions",
-          "shape": 7,
           "type": "STRING",
           "widget": {
             "name": "sessions"
@@ -274,7 +323,6 @@
       ],
       "outputs": [
         {
-          "localized_name": "output",
           "name": "output",
           "type": "STRING",
           "links": [
@@ -282,40 +330,50 @@
           ]
         },
         {
-          "localized_name": "reasoning",
           "name": "reasoning",
           "type": "STRING",
           "links": null
+        },
+        {
+          "name": "session",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "stats",
+          "type": "STRING",
+          "links": []
         }
       ],
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
-        "Node name for S&R": "LLMChat"
+        "Node name for S&R": "LLMGenerate",
+        "llmclient_generate_layout": 1
       },
       "widgets_values": [
+        "You are a creative director for image generation. Turn the user\u2019s idea into one polished visual prompt. Describe subject, setting, lighting, composition, and mood. Be specific and avoid commentary.",
         "A lone cartographer discovers an abandoned lighthouse observatory above a stormy sea. Write a cinematic, atmospheric prompt for this scene.",
+        "text",
+        "",
         "auto",
-        "none",
+        1,
         -1,
         "randomize",
-        "You are a creative director for image generation. Turn the user’s idea into one polished visual prompt. Describe subject, setting, lighting, composition, and mood. Be specific and avoid commentary.",
         false,
-        "",
-        "",
-        null
+        ""
       ],
       "widgets_values_named": {
+        "system_prompt": "You are a creative director for image generation. Turn the user\u2019s idea into one polished visual prompt. Describe subject, setting, lighting, composition, and mood. Be specific and avoid commentary.",
         "prompt": "A lone cartographer discovers an abandoned lighthouse observatory above a stormy sea. Write a cinematic, atmospheric prompt for this scene.",
-        "vision": "auto",
-        "reasoning_effort": "none",
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
         "seed": -1,
         "control_after_generate": "randomize",
-        "system_prompt": "You are a creative director for image generation. Turn the user’s idea into one polished visual prompt. Describe subject, setting, lighting, composition, and mood. Be specific and avoid commentary.",
         "memory": false,
-        "sessions": "",
-        "session_menu": "",
-        "session_layout_space": null
+        "sessions": ""
       }
     },
     {

@@ -54,7 +54,7 @@ test("agent web access stays below web tools, keeps prompt space and migrates ol
     })) assert.equal(widgets.find(w => w.name === name).value, value);
 });
 
-test("agent JSON schema is shown only in JSON mode and retains its value", () => {
+test("Generate JSON schema is shown only in JSON mode and retains its value", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
     loadUI({ app, api: {}, console });
@@ -62,7 +62,7 @@ test("agent JSON schema is shown only in JSON mode and retains its value", () =>
     const size = () => [100, 20];
     const hint = { name: "json_schema", value: "{}", type: "text", computeSize: size,
         element: { style: { display: "" } } };
-    const node = { comfyClass: "LLMAgentConfig", widgets: [format, hint], size: [400, 300],
+    const node = { comfyClass: "LLMGenerate", widgets: [format, hint], size: [400, 300],
         setSize(size) { this.size = size; }, setDirtyCanvas() {} };
     extensions.find(e => e.name === "LLMClient.JsonControls").nodeCreated(node);
     assert.equal(hint.type, "hidden");
@@ -133,15 +133,21 @@ test("folder upload and advertised reasoning controls", async () => {
     const provider = makeNode("LLMProvider", [
         { name: "base_url", value: "http://localhost" }, { name: "model", value: "m" },
     ]);
-    const agent = makeNode("LLMAgent", [{ name: "reasoning_effort", value: "medium" }]);
-    agent.inputs = [{ name: "model", link: 1 }];
-    agent.graph = { links: { 1: { origin_id: 2 } }, getNodeById: () => provider };
-    extensions.find(e => e.name === "LLMClient.ReasoningModes").nodeCreated(agent);
+    const config = makeNode("LLMModelConfig", [{ name: "reasoning_effort", value: "custom" }]);
+    const generate = makeNode("LLMGenerate", []);
+    generate.inputs = [{ name: "model", link: 1 }, { name: "model_config", link: 2 }];
+    config.outputs = [{ name: "model_config", links: [2] }];
+    config.graph = { links: { 1: { origin_id: 2 }, 2: { target_id: 3, target_slot: 1 } },
+        getNodeById: id => ({ 2: provider, 3: generate })[id] };
+    extensions.find(e => e.name === "LLMClient.ReasoningModes").nodeCreated(config);
     await new Promise(resolve => setTimeout(resolve, 10));
-    const selector = agent.widgets.find(w => w.name === "provider_reasoning_modes");
+    const selector = config.widgets.find(w => w.name === "provider_reasoning_modes");
     assert.ok(selector);
+    assert.equal(config.widgets[0].value, "custom");
+    assert.equal(selector.serialize, false);
+    assert.equal(selector.options.serialize, false);
     selector.callback("high");
-    assert.equal(agent.widgets[0].value, "high");
+    assert.equal(config.widgets[0].value, "high");
 });
 
 test("existing downloaded-model selections migrate to the single menu entry", async () => {
@@ -265,11 +271,15 @@ test("sessions are generated per node and the menu hides when memory is off", as
     let count = 0;
     const crypto = { getRandomValues: arr => { arr.fill(++count); return arr; } };
     const app = { registerExtension: extension => extensions.push(extension) };
-    const api = { fetchApi: async () => ({ ok: true, json: async () => ({ sessions: [] }) }) };
+    const requests = [];
+    const api = { fetchApi: async (path, request) => {
+        requests.push({ path, body: JSON.parse(request.body) });
+        return { ok: true, json: async () => ({ sessions: [] }) };
+    } };
     loadUI({ app, api, crypto, console, setTimeout });
     const graph = { _nodes: [] };
     function node() {
-        const instance = { comfyClass: "LLMChat", graph, setDirtyCanvas() {},
+        const instance = { comfyClass: "LLMGenerate", graph, setDirtyCanvas() {},
             widgets: [{ name: "memory", value: false }, { name: "sessions", value: "" }],
             addWidget(type, name, value, callback, options = {}) {
                 const widget = { type, name, value, callback, options, computeSize: () => [100, 20] };
@@ -288,6 +298,7 @@ test("sessions are generated per node and the menu hides when memory is off", as
     first.widgets[0].value = true;
     first.widgets[0].callback();
     assert.match(first.widgets[1].value, /^[0-9a-f]{32}:[0-9a-f]{32}$/);
+    assert.equal(requests.at(-1).body.kind, "generate");
     const menu = first.widgets.find(w => w.name === "session_menu");
     const spacer = first.widgets.find(w => w.name === "session_layout_space");
     assert.equal(menu.type, "combo");
@@ -307,7 +318,7 @@ test("sessions are generated per node and the menu hides when memory is off", as
     assert.equal(first.widgets.filter(w => w.name === "session_menu").length, 1);
 });
 
-test("new sessions remain unnamed until saved for chat and agent", async () => {
+test("new Generate sessions remain unnamed until saved", async () => {
     const extensions = [];
     let count = 0;
     let saved = [];
@@ -320,7 +331,7 @@ test("new sessions remain unnamed until saved for chat and agent", async () => {
     };
     const app = { registerExtension: extension => extensions.push(extension) };
     loadUI({ app, api, crypto, console, setTimeout });
-    for (const comfyClass of ["LLMChat", "LLMAgent"]) {
+    for (const comfyClass of ["LLMGenerate"]) {
         saved = [];
         const node = { comfyClass, widgets: [{ name: "memory", value: true }, { name: "sessions", value: "" }],
             graph: { _nodes: [] }, setDirtyCanvas() {},
@@ -376,7 +387,7 @@ test("session menu lists and switches saved sessions", async () => {
     const crypto = { getRandomValues: arr => { arr.fill(1); return arr; } };
     loadUI({ app, api, document, crypto, console, setTimeout });
     const memory = { name: "memory", value: true }, session = { name: "sessions", value: current };
-    const node = { comfyClass: "LLMChat", widgets: [memory, session], graph: { _nodes: [] },
+    const node = { comfyClass: "LLMGenerate", widgets: [memory, session], graph: { _nodes: [] },
         setDirtyCanvas() {}, addWidget(type, name, value, callback, options = {}) {
             const widget = { type, name, value, callback, options };
             this.widgets.push(widget);
@@ -403,50 +414,43 @@ test("session menu lists and switches saved sessions", async () => {
     assert.notEqual(session.value, prior);
 });
 
-test("model config reorders controls and migrates old saved values", () => {
+test("model config preserves unversioned context as legacy metadata", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
     loadUI({ app, api: {}, console });
-    const widgets = ["temperature", "top_p", "top_k", "max_tokens", "timeout_seconds", "max_context"]
+    const widgets = ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"]
         .map(name => ({ name, value: -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {} };
     extensions.find(e => e.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
-    assert.ok(widgets.indexOf(widgets.find(w => w.name === "max_context"))
-              < widgets.indexOf(widgets.find(w => w.name === "timeout_seconds")));
     node.onConfigure({ widgets_values: [-1, -1, -1, -1, 900, 8192], properties: {} });
     assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 900);
-    assert.equal(widgets.find(w => w.name === "max_context").value, 8192);
-    node.onConfigure({ widgets_values: [-1, -1, -1, -1, 180], properties: {} });
-    assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 180);
-    assert.equal(widgets.find(w => w.name === "max_context").value, -1);
+    assert.equal(node.properties.llmclient_legacy_model_config.values.max_context, 8192);
 });
 
-test("model config keeps saved timeout when moving it to the bottom", () => {
+test("model config restores v2 timeout and output and preserves removed limits", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
     loadUI({ app, api: {}, console });
-    const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens",
-                     "max_context", "max_tokens"].map(name => ({ name, value: -1 }));
+    const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens"]
+        .map(name => ({ name, value: -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {},
         onConfigure(info) { widgets.forEach((widget, index) => { widget.value = info.widgets_values[index]; }); } };
     extensions.find(e => e.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
-    assert.equal(widgets.at(-1).name, "timeout_seconds");
-    assert.equal(widgets.find(w => w.name === "max_tokens").type, "hidden");
     node.onConfigure({ widgets_values: [-1, -1, -1, 8192, 900, 200, 123],
                        properties: { llmclient_model_config_layout: 2 } });
-    assert.equal(widgets.find(w => w.name === "max_context").value, 8192);
+    assert.equal(node.properties.llmclient_legacy_model_config.values.max_context, 8192);
     assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 900);
     assert.equal(widgets.find(w => w.name === "max_output_tokens").value, 200);
-    assert.equal(widgets.find(w => w.name === "max_tokens").value, 123);
-    assert.equal(node.properties.llmclient_model_config_layout, 4);
+    assert.equal(node.properties.llmclient_legacy_model_config.values.max_tokens, 123);
+    assert.equal(node.properties.llmclient_model_config_layout, 5);
 });
 
 test("new model config leaves output limit at -1", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
     loadUI({ app, api: {}, console });
-    const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens",
-                     "max_context", "max_tokens"].map(name => ({ name, value: name === "timeout_seconds" ? 300 : -1 }));
+    const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens"]
+        .map(name => ({ name, value: name === "timeout_seconds" ? 300 : -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {} };
     extensions.find(e => e.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
     assert.equal(widgets.find(w => w.name === "max_output_tokens").value, -1);
@@ -459,8 +463,7 @@ test("current starter model config restores named limits rather than swapped pos
         .nodes.find(node => node.type === "LLMModelConfig");
     const extensions = [];
     loadUI({ app: { registerExtension: extension => extensions.push(extension) }, api: {}, console });
-    const widgets = ["temperature", "top_p", "top_k", "max_context",
-        "max_output_tokens", "max_tokens", "timeout_seconds"].map(name => ({ name, value: -1 }));
+    const widgets = Object.keys(info.widgets_values_named).map(name => ({ name, value: -1 }));
     const node = { comfyClass: "LLMModelConfig", widgets, properties: {},
         onConfigure(data) { widgets.forEach((widget, i) => { widget.value = data.widgets_values[i]; }); } };
     extensions.find(extension => extension.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
@@ -493,6 +496,7 @@ test("session menu confirms deletion and replaces only the active session", asyn
     const document = { body: new Element(), createElement: () => new Element(),
         addEventListener() {}, removeEventListener() {} };
     const api = { fetchApi: async (path, request) => {
+        assert.equal(JSON.parse(request.body).kind, "generate");
         if (path.endsWith("/delete")) {
             const target = JSON.parse(request.body).target;
             deleted.push(target);
@@ -507,7 +511,7 @@ test("session menu confirms deletion and replaces only the active session", asyn
     loadUI({ app, api, document, window, crypto, console, setTimeout,
                                 confirm: () => confirmed, alert: message => { throw Error(message); } });
     const memory = { name: "memory", value: true }, session = { name: "sessions", value: active };
-    const node = { comfyClass: "LLMChat", widgets: [memory, session], graph: { _nodes: [] },
+    const node = { comfyClass: "LLMGenerate", widgets: [memory, session], graph: { _nodes: [] },
         setDirtyCanvas() {}, addWidget(type, name, value, callback, options = {}) {
             const widget = { type, name, value, callback, options };
             this.widgets.push(widget);
