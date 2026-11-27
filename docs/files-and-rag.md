@@ -1,7 +1,9 @@
 # Files and RAG
 
 **Load Files** selects one server-local file/directory or files uploaded through
-the ComfyUI UI. Connect its `files` output to Chat or Agent. Chat always uses
+the ComfyUI UI. Connect its `files` output to Generate. Without an Agent Config
+and RAG setup, Generate sends files as complete direct references; it does not
+perform retrieval.
 direct attachment. Agent uses direct attachment if files are connected and
 Agent Config has no RAG config; a valid connected RAG config selects retrieval.
 Invalid RAG configuration or retrieval failure stops the run—it never silently
@@ -98,7 +100,7 @@ index compatibility. The index cache is capped at two and changing any of
 those inputs invalidates reuse. RAG vectors may remain cached, but model
 weights do not.
 
-Direct attachment text is not appended to saved Chat/Agent user messages.
+Direct attachment text is not appended to saved Generate user messages.
 Prompts, assistant replies, and tool results can still persist; retrieved
 passages returned by a search tool may therefore be in the Agent transcript.
 Disconnecting files does not erase existing session history.
@@ -114,4 +116,4 @@ If a directory search omits content, inspect the coverage warning and source
 formats; use explicit-file mode to make an unreadable selection fail clearly.
 Scanned PDFs require externally OCR-processed text. If CPU RAG reports too
 many queued operations, wait for work to drain before retrying. See
-[Node reference](nodes.md#files-and-retrieval).
+[Node reference](nodes.md#files-and-other-utility-nodes).

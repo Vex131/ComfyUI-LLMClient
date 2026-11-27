@@ -1,0 +1,59 @@
+{
+  "prompt": {
+    "1": {
+      "class_type": "LLMProvider",
+      "inputs": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "REPLACE_WITH_YOUR_LLM_ID"
+      }
+    },
+    "2": {
+      "class_type": "LLMGenerate",
+      "inputs": {
+        "system_prompt": "Write concise visual prompts.",
+        "prompt": "Describe a lighthouse in a storm.",
+        "output_format": "json",
+        "json_schema": "{\"type\":\"object\",\"properties\":{\"positive\":{\"type\":\"string\",\"minLength\":1},\"negative\":{\"type\":\"string\"}},\"required\":[\"positive\",\"negative\"],\"additionalProperties\":false}",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "seed": 7,
+        "memory": false,
+        "sessions": "",
+        "model": [
+          "1",
+          0
+        ]
+      }
+    },
+    "3": {
+      "class_type": "LLMTypedPatternExtract",
+      "inputs": {
+        "text": "",
+        "text_input": [
+          "2",
+          0
+        ],
+        "mode": "json",
+        "patterns": "positive : STRING = positive\nnegative : STRING = negative"
+      }
+    },
+    "4": {
+      "class_type": "LLMTextPreview",
+      "inputs": {
+        "text": [
+          "3",
+          0
+        ]
+      }
+    },
+    "5": {
+      "class_type": "LLMTextPreview",
+      "inputs": {
+        "text": [
+          "3",
+          4
+        ]
+      }
+    }
+  }
+}

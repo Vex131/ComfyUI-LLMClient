@@ -1,0 +1,79 @@
+{
+  "prompt": {
+    "1": {
+      "class_type": "LLMProvider",
+      "inputs": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "REPLACE_WITH_YOUR_LLM_ID"
+      }
+    },
+    "2": {
+      "class_type": "StringConcatenate",
+      "inputs": {
+        "string_a": "Write concise visual prompts.",
+        "string_b": "",
+        "delimiter": ""
+      }
+    },
+    "3": {
+      "class_type": "LLMGenerate",
+      "inputs": {
+        "system_prompt": [
+          "2",
+          0
+        ],
+        "prompt": "A lighthouse in a storm.",
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "seed": 7,
+        "memory": false,
+        "sessions": "",
+        "model": [
+          "1",
+          0
+        ]
+      }
+    },
+    "4": {
+      "class_type": "LLMGenerate",
+      "inputs": {
+        "system_prompt": [
+          "2",
+          0
+        ],
+        "prompt": "A quiet forest after rain.",
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "seed": 7,
+        "memory": false,
+        "sessions": "",
+        "model": [
+          "1",
+          0
+        ]
+      }
+    },
+    "5": {
+      "class_type": "LLMTextPreview",
+      "inputs": {
+        "text": [
+          "3",
+          0
+        ]
+      }
+    },
+    "6": {
+      "class_type": "LLMTextPreview",
+      "inputs": {
+        "text": [
+          "4",
+          0
+        ]
+      }
+    }
+  }
+}

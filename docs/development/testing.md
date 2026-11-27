@@ -32,7 +32,7 @@ The Windows Credential Manager test is opt-in via
 Do not set that flag casually on a host with real credentials: it exercises the
 platform credential store. No secrets should be printed or committed.
 
-To syntax-check all eleven frontend sources (including the ES-module entry point),
+To syntax-check all frontend sources (including the ES-module entry point),
 feed each file to Node in module mode. Run from the repository root:
 
 ```text
@@ -134,99 +134,57 @@ tool modes, policy revocation, and workflow snapshots. It does not exercise a
 real LLM, diffusion generation, cross-machine upload or genuine provider
 overflow. Preserve evidence only when it contains synthetic/sanitized values.
 
-## Outstanding installed-host acceptance
+## Current Generate verification evidence and boundaries
 
-The 2026-11-26 host had loaded the current Python, including compact statistics:
-ComfyUI 0.45.6 started after the latest production edit and loaded this working
-tree through its installed custom-node junction. Installed direct Chat/Agent
-extraction passed with a synthetic unreadable page 77, readable page 78, nested
-sources and mixed unreadable/unsupported files. Explicit unreadable selections,
-unusable directories and invalid RAG failed without provider disclosure.
+Current acceptance used an installed ComfyUI host and isolated browser/test-user
+contexts. Python regressions: **574 run, 573 passed, 1 skipped, 0 failed**.
+Frontend CJS: **51 passed**; listed-path `compileall` passed. Independent review
+passed with no findings after the R001 reasoning-selector correction.
 
-**Environmental block:** CPU embedding initialization failed in Transformers'
-progress output, through Colorama/ComfyUI-Manager to ComfyUI's logger flush
-(`OSError: [Errno 22] Invalid argument`). The host subsequently retained a
-pending test workflow without a running workflow. HTTP responsiveness alone
-does not establish executor health. No automatic restart or launcher change
-was performed; recover the host's output/execution environment with owner
-authorization before resuming queued acceptance.
+The installed executor passed **26 scenarios / 33 mock requests**; preview host
+checks and typed host checks passed. The installed HTTP fixture passed **31
+scenarios / 61 requests**, followed by a capability matrix of **63 scenarios /
+135 requests**, covering all nine Agent registration/protocol combinations,
+three images, and JSON behavior. These are loopback-mock results, not evidence
+that a real provider implements constrained decoding.
 
-Remaining installed-host checks, using only disposable sessions and synthetic
-fixtures:
+Browser acceptance verified connected multiline prompt/system/schema controls,
+all three runtime STRING outputs captured at the provider boundary, and local
+widget values retained. Native automatic draft refresh preserved the selected
+session. Runtime output/prompt/schema sentinels and image payloads were absent
+from workflow and draft persistence. Large generated JSON responses (262,183
+bytes) were repeated with Agent/all-config/three-image execution: workflow
+serialization stayed exactly 10,645 bytes, and automatic drafts exactly 12,342
+bytes before/after each run. Preview rendering was capped at 65,536 bytes and
+read-only. After reconnecting all three outputs, save returned HTTP 200; the
+draft was 12,365 bytes, workflow 10,666 bytes, refresh preserved the same
+session reference, all eight links, empty preview and local widget values.
+No global serialization patch or browser-data clearing was used; contexts and
+test-user directories were isolated.
 
-1. **Context integration:** runtime capacity with automatic/smaller/oversized/
-   unknown targets; discovered capacity activating compaction; equivalent final
-   counts plus explicit output reservations; advisory buffer; excessive estimates
-   with management disconnected/disabled/enabled; transformed-request recounting.
-2. **Recovery and accounting:** bounded fixture overflow with protected current
-   files/images and active Agent exchanges, no repeated completed tool effects,
-   unchanged-request avoidance and failed-turn rollback; partial/mixed usage,
-   cache compatibility and anchor invalidation across actual queued executions.
-3. **CPU RAG lifecycle:** successful tolerant-PDF retrieval and source freshness,
-   then repeated separate workflow executions with warmup/intermediate/tail
-   RSS, private-memory, thread/handle and latency samples. Establish boundedness,
-   worker reuse and cache/model lifecycle; failed initialization is not a memory
-   curve. Isolated executor concurrency/cancellation tests are not host evidence.
+Queued acceptance also verified CPU RAG with installed MiniLM-L6-v2 embeddings
+retrieving synthetic Mira/lighthouse evidence and `reference.txt` source (two
+mock generation requests), direct full-document mode (one request), and Agent
+full-document mode (one request). Eight queued Generate turns made ten
+generation requests including one summary; the persisted checkpoint end index
+was 6 (exclusive transcript-message index).
+Direct → agent → direct used the same storage ID, preserved raw history, and
+projected historical native tool calls as text in direct mode without tools.
 
-Still separate: **cross-machine upload** requires a genuinely separate
-controlled computer; a second local browser context is insufficient.
-**Genuine real-provider overflow** requires a safe, authorized provider test;
-fixtures prove error classification/recovery only. **Native allocation
-attribution** is unresolved: dead Python model references do not prove bounded
-native memory. Successful response does not prove unknown backend retention or
-absence of silent context shifting.
+Legacy user-data inventory contained 34 session files; final SHA-256 comparison
+matched exactly. A real LLM provider was
+unavailable (cached localhost endpoints refused connections); no real-provider
+constrained-decoding, full multienvironment, or cross-machine certification is
+claimed. Historical 2026-11-26 results below are retained only as historical
+context, not current node or test counts.
 
-## Current verification evidence and boundaries
+## Historical verification (2026-11-26; superseded)
 
-The final installed-Python gate ran `python -m unittest discover -s tests -q`:
-**561 tests run, 560 passed, 1 opt-in skip**, after the provider error-classifier
-restriction repair. The latest focused structured-output run passed **56 tests**.
-Frontend checks passed **54 tests**; listed-path `compileall` and staged/unstaged
-`git diff --check` passed (Windows line-ending warnings only). The independent
-review findings R001–R005 are resolved.
-
-The isolated mock-provider HTTP fixture passed **63 scenarios / 135 generation
-requests** after the major structured-output repairs. It covered Chat's three
-enforcement choices for schema-free and schema-bearing requests, including a
-connected schema and legacy extractor; Agent's nine registration/protocol
-combinations across schema-free, schema-bearing native/local, and text requests;
-and three protected images on every request. The HTTP run predates only the
-latest unsupported-error classifier tightening, so it is not evidence for that
-specific fallback classification.
-
-The latest classifier restriction was covered by the 56 focused structured
-tests and the final full Python gate above. The actual workflow-host executor
-run passed **28 scenarios / 36 requests** on the current task state.
-`tests/run_typed_host.py` also passed actual V3 executor checks for fixed typed
-slots, integral conversion, blocked unused outputs, and error cases.
-
-Rendered browser acceptance passed in an isolated desktop session
-(`1600×1000`, port 8193). Chat and Agent exposed only `text`/`json`, showed
-the three JSON controls conditionally, and resized correctly; Agent control
-ordering, conditional web controls, and the tooltip were also checked. A
-`STRING` schema input was connected on both nodes. After saving
-`BrowserAcceptanceStructuredConfig`, switching to a blank workflow, and
-reopening the saved workflow, both configurations and schema connections
-remained present. An edited Agent system prompt was saved as a browser
-`localStorage` draft and restored with its config/schema connections after page
-reload. Eight repeated serializations were each 6,064 bytes, and the saved
-workflow API returned HTTP 200. This acceptance covered configuration
-serialization and draft restoration only: no prompt was executed and no
-provider was contacted. Screenshots: `config-controls-wide.png` and
-`config-controls-reopened.png` (acceptance artifacts).
-
-A subsequent rendered-browser check executed the same Chat/Agent graph twice
-against the loopback fixture, with three images and connected schemas. Both
-executions succeeded and each made four generation requests. Serialization
-remained unchanged within each execution: 13,968 bytes for the first and 13,972
-for the second. The only cross-execution changes were intentional prompt spaces;
-ten further serializations stayed at 13,972 bytes. Generated output and
-diagnostics remained runtime data, not serialized widget values.
-
-These fixture results establish request and local-validation behavior, not
-provider constrained-decoding implementation. No real provider was contacted
-for the current acceptance. Historical real-provider observations below are
-retained as historical evidence only and were not rerun for this gate.
+The earlier snapshot reported 561 Python tests (560 passed, one opt-in skip),
+54 frontend checks, and browser acceptance of the then-current separate Chat and
+Agent UI. Those retired-node observations do not describe the current Generate
+interface or current verification totals. The historical CPU RAG initialization
+failure and remaining checks at that time are likewise not current blockers.
 
 Historical real-provider exercise: Strata **0.1.58**, model
 `qwen3.8-flash-next-iq3_s-lowram`, reported **204000**

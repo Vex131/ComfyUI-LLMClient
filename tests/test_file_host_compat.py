@@ -46,11 +46,10 @@ class HostFileCompatibility(unittest.TestCase):
         cls.modules.start()
         try:
             cls.loader = importlib.import_module("file_host_fixture.nodes.rag").LoadDocuments
-            cls.agent = importlib.import_module("file_host_fixture.nodes.agent").LLMAgent
-            cls.chat = importlib.import_module("file_host_fixture.nodes.chat").LLMChat
+            cls.generate = importlib.import_module("file_host_fixture.nodes.generate").LLMGenerate
             cls.rag_config = importlib.import_module("file_host_fixture.nodes.rag").LLMRagConfig
             cls.loader.GET_SCHEMA()
-            cls.agent.GET_SCHEMA()
+            cls.generate.GET_SCHEMA()
             cls.io = io
             tree = ast.parse((HOST / "execution.py").read_text(encoding="utf-8"))
             functions = [node for node in tree.body
@@ -66,7 +65,7 @@ class HostFileCompatibility(unittest.TestCase):
                 "asyncio": asyncio, "is_class": is_class, "make_locked_method_func": make_locked_method_func,
                 "CurrentNodeContext": CurrentNodeContext,
                 "nodes": SimpleNamespace(NODE_CLASS_MAPPINGS={
-                    "LLMLoadDocuments": cls.loader, "LLMAgent": cls.agent}),
+                    "LLMLoadDocuments": cls.loader, "LLMGenerate": cls.generate}),
             }
             exec(compile(ast.Module(body=functions, type_ignores=[]),
                          str(HOST / "execution.py"), "exec"), namespace)
@@ -93,25 +92,26 @@ class HostFileCompatibility(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Conflicting"):
             self.loader.execute(file_path="a", document_path="b")
 
-    def test_agent_alias_link_is_host_typed_and_resolved(self):
+    def test_generate_file_link_is_host_typed_and_resolved(self):
         class Model:
             RETURN_TYPES = ("LLM_PROVIDER",)
         self.host["nodes"].NODE_CLASS_MAPPINGS["Model"] = Model
         # Prevalidated source nodes keep this fixture independent of host execution.
-        for socket in ("files", "documents"):
+        for socket in ("files",):
             prompt = {
                 "1": {"class_type": "LLMLoadDocuments", "inputs": {"file_path": "a.txt"}},
                 "2": {"class_type": "Model", "inputs": {}},
-                "3": {"class_type": "LLMAgent", "inputs": {
-                    "model": ["2", 0], "prompt": "q", "vision": "auto",
-                    "reasoning_effort": "medium", "seed": -1, socket: ["1", 0]}},
+                "3": {"class_type": "LLMGenerate", "inputs": {
+                    "model": ["2", 0], "system_prompt": "", "prompt": "q", "seed": -1,
+                    "output_format": "text", "json_schema": "", "json_enforcement": "auto",
+                    "json_retries": 1, "memory": False, "sessions": "", socket: ["1", 0]}},
             }
             validated = {"1": (True, [], "1"), "2": (True, [], "2")}
             result = asyncio.run(self.host["validate_inputs"]("p", prompt, "3", validated))
             self.assertTrue(result[0], result)
             cache = SimpleNamespace(get_cache=lambda node, _: SimpleNamespace(
                 outputs=[({"file_path": "a.txt"},)]))
-            values, _, _ = self.host["get_input_data"](prompt["3"]["inputs"], self.agent, "3",
+            values, _, _ = self.host["get_input_data"](prompt["3"]["inputs"], self.generate, "3",
                                                         execution_list=cache)
             self.assertEqual(values[socket][0]["file_path"], "a.txt")
             prompt["3"]["inputs"][socket] = ["2", 0]
@@ -132,8 +132,8 @@ class HostFileCompatibility(unittest.TestCase):
         async def exercise():
             cases = [
                 (self.loader, {"file_path": ["a.txt"]}),
-                (self.chat, {"files": [{"file_path": "a.txt"}], "include_workflow_context": [False], "seed": [1]}),
-                (self.agent, {"files": [{"file_path": "a.txt"}], "seed": [1],
+                (self.generate, {"files": [{"file_path": "a.txt"}], "seed": [1]}),
+                (self.generate, {"files": [{"file_path": "a.txt"}], "seed": [1],
                               "agent_config": [{"rag_config": {"embedding_model_path": "model"}}]}),
                 (self.rag_config, {"embedding_model": [{"embedding_model": documents.DIRECT_MODEL,
                                                         "embedding_model_path": "model"}]}),

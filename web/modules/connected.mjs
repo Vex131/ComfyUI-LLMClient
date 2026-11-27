@@ -11,8 +11,10 @@ app.registerExtension({
     nodeCreated(node) {
         if (!node.comfyClass?.startsWith("LLM")) return;
         const fields = (node.inputs || []).flatMap(input => {
-            if (!input.name.endsWith("_input")) return [];
-            const widget = getWidget(node, input.name.slice(0, -6));
+            const native = node.comfyClass === "LLMGenerate" &&
+                ["system_prompt", "prompt"].includes(input.name);
+            if (!native && !input.name.endsWith("_input")) return [];
+            const widget = getWidget(node, native ? input.name : input.name.slice(0, -6));
             if (!widget || !widget.element) return [];
             return [{ input: input.name, widget, hidden: false, saved: null }];
         });

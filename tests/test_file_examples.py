@@ -34,7 +34,7 @@ class FileExampleTests(unittest.TestCase):
                 self.assertEqual(loader["inputs"][0]["name"], "file_path")
                 self.assertEqual(loader["outputs"][0]["name"], "files")
                 for node in nodes.values():
-                    if node["type"] == "LLMAgent":
+                    if node["type"] == "LLMGenerate":
                         self.assertIn("files", [item["name"] for item in node["inputs"]])
                 if "rag" not in name:
                     self.assertNotIn("LLMRagConfig", [node["type"] for node in nodes.values()])

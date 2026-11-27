@@ -42,7 +42,7 @@ def new_session():
 
 def _session_path(kind, identifier):
     owner, session = parse_session(identifier)
-    if kind not in ("chat", "agent"):
+    if kind not in ("chat", "agent", "generate"):
         raise ValueError("Invalid session type.")
     return session_directory() / kind / owner / (session + ".json")
 

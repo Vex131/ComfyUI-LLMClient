@@ -1,7 +1,7 @@
 # Context and conversation memory
 
 This guide describes context accounting, compaction and persisted conversations
-for Chat and Agent. The provider determines actual request usage and capacity;
+for Generate in direct or configured-agent mode. The provider determines actual request usage and capacity;
 local estimates are planning aids, not a universal tokenizer or certified
 preflight.
 
@@ -56,7 +56,7 @@ encoders differ, so this is not an exact multimodal count.
 The normal statistics display contains `Context`, `Steps`, `Input`, `Output`,
 `Reasoning`, `Cache Read`, `Cache Rate`, `Total`, a blank line,
 `TPS`, `PP`, `TTFT` and `Run Time`. It has no provenance/detail lines.
-Chat and Agent omit the `Cache Write` line only from this display; cache-write
+Generate direct and agent paths omit the `Cache Write` line only from this display; cache-write
 values remain in normalized provider usage and machine-readable statistics,
 with cumulative token accounting and cache-rate calculations unchanged.
 `Context` chooses the latest actual completed provider prompt usage first, then
@@ -142,7 +142,7 @@ planning ceiling, not a guarantee that provider output fits.
 
 ### Session operations and commit semantics
 
-Enable **memory** on Chat or Agent to persist/continue a conversation. The session
+Enable **memory** on Generate to persist/continue a conversation. The session
 menu can create a new empty session, select an existing saved session to continue,
 filter the list and delete a saved session after confirmation. A newly created
 session initially appears as **New Session** and receives a timestamp label after
@@ -152,7 +152,7 @@ fork/branch operation and does not copy the selected transcript. To preserve an
 alternative, keep the source session and start a fresh one; there is no
 automatic transcript branch.
 
-Session IDs combine an owner ID and session ID. Duplicate Chat/Agent nodes sharing
+Session IDs combine an owner ID and session ID. Duplicate Generate nodes sharing
 an owner are assigned a new owner to avoid ambiguous ownership. Listing and
 deletion are scoped to the node owner and session kind; a node cannot delete
 another owner's session. Session file operations use an async file lock. After
@@ -170,7 +170,7 @@ checkpoint compatibility, current tool authorization and usage measurement are
 separate contracts; see the distinction below.
 
 Long conversations are not shortened by default. To enable compaction, connect
-**LLM Context Management** to Chat or Agent and enable it. A positive
+**LLM Context Management** to Generate and enable it. A positive
 `max_context` enables proactive threshold planning; the configured buffer can be
 a percentage such as `15%` or a whole-token count above 100. `keep_recent_tokens`
 sets an approximate recent-history target. These are planning controls, not
@@ -217,9 +217,9 @@ providers.
 ### Workflow context, inspection and compatibility
 
 Workflow inspection and automatic workflow context are independent, opt-in
-features. `inspect_workflow_tool` permits the Agent to request an inspection;
-`include_workflow_context` attaches one compact snapshot to Chat or Agent Config.
-Both are off by default. The automatic snapshot is a deterministic suffix on
+features. `inspect_workflow_tool` on Agent Config permits the Agent to request
+an inspection; `include_workflow_context` on Context Management attaches one
+compact snapshot to Generate. Both are off by default. The automatic snapshot is a deterministic suffix on
 the effective system message (or the system message when none was supplied).
 It is not a synthetic user turn and is not stored in transcript, widget text or
 compaction checkpoint. Dynamic context is not persisted or summarized.
@@ -245,8 +245,8 @@ compatible token accounting. A legacy combined policy signature can be
 invalidated once conservatively while raw transcript content is retained.
 
 On the current ComfyUI executor, graph data is unavailable during input
-fingerprinting. Opting in to automatic workflow context on Chat, or either
-workflow option on Agent Config, disables cached output reuse for those
+fingerprinting. Opting in to automatic workflow context through Context
+Management or inspection through Agent Config disables cached output reuse for those
 executions. This is not a global fixed-seed cache disable. Without workflow
 options, normal cache behavior remains; a changed system prefix may still affect
 provider-side prompt/KV cache. The targeted Windows Python 3.13.7
@@ -285,9 +285,9 @@ boundary.
 Implementation owners: `core/context.py` (estimation, usage digest and
 compaction), `core/stats.py` (completed usage and display provenance),
 `providers/client.py` (normalization and provider errors), `core/agent/engine.py`
-(Agent generation boundary), and Chat/Agent node orchestration. Offline tests:
+(Agent generation boundary), and `nodes/generate.py` orchestration. Offline tests:
 `tests/test_context.py`, `tests/test_context_corrections.py`,
 `tests/test_agent.py`, `tests/test_agent_policy.py`, and
 `tests/test_memory.py`. For the changed-Python installed-host acceptance cases
 and the explicit environmental boundaries, see
-[Testing: outstanding installed-host acceptance](development/testing.md#outstanding-installed-host-acceptance).
+[Testing: current Generate verification](development/testing.md#current-generate-verification-evidence-and-boundaries).

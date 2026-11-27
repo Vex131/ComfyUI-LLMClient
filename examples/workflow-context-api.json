@@ -1,56 +1,116 @@
 {
   "prompt": {
     "1": {
-      "class_type": "LLMAgent",
+      "class_type": "LLMGenerate",
       "inputs": {
-        "model": ["11", 0],
-        "agent_config": ["10", 0],
+        "system_prompt": "",
         "prompt": "Inspect the model consuming your output, then write one scene prompt for a lighthouse in a storm. Explain your model-specific prompting assumptions.",
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
         "seed": 7,
-        "vision": "auto",
-        "reasoning_effort": "medium"
+        "memory": false,
+        "sessions": "",
+        "model": [
+          "11",
+          0
+        ],
+        "agent_config": [
+          "10",
+          0
+        ]
       }
     },
     "2": {
       "class_type": "CLIPTextEncode",
-      "inputs": { "text": ["1", 0], "clip": ["4", 1] }
+      "inputs": {
+        "text": [
+          "1",
+          0
+        ],
+        "clip": [
+          "4",
+          1
+        ]
+      }
     },
     "3": {
       "class_type": "KSampler",
       "inputs": {
-        "positive": ["2", 0], "negative": ["8", 0], "model": ["4", 0],
-        "latent_image": ["7", 0], "steps": 20, "cfg": 7,
-        "seed": 7, "sampler_name": "euler", "scheduler": "normal", "denoise": 1
+        "positive": [
+          "2",
+          0
+        ],
+        "negative": [
+          "8",
+          0
+        ],
+        "model": [
+          "4",
+          0
+        ],
+        "latent_image": [
+          "7",
+          0
+        ],
+        "steps": 20,
+        "cfg": 7,
+        "seed": 7,
+        "sampler_name": "euler",
+        "scheduler": "normal",
+        "denoise": 1
       }
     },
     "4": {
       "class_type": "CheckpointLoaderSimple",
-      "inputs": { "ckpt_name": "REPLACE_WITH_YOUR_CHECKPOINT.safetensors" }
+      "inputs": {
+        "ckpt_name": "REPLACE_WITH_YOUR_CHECKPOINT.safetensors"
+      }
     },
     "7": {
       "class_type": "EmptyLatentImage",
-      "inputs": { "width": 1024, "height": 1024, "batch_size": 1 }
+      "inputs": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      }
     },
     "8": {
       "class_type": "CLIPTextEncode",
-      "inputs": { "text": "", "clip": ["4", 1] }
+      "inputs": {
+        "text": "",
+        "clip": [
+          "4",
+          1
+        ]
+      }
     },
     "10": {
       "class_type": "LLMAgentConfig",
       "inputs": {
-        "system_prompt": "", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1,
-        "assets_tool": false, "web_tool": false, "tool_mode": "auto",
-        "max_iterations": 6, "inspect_workflow_tool": true,
-        "include_workflow_context": false
+        "assets_tool": false,
+        "web_tool": false,
+        "tool_mode": "auto",
+        "max_iterations": 6,
+        "inspect_workflow_tool": true
       }
     },
     "11": {
       "class_type": "LLMProvider",
-      "inputs": { "base_url": "http://127.0.0.1:8080/v1", "model": "REPLACE_WITH_YOUR_LLM_ID" }
+      "inputs": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "REPLACE_WITH_YOUR_LLM_ID"
+      }
     },
     "20": {
       "class_type": "PreviewAny",
-      "inputs": { "source": ["1", 0] }
+      "inputs": {
+        "source": [
+          "1",
+          0
+        ]
+      }
     }
   }
 }

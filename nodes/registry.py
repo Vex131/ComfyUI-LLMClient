@@ -1,8 +1,7 @@
 """Explicit V3 node catalog. Importing an unrelated class never registers it."""
 
-from .agent import LLMAgent
 from .agent_config import LLMAgentConfig
-from .chat import LLMChat
+from .generate import LLMGenerate
 from .config import LLMModelConfig
 from .context import LLMContextManagement
 from .extract import LLMPatternExtract, LLMTypedPatternExtract
@@ -17,11 +16,10 @@ NODE_CLASSES = (
     LLMProvider,
     LLMModelConfig,
     LLMContextManagement,
-    LLMChat,
+    LLMGenerate,
     LLMAgentConfig,
     LoadDocuments,
     LLMRagConfig,
-    LLMAgent,
     LLMPatternExtract,
     LLMTypedPatternExtract,
     LLMUnload,

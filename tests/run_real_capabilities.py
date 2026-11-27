@@ -56,14 +56,14 @@ async def check(args):
     try:
         # Direct real-provider acceptance has no installed executor progress
         # context. Replace only its UI progress adapter, never the transport.
-        with patch("real_capability_extension.nodes.chat.ComfyAPISync", return_value=MagicMock()):
-            result = await extension.LLMChat.execute(
-                {"base_url": args.base, "model": model}, "",
-                "What is the dominant color of Image 1 and Image 2, in that order? Use lowercase color names.",
-                image=image, vision="enabled", output_format="json", json_schema=schema,
+        with patch("real_capability_extension.core.generation.direct.ComfyAPISync", return_value=MagicMock()):
+            result = await extension.LLMGenerate.execute(
+                {"base_url": args.base, "model": model},
+                prompt="What is the dominant color of Image 1 and Image 2, in that order? Use lowercase color names.",
+                image=image, output_format="json", json_schema=schema,
                 json_enforcement=args.enforcement, json_retries=0,
-                model_config={"timeout_seconds": 180, "max_output_tokens": 512},
-                reasoning_effort="none")
+                model_config={"timeout_seconds": 180, "max_output_tokens": 512,
+                              "vision": "enabled", "reasoning_effort": "none"})
         values = result.result if hasattr(result, "result") else result
         data = json.loads(values[0])
         assert data == {"colors": expected}, "Provider did not identify both images in order"

@@ -51,6 +51,12 @@ storing keys, and do not run untrusted workflows on such a host.
 
 ## Tool authorization and untrusted content
 
+Generate without **LLM Agent Config** uses direct generation: it does not enter
+the tool registry, advertise tools, or receive current tool grants. Connecting
+Agent Config enables the existing agent engine and its configured tool loop;
+schemas and prior transcript events never grant permission. The dispatcher
+rechecks current execution grants and runtime availability for each call.
+
 The Agent's application-authored execution grants—not a model response, tool
 schema, prior transcript, or tool result—decide which regular tools may run.
 `tools/registry.py` checks enabled permissions and runtime availability again at
@@ -58,6 +64,9 @@ dispatch, validates arguments and bounds results. Discovery can inspect the
 available catalog but can invoke only currently authorized regular tools.
 Advertised schemas are not grants. Historical policy/checkpoint data cannot
 authorize a later execution; current registry state governs each call.
+Saved tool calls/results may remain in raw session history and can be projected
+into a later request as historical content. They are not current grants;
+permissions are recalculated independently for each execution.
 
 Treat user prompts, filenames, document contents, retrieved passages, model names,
 asset hints, web responses and workflow data as untrusted data. Direct file
@@ -66,8 +75,9 @@ retrieved passages to generation, but those passages are still sent to the
 selected generation provider and can contain prompt-injection text. Neither can
 grant tools or override application policy.
 
-Workflow inspection (`inspect_workflow_tool`) and automatic workflow context
-(`include_workflow_context`) are separate opt-ins, both off by default. Inspection
+Automatic workflow context (`include_workflow_context`, on Context Management)
+and workflow inspection (`inspect_workflow_tool`, on Agent Config) are separate
+opt-ins, both off by default. Inspection
 returns a bounded sanitized graph projection, not arbitrary prompt/node input,
 credentials, asset descriptions, trigger words or sidecar contents. When either
 feature is enabled, selected inspection data or temporary context is sent to the

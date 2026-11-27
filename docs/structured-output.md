@@ -1,6 +1,6 @@
 # Structured output
 
-Chat and Agent expose the same four controls directly on their configuration.
+Generate exposes these four controls directly on its node.
 `output_format` is `text` (default) or `json`. In JSON mode, a nonempty
 `json_schema` is parsed and enforced; an empty schema means strict JSON parsing
 without schema validation.
@@ -95,7 +95,7 @@ Legacy JSON-encoded-string envelope behavior is retained only when a formal
 schema is supplied and matches the encoded JSON. The envelope is strictly parsed
 before unwrapping, including unselected properties.
 
-For a successful schema-validated response, Chat/Agent `output` remains a
+For a successful schema-validated response, Generate `output` remains a
 STRING containing the provider's JSON text, not a re-serialization of the
 parsed value. Property order, whitespace, Unicode escapes, and floating-point
 lexical forms are retained. The root schema must be an object; it may validate

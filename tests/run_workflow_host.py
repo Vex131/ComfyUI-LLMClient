@@ -37,7 +37,7 @@ async def acceptance(root):
     extension = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = extension
     spec.loader.exec_module(extension)
-    for cls in (extension.LLMAgent, extension.LLMChat, extension.LLMAgentConfig,
+    for cls in (extension.LLMGenerate, extension.LLMAgentConfig, extension.LLMContextManagement,
                 extension.LLMPatternExtract, extension.LLMProvider, WanImageToVideo):
         nodes.NODE_CLASS_MAPPINGS[cls.__name__] = cls
     nodes.NODE_CLASS_MAPPINGS["PreviewAny"] = PreviewAny
@@ -94,7 +94,7 @@ async def acceptance(root):
     async with TestServer(app) as provider_server:
         model = {"base_url": str(provider_server.make_url("/v1")), "model": "acceptance-llm"}
         graph = {
-            "1": {"class_type": "LLMAgent", "inputs": {
+            "1": {"class_type": "LLMGenerate", "inputs": {
                 "model": model, "prompt": "What consumes your output?", "agent_config": ["10", 0],
                 "seed": 7}},
             "2": {"class_type": "LLMPatternExtract", "inputs": {
@@ -106,9 +106,8 @@ async def acceptance(root):
                 "cfg": 7.0, "seed": 1, "sampler_name": "euler", "scheduler": "normal",
                 "denoise": 1.0}},
             "10": {"class_type": "LLMAgentConfig", "inputs": {
-                "system_prompt": "", "output_format": "text",
                 "assets_tool": False, "web_tool": False, "tool_mode": "native",
-                 "max_iterations": 4, "inspect_workflow_tool": True, "include_workflow_context": False}},
+                 "max_iterations": 4, "inspect_workflow_tool": True}},
             "20": {"class_type": "AcceptanceSink", "inputs": {"text": ["1", 0]}},
             "30": {"class_type": "CLIPTextEncode", "inputs": {
                 "text": "UNRELATED_PRIVATE_PROMPT sk-SECRET C:\\private\\document.txt",
@@ -143,9 +142,12 @@ async def acceptance(root):
         graph["50"]["inputs"]["positive"] = ["3", 0]
         await run("C_shared_conditioning", graph, ["moss_image_sft", "sdxl.safetensors"])
         chat_graph = copy.deepcopy(graph)
-        chat_graph["1"] = {"class_type": "LLMChat", "inputs": {
+        chat_graph["1"] = {"class_type": "LLMGenerate", "inputs": {
             "model": model, "system_prompt": "Generic prompt writer", "prompt": "Write a prompt",
-             "seed": 7, "include_workflow_context": True}}
+             "seed": 7, "context_management": ["12", 0]}}
+        chat_graph["12"] = {"class_type": "LLMContextManagement", "inputs": {
+            "max_context": -1, "auto_compaction": False, "buffer": "15%",
+            "keep_recent_tokens": 2048, "include_workflow_context": True}}
         await run("E_chat_auto", chat_graph, ["<workflow_context>", "moss_image_sft"],
                   ["inspect_workflow"])
         video = copy.deepcopy(graph)
@@ -170,7 +172,7 @@ async def acceptance(root):
         workflow = {
             "version": 0.4,
             "nodes": [
-                {"id": 1, "type": "LLMAgent", "mode": 0, "inputs": [],
+                {"id": 1, "type": "LLMGenerate", "mode": 0, "inputs": [],
                  "outputs": [{"name": "output", "type": "STRING", "links": [1]}]},
                 {"id": 2, "type": "LLMPatternExtract", "mode": 0,
                  "inputs": [{"name": "text_input", "type": "STRING", "link": 1}],
@@ -244,13 +246,15 @@ async def acceptance(root):
         from tests.test_workflow_frontend import lora_fixture
         for modes in ((0,), (4,), (2,), (0, 4, 2)):
             lora_graph = copy.deepcopy(restored if modes[0] == 0 else reduced)
-            lora_graph["10"]["inputs"].update(inspect_workflow_tool=False, include_workflow_context=True)
+            lora_graph["10"]["inputs"]["inspect_workflow_tool"] = False
+            lora_graph["12"] = copy.deepcopy(chat_graph["12"])
+            lora_graph["1"]["inputs"]["context_management"] = ["12", 0]
             if modes[0] == 0:
                 lora_graph["7"] = {"class_type": "LoraLoaderModelOnly", "inputs": {
                     "model": ["4", 0], "lora_name": "shared.safetensors", "strength_model": 0.8}}
                 lora_graph["5"]["inputs"]["model"] = ["7", 0]
             snapshot = lora_fixture(modes)
-            snapshot["nodes"][0]["type"] = "LLMAgent"
+            snapshot["nodes"][0]["type"] = "LLMGenerate"
             first = None
             for equivalent in (False, True):
                 if equivalent:
@@ -272,24 +276,17 @@ async def acceptance(root):
                 if first is not None:
                     assert messages == first
                 first = messages
-        legacy = copy.deepcopy(restored)
-        legacy["10"]["inputs"].pop("inspect_workflow_tool")
-        legacy["10"]["inputs"].pop("include_workflow_context")
-        legacy["10"]["inputs"]["workflow_tool"] = True
-        await run("L_legacy_tool_API", legacy, ["moss_image_sft", "inspect_workflow"])
-        legacy["4"]["inputs"]["ckpt_name"] = "flux1-dev.safetensors"
-        await run("L_legacy_tool_fingerprint_invalidation", legacy, ["flux1-dev"],
+        canonical = copy.deepcopy(restored)
+        canonical["4"]["inputs"]["ckpt_name"] = "flux1-dev.safetensors"
+        await run("L_tool_fingerprint_invalidation", canonical, ["flux1-dev", "inspect_workflow"],
                   ["moss_image_sft"])
-        legacy_chat = copy.deepcopy(chat_graph)
-        legacy_chat["1"]["inputs"].pop("include_workflow_context")
-        legacy_chat["1"]["inputs"]["workflow_context"] = "auto"
-        await run("L_legacy_chat_auto_API", legacy_chat, ["<workflow_context>", "moss_image_sft"])
-        legacy["10"]["inputs"].update(workflow_tool=False, workflow_context="auto")
-        await run("L_legacy_agent_auto_API", legacy, ["<workflow_context>", "flux1-dev"],
+        canonical["10"]["inputs"]["inspect_workflow_tool"] = False
+        canonical["12"] = copy.deepcopy(chat_graph["12"])
+        canonical["1"]["inputs"]["context_management"] = ["12", 0]
+        await run("L_agent_auto_API", canonical, ["<workflow_context>", "flux1-dev"],
                   ["inspect_workflow"])
-        legacy["10"]["inputs"].update(inspect_workflow_tool=False, include_workflow_context=False,
-                                      workflow_tool=True)
-        await run("L_canonical_false_API_precedence", legacy, ["What consumes your output?"],
+        canonical["12"]["inputs"]["include_workflow_context"] = False
+        await run("L_awareness_disabled", canonical, ["What consumes your output?"],
                   ["inspect_workflow", "<workflow_context>", "flux1-dev"])
         graph["1"]["inputs"]["prompt"] = "What is two plus two?"
         await run("D_generic_tool_available_not_forced", graph,

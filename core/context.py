@@ -58,7 +58,7 @@ def parse_buffer(value, max_context):
 
 def validate_budget(max_context, max_output_tokens, buffer):
     if isinstance(max_context, bool) or not isinstance(max_context, int) or max_context <= 0:
-        raise ValueError("Set a positive max_context in LLM Model Config.")
+        raise ValueError("Set a positive max_context in LLM Context Management.")
     if isinstance(max_output_tokens, bool) or not isinstance(max_output_tokens, int):
         max_output_tokens = 0
     max_output_tokens = max(0, max_output_tokens)

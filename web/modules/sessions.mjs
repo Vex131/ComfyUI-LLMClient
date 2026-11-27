@@ -7,7 +7,7 @@ export function register(context) {
 app.registerExtension({
     name: "LLMClient.Sessions",
     nodeCreated(node) {
-        if (!["LLMChat", "LLMAgent"].includes(node.comfyClass)) return;
+        if (node.comfyClass !== "LLMGenerate") return;
         if (node._llmSessionWidgetInstalled) return;
         const memory = getWidget(node, "memory");
         const session = getWidget(node, "sessions");
@@ -18,15 +18,43 @@ app.registerExtension({
         const valid = value => /^[0-9a-f]{32}:[0-9a-f]{32}$/.test(value || "");
         session.type = "hidden";
         session.computeSize = () => [0, -4];
+        const ownerInEarlierWorkflow = owner => {
+            const manager = app.extensionManager?.workflow;
+            const active = manager?.activeWorkflow;
+            const open = manager?.openWorkflows;
+            if (!active?.path || !Array.isArray(open)) return false;
+            const index = open.indexOf(active);
+            if (index < 0) return false;
+            return open.slice(0, index).some(workflow => {
+                if (!workflow?.path || workflow.path === active.path) return false;
+                return (workflow.activeState?.nodes || []).some(saved => {
+                    if (saved.type !== "LLMGenerate") return false;
+                    const named = saved.widgets_values_named ??
+                        (!Array.isArray(saved.widgets_values) ? saved.widgets_values : undefined);
+                    return valid(named?.sessions) && named.sessions.startsWith(owner + ":");
+                });
+            });
+        };
         const ensureSession = () => {
-            if (!valid(session.value)) session.value = randomId() + ":" + randomId();
-            const owner = session.value.split(":")[0];
+            const owner = valid(session.value) ? session.value.split(":")[0] : null;
             const nodes = node.graph?._nodes || [];
             const index = nodes.indexOf(node);
-            const duplicate = index >= 0 && nodes.slice(0, index).some(other =>
-                ["LLMChat", "LLMAgent"].includes(other.comfyClass)
+            const duplicate = owner && index >= 0 && nodes.slice(0, index).some(other =>
+                other.comfyClass === "LLMGenerate"
                 && getWidget(other, "sessions")?.value?.startsWith(owner + ":"));
-            if (duplicate) session.value = randomId() + ":" + randomId();
+            if (!owner || duplicate || ownerInEarlierWorkflow(owner)) {
+                // Notify Comfy's change tracker so an isolated owner survives drafts and reload.
+                const canvas = app.canvas;
+                const notify = node.graph && app.graph === node.graph &&
+                    typeof canvas?.emitBeforeChange === "function" &&
+                    typeof canvas?.emitAfterChange === "function";
+                if (notify) canvas.emitBeforeChange();
+                try {
+                    session.value = randomId() + ":" + randomId();
+                } finally {
+                    if (notify) canvas.emitAfterChange();
+                }
+            }
         };
         const newSession = "New Session";
         let entries = [];
@@ -92,13 +120,15 @@ app.registerExtension({
             try {
                 const response = await api.fetchApi("/llmclient/sessions", {
                     method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ kind: node.comfyClass === "LLMChat" ? "chat" : "agent",
+                    body: JSON.stringify({ kind: "generate",
                                            session: selected }),
                 });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || "HTTP " + response.status);
                 if (version !== refreshVersion || session.value !== selected) return;
+                const owner = selected.split(":")[0];
                 entries = (data.sessions || []).filter(item => valid(item.id)
+                    && item.id.startsWith(owner + ":")
                     && Number.isFinite(item.created_at) && item.created_at > 0 && item.created_at < 253402300800
                     && Number.isFinite(item.updated_at)).map(item => ({ ...item, saved: true }));
                 if (!entries.some(item => item.id === selected)) {
@@ -186,7 +216,7 @@ app.registerExtension({
                         try {
                             const response = await api.fetchApi("/llmclient/sessions/delete", {
                                 method: "POST", headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ kind: node.comfyClass === "LLMChat" ? "chat" : "agent",
+                                body: JSON.stringify({ kind: "generate",
                                                        session: session.value, target: entry.id }),
                             });
                             const data = await response.json();

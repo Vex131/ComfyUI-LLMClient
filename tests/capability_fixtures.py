@@ -54,6 +54,24 @@ def register(nodes):
         def execute(cls):
             return io.NodeOutput(SCHEMA)
 
+    class GenerateRuntimeString(io.ComfyNode):
+        @classmethod
+        def define_schema(cls):
+            return io.Schema(node_id="GenerateRuntimeString",
+                             inputs=[io.Combo.Input("kind", options=["system", "prompt", "schema"],
+                                                    default="prompt"),
+                                     io.Int.Input("seed", default=1, min=0, max=2147483647)],
+                             outputs=[io.String.Output("value")])
+
+        @classmethod
+        def execute(cls, kind, seed):
+            sentinel = "GENERATE_RUNTIME_{}_{}".format(kind.upper(), seed)
+            if kind == "schema":
+                return io.NodeOutput(json.dumps({"type": "object", "description": sentinel}))
+            if kind == "prompt":
+                sentinel += " GENERATE_DRAFT_LARGE"
+            return io.NodeOutput(sentinel)
+
     class CapabilityLegacySink(io.ComfyNode):
         @classmethod
         def define_schema(cls):
@@ -68,9 +86,11 @@ def register(nodes):
     CapabilityImages.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     CapabilitySink.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     CapabilitySchema.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
+    GenerateRuntimeString.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     CapabilityLegacySink.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     nodes.NODE_CLASS_MAPPINGS.update(CapabilityImages=CapabilityImages, CapabilitySink=CapabilitySink,
-                                     CapabilitySchema=CapabilitySchema, CapabilityLegacySink=CapabilityLegacySink)
+                                     CapabilitySchema=CapabilitySchema, CapabilityLegacySink=CapabilityLegacySink,
+                                     GenerateRuntimeString=GenerateRuntimeString)
 
 
 def delta(body):

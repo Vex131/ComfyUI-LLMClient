@@ -17,6 +17,10 @@ async def check(base):
         client_id = uuid.uuid4().hex
         async with session.ws_connect(base + "/ws?clientId=" + client_id) as ws:
             async def run(label, graph):
+                graph["2"]["inputs"] = {
+                    "system_prompt": "", "prompt": "", "output_format": "text", "json_schema": "",
+                    "json_enforcement": "auto", "json_retries": 1, "seed": -1,
+                    "memory": False, "sessions": "", **graph["2"]["inputs"]}
                 async with session.get(base + "/acceptance/requests") as response:
                     before = len(await response.json())
                 async with session.post(base + "/prompt", json={"client_id": client_id, "prompt": graph}) as response:
@@ -52,10 +56,10 @@ async def check(base):
             model = {"base_url": base + "/acceptance/v1", "model": "acceptance-llm"}
             chat = {
                 "1": {"class_type": "CapabilityImages", "inputs": {"count": 3}},
-                "2": {"class_type": "LLMChat", "inputs": {
+                "2": {"class_type": "LLMGenerate", "inputs": {
                     "model": model, "prompt": "CAPABILITY_BATCH", "system_prompt": "",
-                    "image": ["1", 0], "vision": "enabled", "model_config": {"image_max_size": 10},
-                    "seed": 7, "reasoning_effort": "medium",
+                    "image": ["1", 0], "model_config": {"image_max_size": 10, "vision": "enabled"},
+                    "seed": 7,
                     "output_format": "json", "json_schema": SCHEMA, "json_enforcement": "local"}},
                 "4": {"class_type": "LLMTypedPatternExtract", "inputs": {
                     "text": "", "text_input": ["2", 0], "mode": "json",
@@ -98,13 +102,12 @@ async def check(base):
             for strategy in ("dynamic", "static", "discovery"):
                 for protocol in ("native", "json", "auto"):
                     graph = copy.deepcopy(chat)
-                    graph["2"] = {"class_type": "LLMAgent", "inputs": {
-                        "model": model, "prompt": "CAPABILITY_BATCH", "image": ["1", 0], "vision": "enabled",
-                        "seed": 7, "reasoning_effort": "medium",
-                        "model_config": {"image_max_size": 10}, "agent_config": ["3", 0]}}
+                    graph["2"] = {"class_type": "LLMGenerate", "inputs": {
+                        "model": model, "prompt": "CAPABILITY_BATCH", "image": ["1", 0],
+                        "seed": 7, "model_config": {"image_max_size": 10, "vision": "enabled"},
+                        "agent_config": ["3", 0], "output_format": "json", "json_schema": SCHEMA,
+                        "json_enforcement": "native", "json_retries": 0}}
                     graph["3"] = {"class_type": "LLMAgentConfig", "inputs": {
-                        "system_prompt": "", "output_format": "json",
-                        "json_schema": SCHEMA, "json_enforcement": "native", "json_retries": 0,
                         "assets_tool": False, "web_tool": False, "inspect_workflow_tool": True,
                         "tool_registration": strategy, "tool_mode": protocol, "max_iterations": 6}}
                     calls = await run("agent_{}_{}_images_tools_schema".format(strategy, protocol), graph)
@@ -120,13 +123,13 @@ async def check(base):
                                for m in calls[-1]["messages"])
                     # A valid tool-phase answer still requires native tools-off generation.
                     local = copy.deepcopy(graph)
-                    local["3"]["inputs"]["json_enforcement"] = "local"
+                    local["2"]["inputs"]["json_enforcement"] = "local"
                     calls = await run("agent_{}_{}_images_tools_local".format(strategy, protocol), local)
                     assert len(calls) == 2, (strategy, protocol, len(calls))
                     assert all("response_format" not in call for call in calls)
                     for enforcement in ("local", "native", "auto"):
                         free = copy.deepcopy(graph)
-                        free["3"]["inputs"].update(json_schema="", json_enforcement=enforcement)
+                        free["2"]["inputs"].update(json_schema="", json_enforcement=enforcement)
                         calls = await run("agent_{}_{}_free_{}".format(strategy, protocol, enforcement), free)
                         native_free = enforcement == "native"
                         assert len(calls) == (3 if native_free else 2), (strategy, protocol, enforcement)
@@ -137,7 +140,7 @@ async def check(base):
                             assert "tools" not in calls[-1]
                         assert "single valid JSON value" in calls[0]["messages"][0]["content"]
                     text_agent = copy.deepcopy(graph)
-                    text_agent["3"]["inputs"].update(output_format="text", json_schema="invalid schema",
+                    text_agent["2"]["inputs"].update(output_format="text", json_schema="invalid schema",
                                                     json_enforcement="native")
                     calls = await run("agent_{}_{}_text".format(strategy, protocol), text_agent)
                     assert all("response_format" not in call for call in calls)

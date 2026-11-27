@@ -9,9 +9,7 @@ app.registerExtension({
     nodeCreated(node) {
         if (node.comfyClass !== "LLMAgentConfig") return;
         const widgets = node.widgets || [];
-        const order = ["system_prompt", "output_format", "json_schema", "json_enforcement",
-            "json_retries", "include_workflow_context",
-            "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
+        const order = ["tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
             "web_tool", "allow_local_web", "max_iterations"];
         const ordered = order.map(name => getWidget(node, name)).filter(Boolean);
         const slots = widgets.map((widget, index) => ordered.includes(widget) ? index : -1)
@@ -56,7 +54,7 @@ app.registerExtension({
 app.registerExtension({
     name: "LLMClient.JsonControls",
     nodeCreated(node) {
-        if (!["LLMAgentConfig", "LLMChat"].includes(node.comfyClass)) return;
+        if (node.comfyClass !== "LLMGenerate") return;
         const format = getWidget(node, "output_format");
         if (!format) return;
         const fields = ["json_schema", "json_enforcement", "json_retries"]
