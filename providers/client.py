@@ -23,6 +23,10 @@ except ImportError:
 _PRIVATE_HOSTS = ("127.0.0.1", "localhost", "::1")
 _native_instances = OrderedDict()
 _native_results = OrderedDict()
+# Sleep level is not reported by vLLM; remember only operations we initiated.
+_vllm_sleep_levels = {}
+UNLOAD_TIMEOUT = 120
+POLL_INTERVAL = 0.5
 
 
 def validate_request_size(payload):
@@ -283,6 +287,12 @@ async def count_chat(session, base_url, api_key, payload):
         cache_body = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     except (TypeError, ValueError):
         return None
+    if profile == "llamacpp" and instance.get("router"):
+        # Native counting is optional. Do not autoload a cold router model just
+        # for token accounting (the actual inference request will load it).
+        router = _router_states(await _get_json(session, origin_root(base_url) + "/models", _headers(api_key)))
+        if router is None or router.get(model) != "loaded":
+            return None
     if profile == "strata":
         try:
             body = _strata_count_body(body)
@@ -592,6 +602,22 @@ async def _get_json(session, url: str, headers: dict):
         return None
 
 
+def _router_states(data):
+    entries = data.get("data") if isinstance(data, dict) else None
+    if not isinstance(entries, list) or not entries:
+        return None
+    states = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+            return None
+        status = entry.get("status")
+        if not isinstance(status, dict) or status.get("value") not in (
+                "loaded", "unloaded", "loading", "sleeping", "unloading", "downloading", "incomplete"):
+            return None
+        states[entry["id"]] = status["value"]
+    return states
+
+
 async def probe(session, base_url: str, api_key: str) -> dict:
     root = normalize_root(base_url)
     origin = origin_root(base_url)
@@ -642,7 +668,12 @@ async def probe(session, base_url: str, api_key: str) -> dict:
     profile = "generic"
     context = None
     health = await _get_json(session, origin + "/health", headers)
-    props = await _get_json(session, origin + "/props", headers)
+    # The router's native listing is safe even when all models are unloaded.
+    # Do not call /props on a router: it is model-scoped and may autoload.
+    is_strata = isinstance(health, dict) and health.get("service") == "strata"
+    router = None if is_strata else _router_states(
+        await _get_json(session, origin + "/models", headers))
+    props = None if router else await _get_json(session, origin + "/props", headers)
     if isinstance(health, dict) and health.get("service") == "strata":
         profile = "strata"
         if isinstance(props, dict):
@@ -650,6 +681,8 @@ async def probe(session, base_url: str, api_key: str) -> dict:
         if (not context and health.get("model")
                 and any(model["id"] == health["model"] for model in models)):
             context = health.get("max_context")
+    elif router:
+        profile = "llamacpp"
     elif isinstance(props, dict) and (
             "total_n_ctx" in props or "slot_n_ctx" in props or
             (isinstance(props.get("default_generation_settings"), dict)
@@ -679,7 +712,7 @@ async def probe(session, base_url: str, api_key: str) -> dict:
         _bounded_put(_native_instances, key, {"profile": profile, "context": context,
                                              "context_model": health.get("model") if profile == "strata" else None,
                                              "models": tuple(model["id"] for model in models),
-                                             "generation": now, "expires": now + 300})
+                                             "generation": now, "expires": now + 300, "router": bool(router)})
         if profile == "vllm":
             contexts = OrderedDict()
             for entry in entries:
@@ -823,16 +856,67 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
     return text, reasoning
 
 
-async def _post(session, url: str, headers: dict, json_body: dict = None):
+async def _post(session, url: str, headers: dict, json_body: dict = None, read_json=False):
     async with session.post(url, headers=headers, json=json_body, allow_redirects=False) as resp:
         if resp.status in (301, 302, 303, 307, 308):
             raise RuntimeError("HTTP {} redirect from {} not followed for credentialed requests".format(
                 resp.status, url))
         if resp.status != 200:
             raise provider_http_error(resp.status, await resp.text())
+        if read_json:
+            return await resp.json(content_type=None)
+
+
+async def _sleeping(session, origin, headers):
+    data = await _get_json(session, origin + "/is_sleeping", headers)
+    value = data.get("is_sleeping") if isinstance(data, dict) else data
+    return value if isinstance(value, bool) else None
+
+
+async def ensure_vllm_awake(session, base_url, api_key):
+    """Restore only sleep operations whose level is known; never guess level 1."""
+    origin = origin_root(base_url)
+    if origin not in _vllm_sleep_levels:
+        # No management traffic for ordinary providers. Known vLLM servers can
+        # be checked without waking them, including after ComfyUI restarts.
+        try:
+            try:
+                from .. import config
+            except ImportError:
+                import config
+            entry = config.cached_entry(base_url) or config.cached_entry(normalize_root(base_url)) or {}
+        except (ImportError, OSError, ValueError):
+            return
+        if entry.get("profile") != "vllm":
+            return
+        if await _sleeping(session, origin, _headers(api_key)) is True:
+            raise RuntimeError("vLLM is sleeping at an unknown level. Restore it safely or restart vLLM before generating.")
+        return
+    level = _vllm_sleep_levels[origin]
+    headers = _headers(api_key)
+    if level not in (1, 2):
+        raise RuntimeError("Previous vLLM lifecycle operation did not complete. Recover or restart both vLLM and ComfyUI before generating.")
+    if await _sleeping(session, origin, headers) is not True:
+        raise RuntimeError("Cannot confirm vLLM sleep state; recover or restart both vLLM and ComfyUI before generating.")
+    if _vllm_sleep_levels.get(origin) != level:
+        raise RuntimeError("Another vLLM lifecycle operation is in progress; retry after it completes.")
+    # Mark uncertain before any state-changing request (including cancellation).
+    _vllm_sleep_levels[origin] = None
+    if level == 1:
+        await _post(session, origin + "/wake_up", headers)
+    else:
+        await _post(session, origin + "/wake_up?tags=weights", headers)
+        await _post(session, origin + "/collective_rpc", headers, {"method": "reload_weights"})
+        await _post(session, origin + "/wake_up?tags=kv_cache", headers)
+        await _post(session, origin + "/reset_prefix_cache", headers)
+    if await _sleeping(session, origin, headers) is not False:
+        raise RuntimeError("vLLM wake-up was not confirmed; inference blocked.")
+    _vllm_sleep_levels.pop(origin, None)
 
 
 async def unload_command(session, base_url: str, api_key: str, profile: str, mode: str, model_id: str) -> str:
+    if mode not in ("release_all", "offload_vram_to_ram"):
+        raise ValueError("Unknown unload mode: {}. Use release_all or vLLM offload_vram_to_ram.".format(mode))
     capability = CAPABILITIES.get(profile, {}).get("unload")
     if capability is None:
         raise ValueError("Provider '{}' does not expose an unload API".format(profile))
@@ -841,44 +925,52 @@ async def unload_command(session, base_url: str, api_key: str, profile: str, mod
     headers = _headers(api_key)
 
     if capability == "strata":
-        if mode == "offload_vram_to_ram":
-            raise ValueError("Strata cannot offload weights to RAM; use release_all.")
-        if mode == "wake_up":
-            await _post(session, origin + "/load", headers, json_body={})
-            return "Strata model loaded."
         if mode != "release_all":
-            raise ValueError("Unknown unload mode: {}".format(mode))
+            raise ValueError("Strata cannot offload weights to RAM; use release_all.")
         await _post(session, origin + "/unload", headers, json_body={})
         return "Strata model unloaded; it will load again on the next request."
 
     if capability == "sleep":
-        if mode == "offload_vram_to_ram":
-            await _post(session, origin + "/sleep?level=1", headers)
-            return "vLLM sleeping (level 1): weights offloaded to RAM."
-        if mode == "release_all":
-            await _post(session, origin + "/sleep?level=2", headers)
-            return "vLLM sleeping (level 2): weights discarded."
-        await _post(session, origin + "/wake_up", headers)
-        return "vLLM awake: weights restored."
+        level = 1 if mode == "offload_vram_to_ram" else 2
+        sleeping = await _sleeping(session, origin, headers)
+        if sleeping is True:
+            if _vllm_sleep_levels.get(origin) == level:
+                return "vLLM already sleeping at requested level {}.".format(level)
+            raise RuntimeError("vLLM already sleeping at another or unknown level; restore it before changing modes.")
+        if sleeping is not False:
+            raise RuntimeError("vLLM sleep status unavailable. Enable sleep mode and the development API.")
+        if origin in _vllm_sleep_levels:
+            raise RuntimeError("Previous vLLM lifecycle state is uncertain; recover or restart both servers.")
+        _vllm_sleep_levels[origin] = None
+        await _post(session, origin + "/sleep?level={}".format(level), headers)
+        while await _sleeping(session, origin, headers) is not True:
+            await asyncio.sleep(POLL_INTERVAL)
+        _vllm_sleep_levels[origin] = level
+        return ("vLLM sleeping (level 1): weights offloaded to RAM." if level == 1
+                else "vLLM sleeping (level 2): weights discarded.")
 
-    try:
+    if mode != "release_all":
+        raise ValueError("llama.cpp cannot offload weights to RAM; use release_all.")
+
+    async def states():
         async with session.get(origin + "/models", headers=headers, allow_redirects=False) as resp:
-            if resp.status in (301, 302, 303, 307, 308):
-                raise RuntimeError("HTTP {} redirect from {} not followed for credentialed requests".format(
-                    resp.status, origin + "/models"))
-            data = await resp.json() if resp.status == 200 else {}
-    except (aiohttp.ClientConnectorCertificateError, aiohttp.ClientConnectorSSLError):
-        raise
-    except aiohttp.ClientConnectorError:
-        raise provider_connection_error(origin) from None
-    except (aiohttp.ClientError, ValueError):
-        data = {}
-    entries = data.get("data", []) if isinstance(data, dict) else []
-    if not any("status" in entry for entry in entries):
-        raise ValueError("llama.cpp server is not running in router mode (--models-dir), no unload API available")
+            if resp.status != 200:
+                raise provider_http_error(resp.status, await resp.text())
+            result = _router_states(await resp.json(content_type=None))
+        if result is None:
+            raise ValueError("llama.cpp server is not running in router mode, no unload API available")
+        if model_id not in result:
+            raise ValueError("Selected model is not registered on the llama.cpp router: {}".format(model_id))
+        return result[model_id]
 
-    if mode == "wake_up":
-        await _post(session, origin + "/models/load", headers, json_body={"model": model_id})
-        return "llama.cpp model '{}' loaded.".format(model_id)
-    await _post(session, origin + "/models/unload", headers, json_body={"model": model_id})
-    return "llama.cpp model '{}' unloaded.".format(model_id)
+    state = await states()
+    if state == "unloaded":
+        return "llama.cpp model '{}' already unloaded.".format(model_id)
+    if state not in ("loaded", "sleeping"):
+        raise RuntimeError("Cannot unload llama.cpp model while its state is {}.".format(state))
+    result = await _post(session, origin + "/models/unload", headers, {"model": model_id}, read_json=True)
+    if not isinstance(result, dict) or result.get("success") is not True:
+        raise RuntimeError("llama.cpp router did not acknowledge model unload.")
+    while await states() != "unloaded":
+        await asyncio.sleep(POLL_INTERVAL)
+    return "llama.cpp model '{}' unloaded; it will load again on the next request.".format(model_id)

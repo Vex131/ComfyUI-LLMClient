@@ -142,6 +142,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
 
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
     async with aiohttp.ClientSession(timeout=timeout) as session:
+        await client.ensure_vllm_awake(session, base_url, api_key)
         discovery_messages = context.attach_files(
             policy.outbound(execution_context.attach(messages), active_policy), reference)
         if schema:

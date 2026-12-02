@@ -56,7 +56,7 @@ ID: `LLMTypedPatternExtract`. Inputs: multiline `text` (empty), optional connect
 
 ### LLM Unload
 
-ID: `LLMUnload`. Inputs: required `model` (`LLM_PROVIDER`), `mode` (`offload_vram_to_ram` default; `release_all`; `wake_up`), optional `text` STRING. Outputs, in order: `status` STRING and `text` STRING passthrough. Provider support depends on server; operations have a 30-second timeout.
+ID: `LLMUnload`. Inputs: required `model` (`LLM_PROVIDER`), `mode` (`release_all` default; `offload_vram_to_ram` (vLLM only)), optional `text` STRING. Outputs, in order: `status` STRING and `text` STRING passthrough. Provider support depends on server; operations have an internal 120-second deadline. llama.cpp must run in router mode; Strata and llama.cpp reload on inference. vLLM requires the sleep/development API and LLMClient restores a known sleep level before generation. Do not manage vLLM sleep concurrently from other clients; if ComfyUI restarts while vLLM sleeps, or recovery fails, recover or restart the provider before inference. Existing wake-up workflows must remove that node; unsupported offload selections must be explicitly changed to release_all.
 
 ### Free ComfyUI Models
 

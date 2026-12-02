@@ -90,7 +90,7 @@ class ProbeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["profile"], "strata")
         self.assertEqual(result["context"], 4096)
 
-    async def test_strata_unload_and_wake(self):
+    async def test_strata_unload_and_reject_wake(self):
         calls = []
         app = web.Application()
         async def control(request):
@@ -100,11 +100,12 @@ class ProbeTests(unittest.IsolatedAsyncioTestCase):
         app.router.add_post("/load", control)
         async def run(session, base):
             await client.unload_command(session, base, "secret", "strata", "release_all", "m")
-            await client.unload_command(session, base, "secret", "strata", "wake_up", "m")
+            with self.assertRaisesRegex(ValueError, "Unknown unload mode"):
+                await client.unload_command(session, base, "secret", "strata", "wake_up", "m")
             with self.assertRaisesRegex(ValueError, "cannot offload"):
                 await client.unload_command(session, base, "secret", "strata", "offload_vram_to_ram", "m")
         await _with_server(app, run)
-        self.assertEqual(calls, [("/unload", {}, "Bearer secret"), ("/load", {}, "Bearer secret")])
+        self.assertEqual(calls, [("/unload", {}, "Bearer secret")])
 
     async def test_probe_preserves_only_advertised_reasoning_modes(self):
         app = web.Application()
@@ -522,6 +523,7 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
 
         app = web.Application()
         app.router.add_post("/sleep", sleep_handler)
+        app.router.add_get("/is_sleeping", lambda request: web.json_response({"is_sleeping": bool(calls)}))
 
         async def run(session, base):
             return await client.unload_command(session, base, "", "vllm", "offload_vram_to_ram", "m")
@@ -537,6 +539,7 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
             raise web.HTTPFound("http://127.0.0.1:1/elsewhere")
 
         app.router.add_post("/sleep", sleep_handler)
+        app.router.add_get("/is_sleeping", lambda request: web.json_response({"is_sleeping": False}))
 
         async def run(session, base):
             with self.assertRaises(RuntimeError) as ctx:

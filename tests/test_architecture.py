@@ -53,6 +53,7 @@ class CompatibilityImports(unittest.TestCase):
             ("get", "/llmclient/embedding-models"),
             ("post", "/llmclient/embedding-models/download"),
             ("post", "/llmclient/test"),
+            ("post", "/llmclient/unload-options"),
             ("post", "/llmclient/reasoning-options"),
             ("get", "/llmclient/secrets/status"),
             ("post", "/llmclient/secrets/llm"),

@@ -64,6 +64,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     api_key = client.resolve_key(base_url)
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
     async with aiohttp.ClientSession(timeout=timeout) as session:
+        await client.ensure_vllm_awake(session, base_url, api_key)
         # Discover serving metadata even when this representation cannot be
         # natively counted (for example an image on a text-only count API).
         await client.count_chat(session, base_url, api_key, dict(
