@@ -13,7 +13,7 @@ test("entry registers every feature once and host discovers only the entry", () 
     assert.deepEqual(imports.slice().sort(), files.slice().sort());
     const names = [];
     loadUI({ app: { registerExtension: extension => names.push(extension.name) }, api: {} });
-    assert.equal(names.length, 16);
+    assert.equal(names.length, 17);
     assert.equal(new Set(names).size, names.length);
     assert.deepEqual(fs.readdirSync("web").filter(f => path.extname(f) === ".js"), ["llmclient.js"]);
 });

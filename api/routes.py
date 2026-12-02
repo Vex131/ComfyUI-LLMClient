@@ -105,6 +105,16 @@ async def test_connection(request: web.Request) -> web.Response:
     return web.json_response(result)
 
 
+@PromptServer.instance.routes.post("/llmclient/unload-options")
+async def unload_options(request: web.Request) -> web.Response:
+    body = await request.json()
+    base_url = body.get("base_url")
+    entry = config.cached_entry(base_url) if isinstance(base_url, str) else None
+    profile = (entry or {}).get("profile", "generic")
+    modes = ["release_all", "offload_vram_to_ram"] if profile == "vllm" else ["release_all"]
+    return web.json_response({"modes": modes})
+
+
 @PromptServer.instance.routes.post("/llmclient/reasoning-options")
 async def reasoning_options(request: web.Request) -> web.Response:
     body = await request.json()

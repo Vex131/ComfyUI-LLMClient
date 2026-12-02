@@ -46,6 +46,70 @@ function applyExtractLabels(node, text = getWidget(node, "patterns")?.value) {
 }
 
 app.registerExtension({
+    name: "LLMClient.UnloadModes",
+    nodeCreated(node) {
+        if (node.comfyClass !== "LLMUnload") return;
+        const mode = getWidget(node, "mode");
+        if (!mode) return;
+        let sequence = 0;
+        let removed = false;
+        const refresh = async () => {
+            const current = ++sequence;
+            const graph = node.graph;
+            const input = node.inputs?.find(input => input.name === "model");
+            const link = input?.link != null ? graph?.links?.[input.link] : null;
+            const provider = link && graph?.getNodeById(link.origin_id);
+            const base_url = getWidget(provider, "base_url")?.value;
+            let modes = ["release_all"];
+            if (base_url) {
+                try {
+                    const response = await api.fetchApi("/llmclient/unload-options", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ base_url }),
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.modes?.includes("offload_vram_to_ram")) modes.push("offload_vram_to_ram");
+                    }
+                } catch (error) {
+                    console.warn("Unable to load unload modes:", error);
+                }
+            }
+            if (removed || current !== sequence) return;
+            // Do not silently replace an existing unsupported or legacy selection.
+            if (mode.value && !modes.includes(mode.value)) modes.push(mode.value);
+            mode.options = mode.options || {};
+            mode.options.values = modes;
+            node.setDirtyCanvas?.(true, true);
+        };
+        const schedule = () => { ++sequence; setTimeout(refresh, 0); };
+        for (const name of ["onConnectionsChange", "onConfigure"]) {
+            const original = node[name];
+            node[name] = function (...args) {
+                const result = original?.apply(this, args);
+                schedule();
+                return result;
+            };
+        }
+        const originalCallback = mode.callback;
+        mode.callback = function (...args) {
+            const result = originalCallback?.apply(this, args);
+            schedule();
+            return result;
+        };
+        window?.addEventListener?.("llmclient-provider-changed", schedule);
+        const originalRemoved = node.onRemoved;
+        node.onRemoved = function (...args) {
+            removed = true;
+            ++sequence;
+            window?.removeEventListener?.("llmclient-provider-changed", schedule);
+            return originalRemoved?.apply(this, args);
+        };
+        schedule();
+    },
+});
+
+app.registerExtension({
     name: "LLMClient.FreeModels",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMFreeComfyModels") return;

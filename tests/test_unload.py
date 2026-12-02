@@ -1,4 +1,5 @@
 import asyncio
+import math
 import importlib.util
 from pathlib import Path
 import sys
@@ -28,9 +29,12 @@ def load_unload():
     modules["comfy_api.latest"].io = io
     modules["unload_test_package.nodes.provider"].LLMProviderType = SimpleNamespace(Input=field)
     config = modules["unload_test_package.config"]
-    config.cached_entry = MagicMock(return_value={"profile": "vllm"})
+    config.cached_entry = MagicMock(return_value={"profile": "generic"})
+    config.update_cache = MagicMock()
     client = modules["unload_test_package.providers.client"]
     client.resolve_key = MagicMock(return_value="")
+    client.UNLOAD_TIMEOUT = 120
+    client.probe = AsyncMock(return_value={"ok": True, "profile": "llamacpp", "models": []})
     client.unload_command = AsyncMock(return_value="unloaded")
     spec = importlib.util.spec_from_file_location(
         "unload_test_package.nodes.unload",
@@ -58,6 +62,9 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
     def test_schema_preserves_existing_sockets(self):
         schema = self.module.LLMUnload.define_schema()
         self.assertEqual([item.name for item in schema.inputs], ["model", "mode", "text"])
+        self.assertEqual(schema.inputs[1].options, ["release_all", "offload_vram_to_ram"])
+        self.assertEqual(schema.inputs[1].default, "release_all")
+        self.assertTrue(math.isnan(self.module.LLMUnload.fingerprint_inputs()))
         text = schema.inputs[-1]
         self.assertTrue(text.optional)
         self.assertTrue(text.force_input)
@@ -69,6 +76,7 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         finish = asyncio.Event()
 
         async def unload(*args):
+            self.assertEqual(args[3], "llamacpp")
             self.assertEqual(args[4], "release_all")
             started.set()
             await finish.wait()
@@ -85,12 +93,12 @@ class UnloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, ("finished", text))
         self.client.unload_command.assert_awaited_once()
 
-    async def test_old_calls_and_wake_up_need_no_text(self):
-        for mode in ("offload_vram_to_ram", "wake_up"):
+    async def test_release_and_offload_need_no_text(self):
+        for mode in ("release_all", "offload_vram_to_ram"):
             with self.subTest(mode=mode):
                 result = await self.module.LLMUnload.execute(self.model, mode)
                 self.assertEqual(result, ("unloaded", ""))
-                self.assertEqual(self.module.aiohttp.ClientSession.call_args.kwargs["timeout"].total, 30)
+                self.assertEqual(self.module.aiohttp.ClientSession.call_args.kwargs["timeout"].total, 120)
 
     async def test_failure_does_not_return_passthrough(self):
         self.client.unload_command.side_effect = RuntimeError("unload failed")

@@ -38,7 +38,7 @@ class LLMProvider(io.ComfyNode):
     @classmethod
     async def execute(cls, base_url, model) -> io.NodeOutput:
         provider = {"base_url": base_url, "model": model}
-        if config.cached_entry(base_url) is None:
+        if (config.cached_entry(base_url) or {}).get("profile", "generic") == "generic":
             key = client.resolve_key(base_url)
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
                 result = await client.probe(session, base_url, key)
