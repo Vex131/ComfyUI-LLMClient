@@ -59,8 +59,9 @@ optional schema, `json_enforcement=auto|native|local` (default `auto`), and
 empty schema uses strict JSON parsing only. See [Structured output](docs/structured-output.md).
 
 Model Config defaults: temperature/top_p/top_k/max_output_tokens `-1`,
-reasoning effort `medium`, timeout 300 seconds, vision `auto`, max images 8,
-image max size 0, labels enabled. Context Management defaults to unknown
+timeout 300 seconds. Generate owns reasoning effort (`default` omits the provider override)
+and image labels (enabled for multi-image batches). Vision is automatic; resize large images
+upstream using ComfyUI image nodes. Context Management defaults to unknown
 capacity (`max_context=-1`), compaction off, 15% planning buffer, and 2048
 recent tokens. Capacity discovery remains active when compaction is off; the
 buffer is not a hard limit. See [Context and memory](docs/context-and-memory.md).

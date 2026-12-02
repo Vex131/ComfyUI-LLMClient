@@ -112,51 +112,67 @@ app.registerExtension({
         if (node.comfyClass === "LLMContextManagement") {
             const defaults = Object.fromEntries((node.widgets || []).map(w => [w.name, w.value]));
             const enabled = getWidget(node, "auto_compaction");
-            const recent = getWidget(node, "keep_recent_tokens");
-            const originalType = recent?.type, originalSize = recent?.computeSize;
-            const originalDisplay = recent?.element?.style.display;
-            const refreshRecent = () => {
-                if (!enabled || !recent || recent.type?.startsWith("converted-widget")) return;
-                const linked = node.inputs?.some(input =>
-                    (input.widget?.name || input.name) === "keep_recent_tokens" && input.link != null);
-                const visible = !!enabled.value && !linked;
-                recent.type = visible ? originalType : "hidden";
-                recent.computeSize = visible ? originalSize : () => [0, -4];
-                if (recent.element) recent.element.style.display = visible ? originalDisplay : "none";
+            const fields = ["buffer", "keep_recent_tokens"].map(name => getWidget(node, name)).filter(Boolean)
+                .map(widget => ({ widget, type: widget.type, size: widget.computeSize, display: widget.element?.style.display }));
+            const order = ["max_context", "include_workflow_context", "auto_compaction", "buffer", "keep_recent_tokens"];
+            const ordered = order.map(name => getWidget(node, name)).filter(Boolean);
+            const slots = (node.widgets || []).flatMap((w, i) => ordered.includes(w) ? [i] : []);
+            slots.forEach((slot, i) => { node.widgets[slot] = ordered[i]; });
+            const refreshRecent = (resize = false) => {
+                if (!enabled) return;
+                let delta = 0;
+                for (const field of fields) {
+                    const { widget } = field;
+                    if (widget.type?.startsWith("converted-widget")) continue;
+                    const linked = node.inputs?.some(input =>
+                        (input.widget?.name || input.name) === widget.name && input.link != null);
+                    const visible = !!enabled.value && !linked;
+                    if ((widget.type !== "hidden") !== visible)
+                        delta += (visible ? 1 : -1) * ((field.size?.call(widget, node.size?.[0])?.[1] ?? 20) + 4);
+                    widget.type = visible ? field.type : "hidden";
+                    widget.hidden = !visible;
+                    (widget.options ||= {}).hidden = !visible;
+                    widget.computeSize = visible ? field.size : () => [0, -4];
+                    if (widget.element) widget.element.style.display = visible ? field.display : "none";
+                }
+                if (resize && delta && node.size && node.setSize) node.setSize([node.size[0], node.size[1] + delta]);
                 node.setDirtyCanvas?.(true, true);
             };
             if (enabled) {
                 const callback = enabled.callback;
                 enabled.callback = function (...args) {
                     const result = callback?.apply(this, args);
-                    refreshRecent();
+                    refreshRecent(true);
                     return result;
                 };
             }
             const connected = node.onConnectionsChange;
             node.onConnectionsChange = function (...args) {
                 const result = connected?.apply(this, args);
-                refreshRecent();
+                refreshRecent(true);
                 return result;
             };
             refreshRecent();
             const configured = node.onConfigure;
             node.onConfigure = function (info, ...args) {
                 const result = configured?.call(this, info, ...args);
-                if (info?.properties?.llmclient_context_layout !== 1) {
-                    const oldNames = ["enabled", "strategy", "buffer", "keep_recent_tokens"];
+                if (info?.properties?.llmclient_context_layout !== 2) {
+                    const version = info?.properties?.llmclient_context_layout;
+                    const oldNames = version === 1 ? ["max_context", "auto_compaction", "buffer", "keep_recent_tokens", "include_workflow_context"] : ["enabled", "strategy", "buffer", "keep_recent_tokens"];
                     const positional = Array.isArray(info?.widgets_values) ? info.widgets_values : [];
                     const ambiguous = (info?.inputs || []).some(input => input.widget && input.link != null);
-                    const values = Object.fromEntries(ambiguous ? [] : oldNames.flatMap((name, i) =>
+                    const values = Object.fromEntries(ambiguous && positional.length !== oldNames.length ? [] : oldNames.flatMap((name, i) =>
                         i < positional.length ? [[name, positional[i]]] : []));
                     Object.assign(values, !Array.isArray(info?.widgets_values) ? info?.widgets_values : {},
                         info?.widgets_values_named);
                     for (const [name, fallback] of Object.entries(defaults)) {
                         const widget = getWidget(node, name);
-                        if (widget) widget.value = (name === "auto_compaction" ? values.enabled : values[name]) ?? fallback;
+                        if (widget) widget.value = (name === "auto_compaction" ? values.auto_compaction ?? values.enabled : values[name]) ?? fallback;
                     }
                     node.properties ||= {};
-                    node.properties.llmclient_legacy_context = {
+                    if (version === 1 && ambiguous && positional.length !== oldNames.length)
+                        node.properties.llmclient_legacy_context_v1 = { widgets_values: positional, inputs: info.inputs };
+                    if (version !== 1 && !node.properties.llmclient_legacy_context) node.properties.llmclient_legacy_context = {
                         values, inputs: (info?.inputs || []).filter(input =>
                             ["enabled", "strategy"].includes(input.widget?.name || input.name) ||
                             (input.widget && input.link != null)),
@@ -170,12 +186,12 @@ app.registerExtension({
                     }
                 }
                 node.properties ||= {};
-                node.properties.llmclient_context_layout = 1;
+                node.properties.llmclient_context_layout = 2;
                 refreshRecent();
                 return result;
             };
             node.properties ||= {};
-            node.properties.llmclient_context_layout = 1;
+            node.properties.llmclient_context_layout = 2;
             return;
         }
         if (node.comfyClass === "LLMAgentConfig") {

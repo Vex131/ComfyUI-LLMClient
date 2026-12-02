@@ -79,6 +79,7 @@ app.registerExtension({
             }
             node.setDirtyCanvas?.(true, true);
         };
+        node._llmRefreshJsonControls = refresh;
         const callback = format.callback;
         format.callback = function (...args) {
             const height = () => fields.reduce((sum, field) =>

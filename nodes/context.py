@@ -11,11 +11,11 @@ class LLMContextManagement(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 io.Int.Input("max_context", default=-1, min=-1, max=10000000),
+                io.Boolean.Input("include_workflow_context", default=False),
                 io.Boolean.Input("auto_compaction", default=False),
                 io.String.Input("buffer", default="15%",
                                 tooltip="Below 100 means percent, optionally with %; above 100 means tokens."),
                 io.Int.Input("keep_recent_tokens", default=2048, min=0, max=1000000),
-                io.Boolean.Input("include_workflow_context", default=False),
             ],
             outputs=[LLMContextManagementType.Output("context_management")],
         )

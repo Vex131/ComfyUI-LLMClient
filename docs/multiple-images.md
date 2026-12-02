@@ -11,18 +11,7 @@ batch, or retries a rejected batch with fewer images.
 
 ## Settings
 
-Optional **LLM Model Config** settings apply to both nodes:
-
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `max_images` | 8 | Client safety limit, 1–32; not a provider capability claim |
-| `image_max_size` | 0 | Maximum transmitted longest edge; 0 preserves dimensions |
-| `image_labels` | true | Add `Image 1`, `Image 2`, … before images in multi-image batches |
-
-Resizing preserves aspect ratio, uses Pillow Lanczos resampling and never
-upscales. Images are PNG-encoded deterministically using the existing float
-to uint8 truncation convention. Encoding does not mutate the input. Only the
-current image is transferred to CPU; the service does not retain GPU tensors.
+**LLM Generate** exposes `image_labels` (true by default) when its IMAGE input is connected. Labels are inserted only for multi-image batches. Images are sent at their supplied resolution; resize upstream with ComfyUI image nodes when necessary. Images are PNG-encoded deterministically using the existing float-to-uint8 convention. Encoding does not mutate the input; only the current image is transferred to CPU.
 
 The input contract is nonempty `[batch, height, width, channels]` floating-point
 data with finite values in `[0,1]`. Supported channel counts are 1, 3 and 4.
@@ -32,17 +21,16 @@ Malformed input fails before inference.
 
 These limits are checked separately from context capacity:
 
-* 32 million original pixels per image;
-* 64 million original pixels per batch;
-* 24 MiB base64-encoded bytes per image;
-* 48 MiB aggregate base64-encoded bytes per current batch;
+* 32 images per current batch;
 * 128 MiB serialized outbound request, including history and other attachments;
 * 128 MiB serialized session storage.
 
-The original-pixel limits apply **before resizing**, so oversized source
-tensors cannot evade resource bounds. Errors identify the failing limit.
-Reduce image count or configure a smaller `image_max_size` for transport
-limits; reduce the original tensor size for original-pixel limits.
+There is no fixed pixel-dimension or megapixel ceiling. The aggregate encoded
+image data is checked against the outbound request byte budget before sending;
+the full serialized request (including history) is checked separately. The
+provider determines visual token consumption and supported image dimensions.
+Very large images may still exceed transport, memory, or provider limits.
+Errors identify the failing resource; resize upstream only if necessary.
 
 ## Capability and context
 
@@ -51,11 +39,7 @@ optional supplied schema; structured-output settings do not
 change image batching, context protection, or provider capability requirements.
 See [Structured output](structured-output.md) for JSON behavior and constraints.
 
-`vision=disable` rejects connected images. `auto` rejects known text-only
-models; unknown capabilities remain unknown, not confirmed vision support.
-`enabled` overrides a known text-only designation but cannot give the server
-vision capabilities. The **LLM Model Config** `max_images` client limit applies
-to the current image batch. When reliable provider `max_images` metadata is
+Vision is automatic: known text-only models reject connected images; unknown capabilities allow the provider to decide. The internal 32-image safety limit applies to the current batch. When reliable provider `max_images` metadata is
 available, it is checked against the complete prepared outgoing history plus
 current attachments—not only the current batch. If that count cannot be
 preflighted, it remains unavailable so ordinary old-history compaction can

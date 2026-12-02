@@ -17,6 +17,8 @@ app.registerExtension({
                                           value => value.toString(16).padStart(2, "0")).join("");
         const valid = value => /^[0-9a-f]{32}:[0-9a-f]{32}$/.test(value || "");
         session.type = "hidden";
+        session.hidden = true;
+        (session.options ||= {}).hidden = true;
         session.computeSize = () => [0, -4];
         const ownerInEarlierWorkflow = owner => {
             const manager = app.extensionManager?.workflow;
@@ -103,16 +105,11 @@ app.registerExtension({
             refresh();
             node.setDirtyCanvas(true, true);
         }, { values: [], serialize: false });
-        selector.computeSize = () => [0, 20];
+        selector.computeSize = () => [0, memory.value ? 20 : -4];
         selector.type = memory.value ? "combo" : "hidden";
-        node.addCustomWidget({
-            name: "session_layout_space",
-            type: "custom",
-            value: null,
-            options: { serialize: false },
-            computeSize: () => [0, memory.value ? -4 : 20],
-            draw() {},
-        });
+        selector.hidden = !memory.value;
+        (selector.options ||= {}).hidden = !memory.value;
+        selector.serialize = false;
         const refresh = async () => {
             if (!memory.value || !valid(session.value)) return;
             const selected = session.value;
@@ -263,7 +260,13 @@ app.registerExtension({
                 ++menuVersion;
                 closeMenu();
             }
-            selector.type = memory.value ? "combo" : "hidden";
+            const visible = memory.value === true;
+            const wasVisible = selector.type === "combo";
+            selector.type = visible ? "combo" : "hidden";
+            selector.hidden = !visible;
+            (selector.options ||= {}).hidden = !visible;
+            if (visible !== wasVisible && node.size && node.setSize)
+                node.setSize([node.size[0], node.size[1] + (visible ? 24 : -24)]);
             node.setDirtyCanvas(true, true);
         };
         const previous = memory.callback;

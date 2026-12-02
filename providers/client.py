@@ -735,7 +735,7 @@ def build_chat_payload(model: str, messages: list, sampling: dict = None, seed: 
         max_output = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
         if max_output >= 0:
             payload["max_tokens"] = max_output
-        if sampling.get("reasoning_effort"):
+        if sampling.get("reasoning_effort") and sampling["reasoning_effort"] != "default":
             payload["reasoning_effort"] = sampling["reasoning_effort"]
     if seed >= 0:
         payload["seed"] = seed

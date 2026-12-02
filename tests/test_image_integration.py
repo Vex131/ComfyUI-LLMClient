@@ -83,6 +83,23 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(picture.getpixel((0, 0))[0], (0, 127, 255)[i % 3])
         self.assertNotIn("base64", str(body["messages"][0]) if body["messages"][0]["role"] == "system" else "")
 
+    async def test_generate_default_reasoning_and_original_dimensions_for_large_batch(self):
+        batch = np.zeros((9, 20, 40, 3), np.float32)
+        node = self.nodes["generate"].LLMGenerate
+        await node.execute(self.model, prompt="compare", image=batch, image_labels=False)
+        body = self.requests[-1]
+        self.assertNotIn("reasoning_effort", body)
+        parts = body["messages"][-1]["content"]
+        self.assertEqual([p["text"] for p in parts if p["type"] == "text"], ["compare"])
+        attached = [p for p in parts if p["type"] == "image_url"]
+        self.assertEqual(len(attached), 9)
+        for item in attached:
+            picture = Image.open(io.BytesIO(base64.b64decode(item["image_url"]["url"].split(",")[1])))
+            self.assertEqual(picture.size, (40, 20))
+        await node.execute(self.model, prompt="compare", image=self.batch, reasoning_effort="high")
+        self.assertEqual(self.requests[-1]["reasoning_effort"], "high")
+        self.assertIn("Image 1", json.dumps(self.requests[-1]))
+
     async def test_chat_three_images_files_memory_reopen(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(memory, "session_directory", return_value=Path(directory)), \

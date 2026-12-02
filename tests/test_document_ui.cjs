@@ -133,21 +133,17 @@ test("folder upload and advertised reasoning controls", async () => {
     const provider = makeNode("LLMProvider", [
         { name: "base_url", value: "http://localhost" }, { name: "model", value: "m" },
     ]);
-    const config = makeNode("LLMModelConfig", [{ name: "reasoning_effort", value: "custom" }]);
-    const generate = makeNode("LLMGenerate", []);
-    generate.inputs = [{ name: "model", link: 1 }, { name: "model_config", link: 2 }];
-    config.outputs = [{ name: "model_config", links: [2] }];
-    config.graph = { links: { 1: { origin_id: 2 }, 2: { target_id: 3, target_slot: 1 } },
-        getNodeById: id => ({ 2: provider, 3: generate })[id] };
-    extensions.find(e => e.name === "LLMClient.ReasoningModes").nodeCreated(config);
+    const generate = makeNode("LLMGenerate", [{ name: "reasoning_effort", value: "custom", type: "text" }]);
+    generate.inputs = [{ name: "model", link: 1 }];
+    generate.graph = { links: { 1: { origin_id: 2 } }, getNodeById: () => provider };
+    extensions.find(e => e.name === "LLMClient.ReasoningModes").nodeCreated(generate);
     await new Promise(resolve => setTimeout(resolve, 10));
-    const selector = config.widgets.find(w => w.name === "provider_reasoning_modes");
-    assert.ok(selector);
-    assert.equal(config.widgets[0].value, "custom");
-    assert.equal(selector.serialize, false);
-    assert.equal(selector.options.serialize, false);
+    const selector = generate.widgets[0];
+    assert.equal(selector.type, "combo");
+    assert.equal(selector.value, "custom");
+    assert.equal(generate.widgets.length, 1);
     selector.callback("high");
-    assert.equal(config.widgets[0].value, "high");
+    assert.equal(selector.value, "high");
 });
 
 test("existing downloaded-model selections migrate to the single menu entry", async () => {
@@ -303,7 +299,7 @@ test("sessions are generated per node and the menu hides when memory is off", as
     const spacer = first.widgets.find(w => w.name === "session_layout_space");
     assert.equal(menu.type, "combo");
     assert.equal(menu.computeSize()[1], 20);
-    assert.equal(spacer.computeSize()[1], -4);
+    assert.equal(spacer, undefined);
     const second = node();
     second.widgets[1].value = first.widgets[1].value;
     second.widgets[0].value = true;
@@ -312,8 +308,8 @@ test("sessions are generated per node and the menu hides when memory is off", as
     first.widgets[0].value = false;
     first.widgets[0].callback();
     assert.equal(menu.type, "hidden");
-    assert.equal(menu.computeSize()[1], 20);
-    assert.equal(spacer.computeSize()[1], 20);
+    assert.equal(menu.computeSize()[1], -4);
+    assert.equal(spacer, undefined);
     extensions.find(e => e.name === "LLMClient.Sessions").nodeCreated(first);
     assert.equal(first.widgets.filter(w => w.name === "session_menu").length, 1);
 });
@@ -442,7 +438,7 @@ test("model config restores v2 timeout and output and preserves removed limits",
     assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 900);
     assert.equal(widgets.find(w => w.name === "max_output_tokens").value, 200);
     assert.equal(node.properties.llmclient_legacy_model_config.values.max_tokens, 123);
-    assert.equal(node.properties.llmclient_model_config_layout, 5);
+    assert.equal(node.properties.llmclient_model_config_layout, 6);
 });
 
 test("new model config leaves output limit at -1", () => {

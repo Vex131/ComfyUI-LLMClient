@@ -526,8 +526,8 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         timeout = next(field for field in fields if field.name == "timeout_seconds")
         self.assertEqual(timeout.display_name, "timeout")
         self.assertEqual(timeout.default, 300)
-        self.assertEqual([field.name for field in fields[-4:]],
-                         ["max_images", "vision", "image_max_size", "image_labels"])
+        self.assertEqual([field.name for field in fields],
+                         ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"])
         self.assertEqual(node.execute(-1, -1, -1, -1)[0]["timeout_seconds"], 300)
         configured = node.execute(timeout_seconds=900)[0]
         self.assertEqual(configured["timeout_seconds"], 900)
