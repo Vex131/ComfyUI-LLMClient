@@ -54,16 +54,23 @@ class ImageTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     images.encode_batch(batch)
 
-    def test_count_pixels_payload_and_configuration_limits(self):
+    def test_count_payload_and_configuration_limits(self):
         with self.assertRaisesRegex(ValueError, "3 images.*2"):
             images.encode_batch(self.batch(), {"max_images": 2})
         for key, value in (("max_images", 33), ("max_images", True),
                            ("image_max_size", -1), ("image_labels", "yes")):
             with self.assertRaises(ValueError):
                 images.encode_batch(self.batch(), {key: value})
-        for name in ("MAX_PIXELS", "MAX_BATCH_PIXELS", "MAX_IMAGE_BYTES", "MAX_BATCH_BYTES"):
-            with patch.object(images, name, 1), self.assertRaisesRegex(ValueError, "pixels|payload"):
+        for name in ("MAX_REQUEST_BYTES",):
+            with patch.object(images, name, 1), self.assertRaisesRegex(ValueError, "payload"):
                 images.encode_batch(self.batch())
+
+    def test_large_images_have_no_fixed_pixel_ceiling(self):
+        # 40 MP each, 80 MP aggregate; both former limits would reject this.
+        batch = np.broadcast_to(np.float32(0.5), (2, 5000, 8000, 1))
+        parts, meta = images.encode_batch(batch)
+        self.assertEqual([m["transmitted"] for m in meta], [[8000, 5000], [8000, 5000]])
+        self.assertEqual(len(parts), 4)
 
     def test_capability_known_unknown_and_overrides(self):
         batch = self.batch()

@@ -20,18 +20,26 @@ class LLMGenerate(io.ComfyNode):
             inputs=[
                 LLMProviderType.Input("model"),
                 LLMModelConfigType.Input("model_config", optional=True),
-                LLMContextManagementType.Input("context_management", optional=True),
                 LLMAgentConfigType.Input("agent_config", optional=True),
-                io.String.Input("system_prompt", multiline=True, default=""),
-                io.String.Input("prompt", multiline=True, default=""),
+                LLMContextManagementType.Input("context_management", optional=True),
+                io.String.Input("system_prompt", multiline=True, default="", socketless=True),
+                io.String.Input("prompt", multiline=True, default="", socketless=True),
                 io.Image.Input("image", optional=True),
                 LLMDocumentsType.Input("files", optional=True),
+                io.String.Input("system_prompt_input", display_name="system_prompt", optional=True, force_input=True,
+                                tooltip="Connected system prompt overrides the local editor."),
+                io.String.Input("prompt_input", display_name="prompt", optional=True, force_input=True,
+                                tooltip="Connected prompt overrides the local editor."),
+                io.String.Input("reasoning_effort", default="default",
+                                tooltip="Default leaves reasoning effort to the provider; custom provider values are accepted."),
+                io.Int.Input("seed", default=-1, min=-1, max=2147483647,
+                             control_after_generate=True, advanced=True),
+                io.Boolean.Input("image_labels", default=True,
+                                 tooltip="Label images in multi-image batches as Image 1, Image 2, etc."),
                 io.Combo.Input("output_format", options=["text", "json"], default="text"),
                 io.String.Input("json_schema", multiline=True, default=""),
                 io.Combo.Input("json_enforcement", options=["auto", "native", "local"], default="auto"),
                 io.Int.Input("json_retries", default=1, min=0, max=3),
-                io.Int.Input("seed", default=-1, min=-1, max=2147483647,
-                             control_after_generate=True, advanced=True),
                 io.Boolean.Input("memory", default=False),
                 io.String.Input("sessions", default="", advanced=True),
             ],
@@ -44,12 +52,19 @@ class LLMGenerate(io.ComfyNode):
     async def execute(cls, model, model_config=None, context_management=None, agent_config=None,
                       system_prompt="", prompt="", image=None, files=None, output_format="text",
                       json_schema="", json_enforcement="auto", json_retries=1,
-                      seed=-1, memory=False, sessions=""):
+                      seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
+                      system_prompt_input=None, prompt_input=None):
+        if system_prompt_input is not None:
+            system_prompt = system_prompt_input
+        if prompt_input is not None:
+            prompt = prompt_input
         if agent_config is not None and not isinstance(agent_config, dict):
             raise ValueError("Invalid LLM Agent Config.")
         sampling, management = preparation.settings(model_config, context_management)
         schema = structured_output.settings(output_format, json_schema, json_enforcement, json_retries)
-        reasoning = (sampling.get("reasoning_effort") or "").strip() or "medium"
+        reasoning = (reasoning_effort or "").strip() or "default"
+        sampling["reasoning_effort"] = reasoning
+        sampling["image_labels"] = image_labels
         run_stats = stats.RunStats(sampling["max_context"], context.model_scope(model, reasoning))
         sig = preparation.signature(model, sampling, management, agent_config, system_prompt,
                                     output_format, json_schema, json_enforcement, json_retries)

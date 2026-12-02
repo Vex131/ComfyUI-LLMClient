@@ -236,50 +236,10 @@
           "link": null
         },
         {
-          "name": "reasoning_effort",
-          "type": "STRING",
-          "widget": {
-            "name": "reasoning_effort"
-          },
-          "link": null
-        },
-        {
           "name": "timeout_seconds",
           "type": "INT",
           "widget": {
             "name": "timeout_seconds"
-          },
-          "link": null
-        },
-        {
-          "name": "vision",
-          "type": "COMBO",
-          "widget": {
-            "name": "vision"
-          },
-          "link": null
-        },
-        {
-          "name": "max_images",
-          "type": "INT",
-          "widget": {
-            "name": "max_images"
-          },
-          "link": null
-        },
-        {
-          "name": "image_max_size",
-          "type": "INT",
-          "widget": {
-            "name": "image_max_size"
-          },
-          "link": null
-        },
-        {
-          "name": "image_labels",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "image_labels"
           },
           "link": null
         }
@@ -295,7 +255,7 @@
         }
       ],
       "properties": {
-        "llmclient_model_config_layout": 5,
+        "llmclient_model_config_layout": 6,
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
         "Node name for S&R": "LLMModelConfig"
@@ -305,24 +265,14 @@
         0.9,
         -1,
         384,
-        "medium",
-        300,
-        "auto",
-        8,
-        0,
-        true
+        300
       ],
       "widgets_values_named": {
         "temperature": 0.5,
         "top_p": 0.9,
         "top_k": -1,
         "max_output_tokens": 384,
-        "reasoning_effort": "medium",
-        "timeout_seconds": 300,
-        "vision": "auto",
-        "max_images": 8,
-        "image_max_size": 0,
-        "image_labels": true
+        "timeout_seconds": 300
       }
     },
     {
@@ -463,14 +413,14 @@
           "link": 4
         },
         {
-          "name": "context_management",
-          "type": "LLM_CONTEXT_MANAGEMENT",
-          "link": null
-        },
-        {
           "name": "agent_config",
           "type": "LLM_AGENT_CONFIG",
           "link": 5
+        },
+        {
+          "name": "context_management",
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
         },
         {
           "name": "image",
@@ -483,18 +433,38 @@
           "link": 2
         },
         {
-          "name": "system_prompt",
+          "name": "system_prompt_input",
+          "type": "STRING",
+          "link": null,
+          "label": "system_prompt"
+        },
+        {
+          "name": "prompt_input",
+          "type": "STRING",
+          "link": null,
+          "label": "prompt"
+        },
+        {
+          "name": "reasoning_effort",
           "type": "STRING",
           "widget": {
-            "name": "system_prompt"
+            "name": "reasoning_effort"
           },
           "link": null
         },
         {
-          "name": "prompt",
-          "type": "STRING",
+          "name": "seed",
+          "type": "INT",
           "widget": {
-            "name": "prompt"
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "name": "image_labels",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "image_labels"
           },
           "link": null
         },
@@ -527,14 +497,6 @@
           "type": "INT",
           "widget": {
             "name": "json_retries"
-          },
-          "link": null
-        },
-        {
-          "name": "seed",
-          "type": "INT",
-          "widget": {
-            "name": "seed"
           },
           "link": null
         },
@@ -583,29 +545,33 @@
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
         "Node name for S&R": "LLMGenerate",
-        "llmclient_generate_layout": 1
+        "llmclient_generate_layout": 2
       },
       "widgets_values": [
         "Search the supplied documents first. Ground every answer in the source and distinguish uncertainty.",
         "Summarize the key points in the supplied document and cite the relevant passages.",
+        "medium",
+        -1,
+        "randomize",
+        true,
         "text",
         "",
         "auto",
         1,
-        -1,
-        "randomize",
         false,
         ""
       ],
       "widgets_values_named": {
         "system_prompt": "Search the supplied documents first. Ground every answer in the source and distinguish uncertainty.",
         "prompt": "Summarize the key points in the supplied document and cite the relevant passages.",
+        "reasoning_effort": "medium",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "image_labels": true,
         "output_format": "text",
         "json_schema": "",
         "json_enforcement": "auto",
         "json_retries": 1,
-        "seed": -1,
-        "control_after_generate": "randomize",
         "memory": false,
         "sessions": ""
       }
@@ -687,7 +653,7 @@
       5,
       0,
       6,
-      3,
+      2,
       "LLM_AGENT_CONFIG"
     ],
     [

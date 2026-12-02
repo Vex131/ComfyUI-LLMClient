@@ -69,72 +69,81 @@ test("legacy agent v5 saves moved settings and links without shifting current to
     assert.equal(node.properties.llmclient_agent_config_layout, 6);
 });
 
-test("legacy model positional context is preserved and not interpreted as output limit", () => {
+test("legacy model positional context and timeout are preserved without shifting fields", () => {
     const ext = extensions();
-    const names = ["temperature", "top_p", "top_k", "max_output_tokens", "reasoning_effort",
-        "timeout_seconds", "vision", "max_images", "image_max_size", "image_labels"];
-    const defaults = [-1, -1, -1, -1, "medium", 300, "auto", 8, 0, true];
-    const node = { comfyClass: "LLMModelConfig", widgets: names.map((n, i) => widget(n, defaults[i])),
-        properties: {}, addWidget(type, name, value) {
-            const w = { type, name, value }; this.widgets.push(w); return w;
-        } };
+    const names = ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"];
+    const node = { comfyClass: "LLMModelConfig", widgets: names.map(n => widget(n, -1)), properties: {} };
     ext["LLMClient.ModelConfigLayout"].nodeCreated(node);
-    const info = { properties: { llmclient_model_config_layout: 4 },
-        widgets_values: [0.7, 0.9, 30, 8192, 512, -1, 8, 0, true, 900],
-        inputs: [{ name: "max_context", link: 44 }] };
-    info.widgets_values.forEach((value, i) => { node.widgets[i].value = value; });
-    node.onConfigure(info);
-    assert.deepEqual(node.widgets.map(w => w.name), names);
-    assert.equal(node.widgets[3].value, 512);
-    assert.equal(node.widgets[4].value, "medium");
-    assert.equal(node.widgets[5].value, 900);
+    node.onConfigure({ properties: { llmclient_model_config_layout: 4 },
+        widgets_values: [0.7, 0.9, 30, 8192, 512, -1, 8, 0, true, 900], inputs: [{name:"max_context", link:44}] });
+    assert.deepEqual(node.widgets.map(w => w.value), [0.7, 0.9, 30, 512, 900]);
     assert.equal(node.properties.llmclient_legacy_model_config.values.max_context, 8192);
     assert.equal(node.properties.llmclient_legacy_model_config.inputs[0].link, 44);
 });
 
-test("model config reorders actual required-before-optional host widgets canonically", () => {
+test("model config reorders required-before-optional host widgets canonically", () => {
     const ext = extensions();
-    const host = ["temperature", "top_p", "top_k", "reasoning_effort", "timeout_seconds",
-        "vision", "max_output_tokens", "max_images", "image_max_size", "image_labels"];
-    const canonical = ["temperature", "top_p", "top_k", "max_output_tokens", "reasoning_effort",
-        "timeout_seconds", "vision", "max_images", "image_max_size", "image_labels"];
+    const host = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens"];
+    const canonical = ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"];
     const node = { comfyClass: "LLMModelConfig", widgets: host.map(name => widget(name, name)), properties: {} };
     ext["LLMClient.ModelConfigLayout"].nodeCreated(node);
     assert.deepEqual(node.widgets.map(w => w.name), canonical);
-    assert.deepEqual(node.widgets.map(w => w.value), canonical);
-    assert.equal(node.properties.llmclient_model_config_layout, 5);
+    assert.equal(node.properties.llmclient_model_config_layout, 6);
 });
 
-test("context migration preserves old settings and linked fields, hides only compaction control", () => {
+test("context v1 migrates by name and both compaction fields hide without losing their values", () => {
     const ext = extensions();
     const names = ["max_context", "auto_compaction", "buffer", "keep_recent_tokens", "include_workflow_context"];
     const defaults = [-1, false, "15%", 2048, false];
-    const node = { comfyClass: "LLMContextManagement",
-        widgets: names.map((name, i) => widget(name, defaults[i])), properties: {},
-        inputs: [{ name: "enabled", widget: { name: "enabled" }, link: 77 }],
-        setDirtyCanvas() {}, addWidget(type, name, value) {
-            const w = { type, name, value }; this.widgets.push(w); return w;
-        } };
+    const node = { comfyClass: "LLMContextManagement", widgets: names.map((n,i)=>widget(n,defaults[i])),
+        properties:{}, inputs:[], setDirtyCanvas() {} };
     ext["LLMClient.WorkflowMigration"].nodeCreated(node);
-    assert.equal(node.widgets[3].type, "hidden");
-    assert.equal(node.widgets[2].type, "text");
-    const info = { properties: {}, inputs: structuredClone(node.inputs),
-        widgets_values: [true, "compaction", "20%", 1024],
-        widgets_values_named: { enabled: true, strategy: "compaction", buffer: "20%", keep_recent_tokens: 1024 } };
-    info.widgets_values.forEach((value, i) => { node.widgets[i].value = value; });
-    node.onConfigure(info);
-    assert.deepEqual(node.widgets.map(w => w.name), names);
-    assert.deepEqual(node.widgets.map(w => w.value), [-1, true, "20%", 1024, false]);
-    assert.equal(node.widgets[3].type, "text");
-    assert.equal(node.properties.llmclient_legacy_context.inputs[0].link, 77);
-    assert.equal(node.properties.llmclient_legacy_context.values.strategy, "compaction");
-    assert.deepEqual(node.inputs, info.inputs);
-    node.widgets[1].value = false; node.widgets[1].callback();
-    assert.equal(node.widgets[3].type, "hidden");
-    assert.equal(node.widgets[3].value, 1024);
-    assert.equal(node.widgets[2].type, "text");
-    node.widgets[1].value = true; node.widgets[1].callback();
-    assert.equal(node.widgets[3].type, "text");
+    const get = n => node.widgets.find(w => w.name === n);
+    assert.equal(get("buffer").type, "hidden");
+    assert.equal(get("buffer").hidden, true);
+    assert.equal(get("buffer").options.hidden, true);
+    assert.equal(get("keep_recent_tokens").type, "hidden");
+    node.onConfigure({properties:{llmclient_context_layout:1},widgets_values:[4096,true,"20%",1024,true]});
+    assert.deepEqual(node.widgets.map(w=>w.name),["max_context","include_workflow_context","auto_compaction","buffer","keep_recent_tokens"]);
+    assert.deepEqual(node.widgets.map(w=>w.value),[4096,true,true,"20%",1024]);
+    assert.equal(get("buffer").type,"text");
+    get("auto_compaction").value=false; get("auto_compaction").callback();
+    assert.equal(get("buffer").type,"hidden");
+    assert.equal(get("keep_recent_tokens").type,"hidden");
+    assert.equal(get("keep_recent_tokens").value,1024);
+    assert.equal(get("buffer").value,"20%");
+});
+
+test("v5 model values migrate into each old Generate without overwriting explicit new fields", async () => {
+    const ext = extensions();
+    const config = { comfyClass:"LLMModelConfig", properties:{}, widgets:["temperature","top_p","top_k","max_output_tokens","timeout_seconds"].map(n=>widget(n,-1)) };
+    ext["LLMClient.ModelConfigLayout"].nodeCreated(config);
+    config.onConfigure({properties:{llmclient_model_config_layout:5},widgets_values:[0.7,0.9,30,512,"high",900,"auto",8,1024,false]});
+    assert.deepEqual(config.widgets.map(w=>w.value),[0.7,0.9,30,512,900]);
+    assert.equal(config.properties.llmclient_moved_model_settings.values.image_max_size,1024);
+    const fields = {system_prompt:"",prompt:"",reasoning_effort:"default",seed:-1,control_after_generate:"randomize",image_labels:true,output_format:"text",json_schema:"",json_enforcement:"auto",json_retries:1,memory:false,sessions:""};
+    const make = named => {
+        const node = { comfyClass:"LLMGenerate",properties:{},widgets:Object.entries(fields).map(([n,v])=>widget(n,v)),inputs:[{name:"model_config",link:1},{name:"image",link:null}],graph:{links:{1:{origin_id:2}},getNodeById:()=>config},setDirtyCanvas(){} };
+        ext["LLMClient.GenerateLayout"].nodeCreated(node);
+        node.onConfigure({properties:{llmclient_generate_layout:1},widgets_values:["sys","user","json","schema","local",3,7,"fixed",true,"saved"],widgets_values_named:named});
+        return node;
+    };
+    const a=make({}), b=make({reasoning_effort:"low",image_labels:true});
+    await new Promise(resolve=>setTimeout(resolve,10));
+    const get=(n,k)=>n.widgets.find(w=>w.name===k);
+    assert.equal(get(a,"reasoning_effort").value,"high");
+    assert.equal(get(a,"image_labels").value,false);
+    assert.equal(get(a,"seed").value,7);
+    assert.equal(get(a,"output_format").value,"json");
+    assert.equal(get(a,"sessions").value,"saved");
+    assert.equal(get(b,"reasoning_effort").value,"low");
+    assert.equal(get(b,"image_labels").value,true);
+    assert.equal(get(a,"image_labels").type,"hidden");
+    a.inputs[1].link=44; a.onConnectionsChange(1,1,true);
+    assert.equal(get(a,"image_labels").type,"text");
+    a.inputs[1].link=null; a.onConnectionsChange(1,1,false);
+    assert.equal(get(a,"image_labels").type,"hidden");
+    assert.equal(get(a,"image_labels").value,false);
 });
 
 test("linked legacy widget makes positional data ambiguous and retains it without reinterpretation", () => {
@@ -272,9 +281,9 @@ test("distinct native workflow tabs fork copied owners and notify the change tra
 
 // Metadata from a previously migrated workflow must not recreate UI notices.
 for (const [comfyClass, extension, marker, version, legacyKey, names] of [
-    ["LLMModelConfig", "LLMClient.ModelConfigLayout", "llmclient_model_config_layout", 5,
+    ["LLMModelConfig", "LLMClient.ModelConfigLayout", "llmclient_model_config_layout", 6,
         "llmclient_legacy_model_config", ["temperature", "max_output_tokens"]],
-    ["LLMContextManagement", "LLMClient.WorkflowMigration", "llmclient_context_layout", 1,
+    ["LLMContextManagement", "LLMClient.WorkflowMigration", "llmclient_context_layout", 2,
         "llmclient_legacy_context", ["max_context", "auto_compaction", "keep_recent_tokens"]],
     ["LLMAgentConfig", "LLMClient.WorkflowMigration", "llmclient_agent_config_layout", 6,
         "llmclient_legacy_agent_config", ["tool_registration", "tool_mode"]],
@@ -294,4 +303,43 @@ for (const [comfyClass, extension, marker, version, legacyKey, names] of [
     assert.deepEqual(node.widgets.map(w => w.name), names);
     assert.deepEqual(node.properties[legacyKey], legacy);
     assert.equal(node.properties[marker], version);
+});
+
+test("Generate restores explicit prompt sockets and keeps connected legacy slots and drafts", () => {
+    const ext = extensions();
+    const node = { comfyClass: "LLMGenerate", properties: {},
+        widgets: [widget("system_prompt", "system draft"), widget("prompt", "user draft")],
+        inputs: [{ name: "model", link: 2 }, { name: "system_prompt", widget: { name: "system_prompt" }, link: 41 }],
+        addInput(name, type, options) { this.inputs.push({ name, type, link: null, ...options }); },
+        setDirtyCanvas() {} };
+    ext["LLMClient.ConnectedText"].nodeCreated(node);
+    ext["LLMClient.GenerateLayout"].nodeCreated(node);
+    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null]]);
+    assert.equal(node.widgets[0].options.hidden, true);
+    node.inputs[1].link = null; node.onConnectionsChange(1, 1, false);
+    assert.equal(node.widgets[0].hidden, false);
+    assert.equal(node.widgets[0].value, "system draft");
+    node.inputs[2].link = 42; node.onConnectionsChange(1, 2, true);
+    assert.equal(node.widgets[1].hidden, true);
+    node.onConfigure({ properties: { llmclient_generate_layout: 2 } });
+    assert.equal(node.inputs.length, 3);
+    assert.equal(node.widgets[1].value, "user draft");
+});
+
+test("Generate orders image labels before memory and restores optional-last v2 values", () => {
+    const ext = extensions();
+    const names = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions", "image_labels", "session_menu"];
+    const values = ["sys", "user", "high", 77, "fixed", "json", "schema", "local", 2, true, "saved", false];
+    const node = { comfyClass: "LLMGenerate", properties: {}, widgets: names.map(name => widget(name, null)),
+        inputs: [{ name: "image", link: 1 }], setDirtyCanvas() {} };
+    ext["LLMClient.GenerateLayout"].nodeCreated(node);
+    node.onConfigure({ properties: { llmclient_generate_layout: 2 }, widgets_values: values });
+    const get = name => node.widgets.find(w => w.name === name);
+    for (let i = 0; i < values.length; i++) assert.equal(get(names[i]).value, values[i]);
+    assert.ok(node.widgets.indexOf(get("image_labels")) < node.widgets.indexOf(get("memory")));
+    assert.equal(node.widgets.at(-1).name, "session_menu");
+    assert.equal(get("image_labels").options.hidden, false);
+    node.inputs[0].link = null; node.onConnectionsChange(1, 0, false);
+    assert.equal(get("image_labels").hidden, true);
+    assert.equal(get("image_labels").options.hidden, true);
 });

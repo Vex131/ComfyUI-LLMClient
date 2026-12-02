@@ -2,39 +2,83 @@
   "prompt": {
     "1": {
       "class_type": "LLMProvider",
-      "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "REPLACE_WITH_YOUR_LLM_ID"}
+      "inputs": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "REPLACE_WITH_YOUR_LLM_ID"
+      }
     },
     "2": {
       "class_type": "LLMModelConfig",
       "inputs": {
-        "temperature": -1.0, "top_p": -1.0, "top_k": -1, "max_output_tokens": 1024,
-        "reasoning_effort": "medium", "timeout_seconds": 300, "vision": "auto",
-        "max_images": 8, "image_max_size": 0, "image_labels": true
+        "temperature": -1.0,
+        "top_p": -1.0,
+        "top_k": -1,
+        "max_output_tokens": 1024,
+        "timeout_seconds": 300
       }
     },
     "3": {
       "class_type": "LLMContextManagement",
       "inputs": {
-        "max_context": -1, "auto_compaction": false, "buffer": "15%",
-        "keep_recent_tokens": 2048, "include_workflow_context": true
+        "max_context": -1,
+        "auto_compaction": false,
+        "buffer": "15%",
+        "keep_recent_tokens": 2048,
+        "include_workflow_context": true
       }
     },
     "4": {
       "class_type": "LLMAgentConfig",
       "inputs": {
-        "tool_registration": "dynamic", "tool_mode": "auto", "assets_tool": false,
-        "inspect_workflow_tool": true, "web_tool": false, "allow_local_web": false, "max_iterations": 6
+        "tool_registration": "dynamic",
+        "tool_mode": "auto",
+        "assets_tool": false,
+        "inspect_workflow_tool": true,
+        "web_tool": false,
+        "allow_local_web": false,
+        "max_iterations": 6
       }
     },
     "5": {
       "class_type": "LLMGenerate",
       "inputs": {
-        "model": ["1", 0], "model_config": ["2", 0], "context_management": ["3", 0], "agent_config": ["4", 0],
-        "system_prompt": "", "prompt": "Inspect this workflow when relevant and explain the connected LLM configuration.",
-        "output_format": "text", "json_schema": "", "json_enforcement": "auto",
-        "json_retries": 1, "seed": 7, "memory": false, "sessions": ""
+        "model": [
+          "1",
+          0
+        ],
+        "model_config": [
+          "2",
+          0
+        ],
+        "context_management": [
+          "3",
+          0
+        ],
+        "agent_config": [
+          "4",
+          0
+        ],
+        "system_prompt": "",
+        "prompt": "Inspect this workflow when relevant and explain the connected LLM configuration.",
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "seed": 7,
+        "memory": false,
+        "sessions": "",
+        "reasoning_effort": "medium",
+        "image_labels": true
       }
     },
-    "6": {"class_type": "LLMTextPreview", "inputs": {"text": ["5", 0]}}
+    "6": {
+      "class_type": "LLMTextPreview",
+      "inputs": {
+        "text": [
+          "5",
+          0
+        ]
+      }
+    }
   }
 }

@@ -27,11 +27,47 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(fields["seed"].control_after_generate)
         self.assertEqual(fields["json_enforcement"].options, ["auto", "native", "local"])
         config = {f.name for f in self.nodes["config"].LLMModelConfig.define_schema().inputs}
-        self.assertTrue({"vision", "reasoning_effort", "max_output_tokens"} <= config)
+        self.assertEqual(config, {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"})
+        self.assertEqual(fields["reasoning_effort"].default, "default")
+        self.assertTrue(fields["image_labels"].default)
+        self.assertFalse(getattr(fields["image_labels"], "optional", False))
+        self.assertEqual(list(fields)[:4], ["model", "model_config", "agent_config", "context_management"])
+        for name in ("system_prompt", "prompt"):
+            self.assertTrue(fields[name].socketless)
+            self.assertTrue(fields[name + "_input"].force_input)
+            self.assertTrue(fields[name + "_input"].optional)
         self.assertFalse({"max_context", "max_tokens"} & config)
         management = {f.name for f in self.nodes["context"].LLMContextManagement.define_schema().inputs}
         self.assertEqual(management, {"max_context", "auto_compaction", "buffer",
                                       "keep_recent_tokens", "include_workflow_context"})
+
+    async def test_moved_fields_shared_by_direct_and_agent(self):
+        for config in (None, {}):
+            target = self.nodes["chat"] if config is None else self.nodes["agent"]
+            with patch.object(target, "run", new_callable=AsyncMock, return_value=("ok", "", "", "")) as run:
+                await self.node.execute(self.model, agent_config=config, reasoning_effort="high", image_labels=False)
+                args = run.call_args.args
+                sampling = args[4] if config is None else args[3]
+                self.assertEqual(sampling["reasoning_effort"], "high")
+                self.assertFalse(sampling["image_labels"])
+                await self.node.execute(self.model, agent_config=config)
+                args = run.call_args.args
+                sampling = args[4] if config is None else args[3]
+                self.assertNotIn("reasoning_effort", client.build_chat_payload("m", [], sampling))
+                self.assertTrue(sampling["image_labels"])
+
+    async def test_connected_prompts_override_local_drafts_in_both_modes(self):
+        for cfg in (None, {}):
+            target = self.nodes["chat"] if cfg is None else self.nodes["agent"]
+            with patch.object(target, "run", new_callable=AsyncMock, return_value=("ok", "", "", "")) as run:
+                await self.node.execute(self.model, agent_config=cfg, system_prompt="draft system", prompt="draft user",
+                                        system_prompt_input="", prompt_input="connected user")
+                args = run.call_args.args
+                if cfg is None:
+                    self.assertEqual(args[1:3], ("", "connected user"))
+                else:
+                    self.assertEqual(args[1], "connected user")
+                    self.assertEqual(args[2]["system_prompt"], "")
 
     async def test_direct_has_no_registry_or_agent_loop(self):
         session = MagicMock()

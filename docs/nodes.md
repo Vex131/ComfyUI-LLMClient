@@ -10,15 +10,17 @@ ID: `LLMProvider`. Inputs: `base_url` (default `http://127.0.0.1:8080/v1`; `/v1`
 
 ### LLM Model Config
 
-ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `temperature=-1`, `top_p=-1`, `top_k=-1`, `max_output_tokens=-1`, `reasoning_effort=medium`, `timeout_seconds=300`, `vision=auto`, `max_images=8`, `image_max_size=0`, and `image_labels=true`. Temperature/top-p/top-k and output-token values of -1 leave provider defaults in effect. There are no public `max_context` or `max_tokens` inputs. `vision` accepts `auto`, `enabled`, or `disable`.
+ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `temperature=-1`, `top_p=-1`, `top_k=-1`, `max_output_tokens=-1`, `timeout_seconds=300`. Temperature/top-p/top-k and output-token values of -1 leave provider defaults in effect. There are no public `max_context` or `max_tokens` inputs. 
 
 ### LLM Generate
 
-ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `context_management`, `agent_config`, `image`, and `files`. The multiline `system_prompt` and `prompt` are native connectable STRING inputs, both empty by default; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
+ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, and `prompt_input`. The last two are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
 
 Generate can run direct mode or, when Agent Config is connected, the existing agent engine. Direct mode makes generation requests without an agent loop, tools, or agent guidance. Agent Config enables the configured tool loop. In either mode, connected files are complete references unless RAG is configured through Agent Config. Images in a batch are sent together in order; see [Multiple images](multiple-images.md).
 
 The session controls provide create/select/list/filter/delete operations. New sessions receive generated timestamp labels; rename is not supported. Memory defaults off, sessions are selected through the session control. Seed defaults to -1 (random/omitted) and supports -1 through 2147483647; `control_after_generate` retains its normal behavior.
+
+Generate owns `reasoning_effort` (default `default`, which omits the request override) and `image_labels` (true, shown when an image is connected, before memory). Raw API callers must supply `image_labels` explicitly. Advertised reasoning modes and custom values use one control.
 
 JSON controls: `output_format` is `text` (default) or `json`; text ignores JSON settings. A nonempty schema is mandatory validation input in JSON mode; empty schema means strict JSON parsing without schema validation. `json_enforcement` is `auto` (default), `native`, or `local`; retries default to 1 (range 0–3). See [Structured output](structured-output.md).
 
@@ -64,4 +66,4 @@ ID: `LLMFreeComfyModels` (display name **Free ComfyUI Models**). Inputs: require
 
 ## Compatibility
 
-The former public Chat and Agent node workflows are manual replacements: there is no automatic graph transform and no retired public Chat/Agent node. Old Chat/Agent session files remain archived on disk but are not auto-imported, merged, or selectable in Generate. Back up/archive them before any manual transition; do not assume old workflows still execute unchanged. Configuration migration markers are Model 5, Agent 6, Context 1, Generate 1. Moved settings are retained as legacy metadata, not authoritative current fields. Ambiguous raw values and links are preserved for manual reconfiguration; positional values are never silently reinterpreted. Unrelated file and typed-extraction migrations remain preserved.
+The former public Chat and Agent node workflows are manual replacements: there is no automatic graph transform and no retired public Chat/Agent node. Old Chat/Agent session files remain archived on disk but are not auto-imported, merged, or selectable in Generate. Back up/archive them before any manual transition; do not assume old workflows still execute unchanged. Configuration migration markers are Model 6, Agent 6, Context 2, Generate 2. Model v5 scalar reasoning effort and image labels are copied to old Generate nodes connected directly to that config. Removed image limits, resizing, and vision overrides are preserved as legacy metadata but no longer applied by Model Config; use upstream resize nodes where needed. Moved linked controls require manual reconnection, and old API prompts must use the new inputs. Ambiguous raw values and links are preserved for manual reconfiguration; positional values are never silently reinterpreted. Unrelated file and typed-extraction migrations remain preserved.

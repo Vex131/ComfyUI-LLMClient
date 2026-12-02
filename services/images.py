@@ -7,10 +7,6 @@ import numpy as np
 from PIL import Image
 
 MAX_IMAGES = 32
-MAX_PIXELS = 32_000_000
-MAX_BATCH_PIXELS = 64_000_000
-MAX_IMAGE_BYTES = 24 * 1024 * 1024
-MAX_BATCH_BYTES = 48 * 1024 * 1024
 MAX_REQUEST_BYTES = 128 * 1024 * 1024
 
 
@@ -28,7 +24,7 @@ def encode_batch(image, settings=None, interrupt=None):
     supported. PNG preserves the previous uint8 truncation semantics.
     """
     settings = settings or {}
-    limit = _integer(settings, "max_images", 8, 1, MAX_IMAGES)
+    limit = _integer(settings, "max_images", MAX_IMAGES, 1, MAX_IMAGES)
     edge = _integer(settings, "image_max_size", 0, 0, 16384)
     labels = settings.get("image_labels", True)
     if not isinstance(labels, bool):
@@ -43,10 +39,6 @@ def encode_batch(image, settings=None, interrupt=None):
         raise ValueError("IMAGE batch contains {} images; max_images allows {}.".format(count, limit))
     if channels not in (1, 3, 4):
         raise ValueError("IMAGE supports 1, 3 or 4 channels; got {}.".format(channels))
-    if height * width > MAX_PIXELS:
-        raise ValueError("IMAGE pixels per image exceed {} ({}x{}).".format(MAX_PIXELS, width, height))
-    if count * height * width > MAX_BATCH_PIXELS:
-        raise ValueError("IMAGE aggregate pixels exceed {}.".format(MAX_BATCH_PIXELS))
     dtype = getattr(image, "dtype", None)
     if dtype is None or not (
             getattr(dtype, "is_floating_point", False) or getattr(dtype, "kind", None) == "f"):
@@ -75,13 +67,10 @@ def encode_batch(image, settings=None, interrupt=None):
         picture.save(buffer, format="PNG")
         encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
         size = len(encoded)
-        if size > MAX_IMAGE_BYTES:
-            raise ValueError("Image {} encoded payload exceeds {} bytes; reduce image_max_size.".format(
-                index + 1, MAX_IMAGE_BYTES))
         total += size
-        if total > MAX_BATCH_BYTES:
-            raise ValueError("Aggregate encoded image payload exceeds {} bytes; reduce image count or image_max_size.".format(
-                MAX_BATCH_BYTES))
+        if total > MAX_REQUEST_BYTES:
+            raise ValueError("Encoded image payload exceeds the {}-byte request transport limit; reduce image count or resize images upstream.".format(
+                MAX_REQUEST_BYTES))
         if labels and count > 1:
             parts.append({"type": "text", "text": "Image {}".format(index + 1)})
         parts.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}})
@@ -100,7 +89,7 @@ def user_content(prompt, image, settings, vision, models, model_id, interrupt=No
         raise ValueError("Vision override is set to 'disable' but an image is connected.")
     model = next((entry for entry in models if entry.get("id") == model_id), {})
     if vision == "auto" and model.get("vision") is False:
-        raise ValueError("Selected model '{}' does not support image input. Set vision to 'enabled' to force it.".format(model_id))
+        raise ValueError("Selected model '{}' does not support image input. Select a vision-capable model or verify the provider metadata.".format(model_id))
     count = int(image.shape[0]) if len(getattr(image, "shape", ())) == 4 else 0
     known_limit = model.get("max_images")
     if isinstance(known_limit, int) and not isinstance(known_limit, bool) and count > known_limit:

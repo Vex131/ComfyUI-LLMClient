@@ -38,12 +38,7 @@
         "temperature": -1,
         "top_p": -1,
         "top_k": -1,
-        "timeout_seconds": 300,
-        "max_images": 8,
-        "image_max_size": 1024,
-        "image_labels": true,
-        "vision": "enabled",
-        "reasoning_effort": "medium"
+        "timeout_seconds": 300
       }
     },
     "6": {
@@ -69,7 +64,9 @@
         "image": [
           "3",
           0
-        ]
+        ],
+        "reasoning_effort": "medium",
+        "image_labels": true
       }
     },
     "7": {

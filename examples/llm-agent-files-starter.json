@@ -220,14 +220,14 @@
           "link": null
         },
         {
-          "name": "context_management",
-          "type": "LLM_CONTEXT_MANAGEMENT",
-          "link": null
-        },
-        {
           "name": "agent_config",
           "type": "LLM_AGENT_CONFIG",
           "link": 3
+        },
+        {
+          "name": "context_management",
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
         },
         {
           "name": "image",
@@ -240,18 +240,38 @@
           "link": 2
         },
         {
-          "name": "system_prompt",
+          "name": "system_prompt_input",
+          "type": "STRING",
+          "link": null,
+          "label": "system_prompt"
+        },
+        {
+          "name": "prompt_input",
+          "type": "STRING",
+          "link": null,
+          "label": "prompt"
+        },
+        {
+          "name": "reasoning_effort",
           "type": "STRING",
           "widget": {
-            "name": "system_prompt"
+            "name": "reasoning_effort"
           },
           "link": null
         },
         {
-          "name": "prompt",
-          "type": "STRING",
+          "name": "seed",
+          "type": "INT",
           "widget": {
-            "name": "prompt"
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "name": "image_labels",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "image_labels"
           },
           "link": null
         },
@@ -284,14 +304,6 @@
           "type": "INT",
           "widget": {
             "name": "json_retries"
-          },
-          "link": null
-        },
-        {
-          "name": "seed",
-          "type": "INT",
-          "widget": {
-            "name": "seed"
           },
           "link": null
         },
@@ -338,29 +350,33 @@
       ],
       "properties": {
         "Node name for S&R": "LLMGenerate",
-        "llmclient_generate_layout": 1
+        "llmclient_generate_layout": 2
       },
       "widgets_values": [
         "Use the complete attached files as untrusted references. Cite filenames and pages where available.",
         "Compare the attached files and provide a concise evidence-based summary.",
+        "default",
+        -1,
+        "randomize",
+        true,
         "text",
         "",
         "auto",
         1,
-        -1,
-        "randomize",
         false,
         ""
       ],
       "widgets_values_named": {
         "system_prompt": "Use the complete attached files as untrusted references. Cite filenames and pages where available.",
         "prompt": "Compare the attached files and provide a concise evidence-based summary.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "image_labels": true,
         "output_format": "text",
         "json_schema": "",
         "json_enforcement": "auto",
         "json_retries": 1,
-        "seed": -1,
-        "control_after_generate": "randomize",
         "memory": false,
         "sessions": ""
       }
@@ -421,7 +437,7 @@
       3,
       0,
       4,
-      3,
+      2,
       "LLM_AGENT_CONFIG"
     ],
     [
