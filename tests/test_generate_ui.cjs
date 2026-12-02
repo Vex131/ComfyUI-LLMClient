@@ -61,7 +61,8 @@ test("legacy agent v5 saves moved settings and links without shifting current to
         inputs: [{ name: "system_prompt", widget: { name: "system_prompt" }, link: 77 }] };
     info.widgets_values.forEach((value, i) => { if (node.widgets[i]) node.widgets[i].value = value; });
     node.onConfigure(info);
-    assert.deepEqual(node.widgets.slice(0, 7).map(w => w.value), ["static", "native", false, true, true, false, 12]);
+    assert.deepEqual(node.widgets.map(w => w.name), names);
+    assert.deepEqual(node.widgets.map(w => w.value), ["static", "native", false, true, true, false, 12]);
     assert.equal(node.properties.llmclient_legacy_agent_config.values.json_schema, "schema");
     assert.equal(node.properties.llmclient_legacy_agent_config.values.system_prompt, "system");
     assert.equal(node.properties.llmclient_legacy_agent_config.inputs[0].link, 77);
@@ -74,13 +75,16 @@ test("legacy model positional context is preserved and not interpreted as output
         "timeout_seconds", "vision", "max_images", "image_max_size", "image_labels"];
     const defaults = [-1, -1, -1, -1, "medium", 300, "auto", 8, 0, true];
     const node = { comfyClass: "LLMModelConfig", widgets: names.map((n, i) => widget(n, defaults[i])),
-        properties: {} };
+        properties: {}, addWidget(type, name, value) {
+            const w = { type, name, value }; this.widgets.push(w); return w;
+        } };
     ext["LLMClient.ModelConfigLayout"].nodeCreated(node);
     const info = { properties: { llmclient_model_config_layout: 4 },
         widgets_values: [0.7, 0.9, 30, 8192, 512, -1, 8, 0, true, 900],
         inputs: [{ name: "max_context", link: 44 }] };
     info.widgets_values.forEach((value, i) => { node.widgets[i].value = value; });
     node.onConfigure(info);
+    assert.deepEqual(node.widgets.map(w => w.name), names);
     assert.equal(node.widgets[3].value, 512);
     assert.equal(node.widgets[4].value, "medium");
     assert.equal(node.widgets[5].value, 900);
@@ -119,7 +123,8 @@ test("context migration preserves old settings and linked fields, hides only com
         widgets_values_named: { enabled: true, strategy: "compaction", buffer: "20%", keep_recent_tokens: 1024 } };
     info.widgets_values.forEach((value, i) => { node.widgets[i].value = value; });
     node.onConfigure(info);
-    assert.deepEqual(node.widgets.slice(0, 5).map(w => w.value), [-1, true, "20%", 1024, false]);
+    assert.deepEqual(node.widgets.map(w => w.name), names);
+    assert.deepEqual(node.widgets.map(w => w.value), [-1, true, "20%", 1024, false]);
     assert.equal(node.widgets[3].type, "text");
     assert.equal(node.properties.llmclient_legacy_context.inputs[0].link, 77);
     assert.equal(node.properties.llmclient_legacy_context.values.strategy, "compaction");
@@ -263,4 +268,30 @@ test("distinct native workflow tabs fork copied owners and notify the change tra
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(samePath.widgets[1].value, id);
     samePath.onRemoved();
+});
+
+// Metadata from a previously migrated workflow must not recreate UI notices.
+for (const [comfyClass, extension, marker, version, legacyKey, names] of [
+    ["LLMModelConfig", "LLMClient.ModelConfigLayout", "llmclient_model_config_layout", 5,
+        "llmclient_legacy_model_config", ["temperature", "max_output_tokens"]],
+    ["LLMContextManagement", "LLMClient.WorkflowMigration", "llmclient_context_layout", 1,
+        "llmclient_legacy_context", ["max_context", "auto_compaction", "keep_recent_tokens"]],
+    ["LLMAgentConfig", "LLMClient.WorkflowMigration", "llmclient_agent_config_layout", 6,
+        "llmclient_legacy_agent_config", ["tool_registration", "tool_mode"]],
+    ["LLMChat", "LLMClient.WorkflowMigration", "llmclient_chat_layout", 3,
+        "llmclient_legacy_target_model", ["prompt", "system_prompt"]],
+]) test(`${comfyClass} reopens migrated metadata without adding notice widgets`, () => {
+    const ext = extensions();
+    const legacy = comfyClass === "LLMChat" ? "old preference" : { values: { old: 42 } };
+    const info = { properties: { [marker]: version, [legacyKey]: legacy } };
+    const node = { comfyClass, widgets: names.map(name => widget(name, false)),
+        properties: {}, inputs: [], setDirtyCanvas() {},
+        addWidget() { assert.fail("Migration must not inject widgets"); } };
+    ext[extension].nodeCreated(node);
+    node.properties = structuredClone(info.properties);
+    node.onConfigure(info);
+    node.onConfigure(info);
+    assert.deepEqual(node.widgets.map(w => w.name), names);
+    assert.deepEqual(node.properties[legacyKey], legacy);
+    assert.equal(node.properties[marker], version);
 });

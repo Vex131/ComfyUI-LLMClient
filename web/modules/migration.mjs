@@ -141,7 +141,6 @@ app.registerExtension({
             };
             refreshRecent();
             const configured = node.onConfigure;
-            let notice;
             node.onConfigure = function (info, ...args) {
                 const result = configured?.call(this, info, ...args);
                 if (info?.properties?.llmclient_context_layout !== 1) {
@@ -173,12 +172,6 @@ app.registerExtension({
                 node.properties ||= {};
                 node.properties.llmclient_context_layout = 1;
                 refreshRecent();
-                if (node.properties.llmclient_legacy_context && !notice && node.addWidget) {
-                    notice = node.addWidget("text", "Legacy configuration",
-                        "Legacy context settings are preserved in node properties. Check max_context and reconnect old inputs manually.", () => {}, {});
-                    notice.serialize = false;
-                    (notice.options ||= {}).serialize = false;
-                }
                 return result;
             };
             node.properties ||= {};
@@ -197,14 +190,6 @@ app.registerExtension({
                 3: ["system_prompt", "output_format", "legacy_json_keys", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "tool_registration", "tool_mode", "max_iterations", "include_workflow_context"],
                 4: ["system_prompt", "output_format", "legacy_json_keys", "include_workflow_context", "tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool", "web_tool", "allow_local_web", "max_iterations"],
                 5: ["system_prompt", "output_format", "json_schema", "json_enforcement", "json_retries", "include_workflow_context", ...current],
-            };
-            let notice;
-            const showNotice = () => {
-                if (!node.properties?.llmclient_legacy_agent_config || notice || !node.addWidget) return;
-                notice = node.addWidget("text", "Legacy configuration",
-                    "Legacy generation/context settings are preserved in node properties. Reconfigure them on Generate or Context Management; reconnect old inputs manually.", () => {}, {});
-                notice.serialize = false;
-                (notice.options ||= {}).serialize = false;
             };
             const configured = node.onConfigure;
             node.onConfigure = function (info, ...args) {
@@ -245,7 +230,6 @@ app.registerExtension({
                 }
                 node.properties ||= {};
                 node.properties[marker] = 6;
-                showNotice();
                 return result;
             };
             node.properties ||= {};
@@ -256,16 +240,6 @@ app.registerExtension({
         if (!agent && node.comfyClass !== "LLMChat") return;
         const marker = agent ? "llmclient_agent_config_layout" : "llmclient_chat_layout";
         const currentVersion = agent ? 5 : 3;
-        let notice;
-        const showNotice = () => {
-            const preference = node.properties?.llmclient_legacy_target_model;
-            if (preference === undefined || notice || !node.addWidget) return;
-            notice = node.addWidget("text", "Legacy workflow preference",
-                `Previously manual: ${preference || "(empty)"}. Move this preference to your prompt if needed; it is no longer applied automatically.`,
-                () => {}, {});
-            notice.serialize = false;
-            node.setDirtyCanvas?.(true, true);
-        };
         const configured = node.onConfigure;
         node.onConfigure = function (info, ...args) {
             const result = configured?.call(this, info, ...args);
@@ -338,7 +312,6 @@ app.registerExtension({
             }
             node.properties ||= {};
             node.properties[marker] = currentVersion;
-            showNotice();
             return result;
         };
         node.properties ||= {};
