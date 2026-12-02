@@ -20,7 +20,6 @@ export function register({ app, getWidget }) {
                     "max_images", "image_max_size", "image_labels", "timeout_seconds"],
             };
             const configured = node.onConfigure;
-            let notice;
             node.onConfigure = function (info, ...args) {
                 const result = configured?.call(this, info, ...args);
                 const version = info?.properties?.[marker];
@@ -59,12 +58,6 @@ export function register({ app, getWidget }) {
                 }
                 node.properties ||= {};
                 node.properties[marker] = 5;
-                if (node.properties.llmclient_legacy_model_config && !notice && node.addWidget) {
-                    notice = node.addWidget("text", "Legacy configuration",
-                        "Legacy model settings are preserved in node properties. Move max_context to Context Management and reconnect old inputs manually.", () => {}, {});
-                    notice.serialize = false;
-                    (notice.options ||= {}).serialize = false;
-                }
                 return result;
             };
             node.properties ||= {};

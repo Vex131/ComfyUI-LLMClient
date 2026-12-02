@@ -55,6 +55,7 @@ for (const [file, system, mode, max, context] of [
     ["agent_initial_context", "Initial context system prompt", "native", 13, undefined],
 ]) test(`${file} preserves moved fields and links through migration and reopen`, () => {
     const { graph, info, node } = fixture(file);
+    assert.deepEqual(node.widgets.map(w => w.name), names);
     const legacy = node.properties.llmclient_legacy_agent_config;
     assert.equal(legacy.values.system_prompt, system);
     assert.equal(legacy.values.output_format, "json");
@@ -68,7 +69,8 @@ for (const [file, system, mode, max, context] of [
     reopened.inputs = structuredClone(node.inputs);
     const saved = node.widgets.filter(w => w.serialize !== false);
     load(reopened, { properties: structuredClone(node.properties), widgets_values: saved.map(w => w.value) });
-    assert.deepEqual(reopened.widgets.slice(0, 7).map(w => w.value), saved.map(w => w.value));
+    assert.deepEqual(reopened.widgets.map(w => w.name), names);
+    assert.deepEqual(reopened.widgets.map(w => w.value), saved.map(w => w.value));
     assert.deepEqual(reopened.properties.llmclient_legacy_agent_config, legacy);
     assert.deepEqual(reopened.inputs, info.inputs);
 });
@@ -114,6 +116,7 @@ test("legacy Chat workflow data remains available without replacing its node", (
     assert.equal(values(node).seed, 12345);
     assert.equal(values(node).control_after_generate, "increment");
     assert.equal(node.properties.llmclient_legacy_target_model, "Flux profile");
+    assert.deepEqual(node.widgets.map(w => w.name), names);
     assert.deepEqual(node.inputs, info.inputs);
 });
 
