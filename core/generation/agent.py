@@ -6,7 +6,8 @@ import comfy.model_management
 from comfy_api.latest import ComfyAPISync, io
 
 from ... import config
-from ...providers import client, webfetch, websearch
+from ...providers import client
+from ...services import webfetch, websearch
 from .. import context, stats
 from .. import memory as conversation_memory
 from ..workflow import context as wc

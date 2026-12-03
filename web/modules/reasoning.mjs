@@ -1,6 +1,8 @@
-export function register({ app, api, getWidget, window = globalThis.window,
+import { hookNode } from "../shared/lifecycle.mjs";
+
+export function register({ app, registerFeature = extension => app.registerExtension(extension), api, getWidget, window = globalThis.window,
     setTimeout = globalThis.setTimeout }) {
-    app.registerExtension({
+    registerFeature({
         name: "LLMClient.ReasoningModes",
         nodeCreated(node) {
             if (node.comfyClass !== "LLMGenerate") return;
@@ -59,22 +61,14 @@ export function register({ app, api, getWidget, window = globalThis.window,
                 updateOptions();
             };
             const schedule = () => { ++sequence; setTimeout(refresh, 0); };
-            for (const name of ["onConfigure", "onConnectionsChange"]) {
-                const previous = node[name];
-                node[name] = function (...args) {
-                    const result = previous?.apply(this, args);
-                    schedule();
-                    return result;
-                };
-            }
+            for (const name of ["onConfigure", "onConnectionsChange"])
+                hookNode(node, name, { after: schedule });
             window?.addEventListener?.("llmclient-provider-changed", schedule);
-            const previous = node.onRemoved;
-            node.onRemoved = function (...args) {
+            hookNode(node, "onRemoved", { before() {
                 removed = true;
                 ++sequence;
                 window?.removeEventListener?.("llmclient-provider-changed", schedule);
-                return previous?.apply(this, args);
-            };
+            } });
             schedule();
         },
     });

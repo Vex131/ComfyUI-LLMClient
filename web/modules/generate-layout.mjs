@@ -1,3 +1,5 @@
+import { hookNode } from "../shared/lifecycle.mjs";
+
 // Measure the actual wrapped text at the editor's logical (unzoomed) width.
 // A detached measurement copy avoids changing the live draft, selection or scroll.
 export function measurePromptHeight(element, text, width) {
@@ -124,14 +126,7 @@ export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTime
             return result;
         };
     }
-    const chain = (name, after) => {
-        const previous = node[name];
-        node[name] = function (...args) {
-            const result = previous?.apply(this, args);
-            after(...args);
-            return result;
-        };
-    };
+    const chain = (name, after) => hookNode(node, name, { after });
     chain("onConfigure", () => schedule(true));
     chain("onAdded", () => schedule(true));
     chain("onResize", () => { if (!resizing) schedule(); });
@@ -149,13 +144,13 @@ export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTime
     schedule(true);
 }
 
-export function register({ app, getWidget, setTimeout = globalThis.setTimeout }) {
+export function register({ app, registerFeature = extension => app.registerExtension(extension), getWidget, setTimeout = globalThis.setTimeout }) {
     const marker = "llmclient_generate_layout";
     const oldOrder = ["system_prompt", "prompt", "output_format", "json_schema", "json_enforcement",
         "json_retries", "seed", "control_after_generate", "memory", "sessions"];
     const order = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
         "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
-    app.registerExtension({
+    registerFeature({
         name: "LLMClient.GenerateLayout",
         nodeCreated(node) {
             if (node.comfyClass !== "LLMGenerate") return;
@@ -203,15 +198,10 @@ export function register({ app, getWidget, setTimeout = globalThis.setTimeout })
                 }
                 node.setDirtyCanvas?.(true, true);
             };
-            const connected = node.onConnectionsChange;
-            node.onConnectionsChange = function (type, slot, linked, ...args) {
-                const result = connected?.call(this, type, slot, linked, ...args);
+            hookNode(node, "onConnectionsChange", { after(type, slot, linked) {
                 if (type === 1) refreshLabels(node.inputs?.[slot]?.name, linked);
-                return result;
-            };
-            const configured = node.onConfigure;
-            node.onConfigure = function (info, ...args) {
-                const result = configured?.call(this, info, ...args);
+            } });
+            hookNode(node, "onConfigure", { after(info) {
                 const version = info?.properties?.[marker];
                 const positional = Array.isArray(info?.widgets_values) ? info.widgets_values : [];
                 // Some hosts saved optional image_labels last despite the v2 layout marker.
@@ -265,8 +255,7 @@ export function register({ app, getWidget, setTimeout = globalThis.setTimeout })
                 refreshLabels();
                 node._llmRefreshConnectedText?.();
                 node._llmRefreshJsonControls?.();
-                return result;
-            };
+            } });
             node.properties ||= {};
             node.properties[marker] = 2;
             refreshLabels();

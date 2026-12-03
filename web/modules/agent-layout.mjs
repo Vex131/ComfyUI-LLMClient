@@ -1,10 +1,13 @@
+import { hookNode } from "../shared/lifecycle.mjs";
+
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
         alert = globalThis.alert, confirm = globalThis.confirm,
         Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
-app.registerExtension({
+registerFeature({
     name: "LLMClient.AgentWebAccess",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMAgentConfig") return;
@@ -40,18 +43,12 @@ app.registerExtension({
             }
             return result;
         };
-        const configured = node.onConfigure;
-        node.onConfigure = function (...args) {
-            const result = configured?.apply(this, args);
-            const info = args[0];
-            refresh();
-            return result;
-        };
+        hookNode(node, "onConfigure", { after: refresh });
         refresh();
     },
 });
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.JsonControls",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMGenerate") return;
@@ -92,18 +89,8 @@ app.registerExtension({
                 node.setSize([node.size[0], node.size[1] + height() - before]);
             return result;
         };
-        const configured = node.onConfigure;
-        node.onConfigure = function (...args) {
-            const result = configured?.apply(this, args);
-            refresh();
-            return result;
-        };
-        const connected = node.onConnectionsChange;
-        node.onConnectionsChange = function (...args) {
-            const result = connected?.apply(this, args);
-            refresh();
-            return result;
-        };
+        hookNode(node, "onConfigure", { after: refresh });
+        hookNode(node, "onConnectionsChange", { after: refresh });
         refresh();
     },
 });

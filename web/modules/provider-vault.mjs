@@ -1,4 +1,5 @@
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
@@ -53,7 +54,7 @@ async function testConnection(node, button, prefix) {
     node.setDirtyCanvas(true, true);
 }
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.Provider",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMProvider") {
@@ -343,7 +344,7 @@ function openApiKeys(baseUrl) {
     dialog.showModal();
 }
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.Vault",
     bottomPanelTabs: [
         { id: "LLMClient.Vault", title: "LLM API Keys", type: "custom",

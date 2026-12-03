@@ -1,4 +1,5 @@
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
@@ -6,7 +7,7 @@ export function register(context) {
         Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
 // Restore by name after LiteGraph's positional restoration, which otherwise shifts
 // later values when controls are inserted or removed.
-app.registerExtension({
+registerFeature({
     name: "LLMClient.WorkflowMigration",
     nodeCreated(node) {
         if (node.comfyClass === "LLMTypedPatternExtract") {

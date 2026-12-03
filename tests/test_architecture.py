@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class CompatibilityImports(unittest.TestCase):
     def test_old_imports_are_same_module_not_parallel_state(self):
         for old, new in (
+            ("providers.agent", "core.agent.engine"),
             ("providers.context", "core.context"),
             ("providers.memory", "core.memory"),
             ("providers.stats", "core.stats"),
@@ -59,6 +60,92 @@ class CompatibilityImports(unittest.TestCase):
             ("post", "/llmclient/secrets/llm"),
             ("post", "/llmclient/secrets/search"),
         ])
+
+
+class CanonicalImports(unittest.TestCase):
+    def test_runtime_does_not_import_compatibility_aliases(self):
+        aliases = {"agent", "context", "credstore", "extract", "memory", "rag", "stats",
+                   "webfetch", "websearch", "windows_asyncio", "workflow", "workflow_context",
+                   "workflow_frontend", "workflow_profiles"}
+        violations = []
+        for folder in ("api", "core", "nodes", "services", "tools", "providers"):
+            for file in (ROOT / folder).rglob("*.py"):
+                for statement in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                    if isinstance(statement, ast.ImportFrom):
+                        parts = (statement.module or "").split(".")
+                        if "providers" in parts:
+                            index = parts.index("providers")
+                            imported = parts[index+1:index+2] or [a.name for a in statement.names]
+                            if aliases.intersection(imported):
+                                violations.append((str(file.relative_to(ROOT)), statement.lineno))
+                    elif isinstance(statement, ast.Import):
+                        for alias in statement.names:
+                            parts = alias.name.split(".")
+                            if "providers" in parts and aliases.intersection(parts[parts.index("providers")+1:]):
+                                violations.append((str(file.relative_to(ROOT)), statement.lineno))
+        self.assertEqual(violations, [])
+
+
+class ProviderModuleBoundaries(unittest.TestCase):
+    def test_facade_preserves_state_and_error_identity(self):
+        from providers import client, state, errors, accounting, transport
+        from providers.adapters import vllm, llamacpp, strata
+        for name, owner in (
+            ("_native_instances", state), ("_native_results", state),
+            ("ContextOverflowError", errors), ("UnsupportedJSONError", errors),
+            ("normalize_usage", accounting), ("resolve_key", transport),
+            ("_vllm_sleep_levels", vllm), ("_router_states", llamacpp),
+            ("_strata_count_body", strata),
+        ):
+            self.assertIs(getattr(client, name), getattr(owner, name))
+
+    def test_provider_components_do_not_depend_on_facade(self):
+        for file in (ROOT / "providers").rglob("*.py"):
+            if file.name == "client.py":
+                continue
+            for stmt in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+                if isinstance(stmt, ast.ImportFrom):
+                    self.assertNotEqual((stmt.module or "").split(".")[-1], "client", str(file))
+                    if stmt.level or stmt.module == "providers":
+                        self.assertNotIn("client", [name.name for name in stmt.names], str(file))
+                elif isinstance(stmt, ast.Import):
+                    self.assertFalse(any(name.name.endswith("providers.client") for name in stmt.names), str(file))
+
+
+class WorkflowModuleBoundaries(unittest.TestCase):
+    def test_facade_reuses_graph_contracts_and_shared_protocol_parser(self):
+        from core.workflow import workflow, schemas, graph, traversal, reporting, configured
+        from core import protocol
+        from core.agent import engine
+        from core.workflow import context
+        self.assertIs(workflow.safe_filename, schemas.safe_filename)
+        self.assertIs(workflow.MODEL_NODES, schemas.MODEL_NODES)
+        self.assertIs(workflow.WorkflowInspection._walk, traversal._walk)
+        self.assertIs(workflow.WorkflowInspection._inspect, reporting._inspect)
+        self.assertIs(workflow.WorkflowInspection.inspect, configured.inspect)
+        self.assertIs(engine.parse_react, protocol.parse_react)
+        self.assertIs(context.parse_react, protocol.parse_react)
+        raw = {"1": {"class_type": "LLMGenerate", "inputs": {"prompt": "SECRET"}}}
+        first = graph.sanitize_graph(raw, None, {})
+        second = graph.sanitize_graph(raw, None, {})
+        self.assertEqual(first.nodes, second.nodes)
+        self.assertIsNot(first.nodes, second.nodes)
+        self.assertNotIn("SECRET", repr(first))
+        raw["1"]["class_type"] = "Other"
+        self.assertEqual(first.nodes["1"]["class_type"], "LLMGenerate")
+
+    def test_helpers_do_not_import_inspection_or_agent_engine(self):
+        folder = ROOT / "core" / "workflow"
+        for name in ("schemas", "graph", "frontend", "traversal", "reporting", "configured"):
+            source = ast.parse((folder / (name + ".py")).read_text(encoding="utf-8"))
+            for stmt in ast.walk(source):
+                if isinstance(stmt, ast.ImportFrom):
+                    self.assertNotEqual(stmt.module, "workflow", name)
+                    self.assertNotIn("WorkflowInspection", [alias.name for alias in stmt.names], name)
+        source = ast.parse((folder / "context.py").read_text(encoding="utf-8"))
+        for stmt in ast.walk(source):
+            if isinstance(stmt, ast.ImportFrom):
+                self.assertNotIn("agent", (stmt.module or "").split("."))
 
 
 class ExplicitNodeRegistry(unittest.TestCase):

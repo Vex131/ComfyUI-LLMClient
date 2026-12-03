@@ -87,3 +87,68 @@ test("workflow restoration and socket visibility retain drafts and recompute nod
     assert.equal(listeners.get(system.name).size, 0);
     system.callback(); assert.equal(queue.length, 0);
 });
+
+// Exercise the actual production owner, not just the isolated auto-grow helper.
+test("production Generate owner composes prompt sizing, visibility, memory and JSON controls", () => {
+    const loadUI = require("./ui_modules.cjs");
+    const registered = [], queue = [];
+    const doc = {
+        defaultView: { getComputedStyle: () => ({ borderTopWidth: "1px", borderBottomWidth: "1px" }) },
+        body: { appendChild() {} },
+        createElement() { return {
+            style: {}, value: "", setAttribute() {}, remove() {},
+            get scrollHeight() { return 8 + 20 * this.value.split("\n").length; },
+        }; },
+    };
+    const widget = (name, value, prompt = false) => {
+        const w = { name, value, type: prompt ? "customtext" : "text", options: {}, computeSize: () => [0, 20] };
+        if (prompt) w.element = { tagName: "TEXTAREA", offsetWidth: 300, ownerDocument: doc,
+            style: { setProperty(key, value) { this[key] = value; } }, addEventListener() {}, removeEventListener() {} };
+        return w;
+    };
+    const widgets = [widget("system_prompt", "", true), widget("prompt", "", true),
+        widget("reasoning_effort", "default"), widget("seed", -1), widget("control_after_generate", "randomize"),
+        widget("output_format", "text"), widget("json_schema", ""), widget("json_enforcement", "auto"),
+        widget("json_retries", 1), widget("memory", false), widget("sessions", ""), widget("image_labels", true)];
+    const inputs = ["model", "image", "system_prompt_input", "prompt_input"].map(name => ({ name, link: null }));
+    let nativeConnections = 0, nativeConfigurations = 0, nativeRemovals = 0;
+    const node = { comfyClass: "LLMGenerate", widgets, inputs, properties: {}, size: [340, 200],
+        addWidget(type, name, value, callback, options) {
+            const w = { type, name, value, callback, options }; widgets.push(w); return w;
+        },
+        computeSize() { return [340, 100 + widgets.reduce((sum, w) => sum + (w.hidden || w.type === "hidden" ? 0 : w.computeSize?.()[1] ?? 20), 0)]; },
+        setSize(size) { this.size = size; this.onResize?.(size); }, setDirtyCanvas() {},
+        onConnectionsChange() { ++nativeConnections; return "connection"; },
+        onConfigure() { ++nativeConfigurations; return "configuration"; },
+        onRemoved() { ++nativeRemovals; return "removed"; },
+    };
+    const flush = () => { let guard = 0; while (queue.length) { assert.ok(++guard < 100); queue.shift()(); } };
+    const api = { fetchApi: async () => ({ ok: true, json: async () => ({ sessions: [] }) }) };
+    loadUI.registerFrontend({ app: { registerExtension: e => registered.push(e) }, api,
+        crypto: { getRandomValues: arr => arr.fill(1) }, setTimeout: fn => queue.push(fn) });
+    const owner = registered.find(e => e.name === "LLMClient.NodeLayouts");
+    owner.nodeCreated(node); owner.nodeCreated(node); flush();
+    const get = name => widgets.find(w => w.name === name);
+    const system = get("system_prompt"), prompt = get("prompt");
+    assert.equal(widgets.filter(w => w.name === "session_menu").length, 1);
+    assert.equal(system.options.getHeight(), 90); assert.equal(prompt.options.getHeight(), 90);
+    const info = { properties: { llmclient_generate_layout: 2 }, widgets_values_named: { system_prompt: "x\n".repeat(7), prompt: "" } };
+    assert.equal(node.onConfigure(info), "configuration"); flush();
+    assert.equal(nativeConfigurations, 1);
+    assert.equal(system.options.getHeight(), 190); assert.equal(prompt.options.getHeight(), 90);
+    inputs[2].link = 77;
+    assert.equal(node.onConnectionsChange(1, 2, true), "connection"); flush();
+    assert.equal(nativeConnections, 1); assert.equal(system.options.getHeight(), 0);
+    inputs[2].link = null; node.onConnectionsChange(1, 2, false); flush();
+    assert.equal(system.options.getHeight(), 190); assert.equal(system.value, "x\n".repeat(7));
+    assert.equal(prompt.options.getHeight(), 90);
+    inputs[1].link = 4; node.onConnectionsChange(1, 1, true); flush();
+    get("memory").value = true; get("memory").callback();
+    assert.equal(get("session_menu").hidden, false);
+    assert.ok(widgets.indexOf(get("image_labels")) < widgets.indexOf(get("memory")));
+    assert.ok(widgets.indexOf(get("memory")) < widgets.indexOf(get("session_menu")));
+    get("output_format").value = "json"; get("output_format").callback();
+    assert.equal(get("json_schema").type, "text");
+    assert.equal(node.onRemoved(), "removed"); flush();
+    assert.equal(nativeRemovals, 1);
+});

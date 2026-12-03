@@ -13,20 +13,23 @@ core/
   generation/{preparation.py,direct.py,agent.py}
   agent/{engine.py,policy.py}
   context.py, memory.py, stats.py, security/credstore.py
-  workflow/{context.py,frontend.py,profiles.py,workflow.py}
+  workflow/{workflow.py,schemas.py,graph.py,traversal.py,reporting.py,configured.py,
+            context.py,frontend.py,profiles.py}
+  protocol.py
 nodes/                    ComfyUI node adapters and registry
-providers/                provider transport, profiles and compatibility imports
+providers/                client facade, transport, discovery, state, accounting, errors, capabilities, lifecycle
+  adapters/               llama.cpp, Strata and vLLM protocol operations
 services/                 documents, assets, extraction, structured_output, images, platform, web*
 tools/
   registry.py, registration.py
   features/{definition.py, workflow.py, documents.py, ...}
-web/llmclient.js, web/modules/
+web/llmclient.js, web/register.mjs, web/nodes/, web/shared/, web/modules/
 resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
 registers twelve public node classes; adding an importable class alone does not
-register a node. `api/routes.py` owns the nine HTTP endpoints; root `routes.py`
+register a node. `api/routes.py` owns the ten HTTP endpoints; root `routes.py`
 is a compatibility alias. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
 
@@ -41,15 +44,42 @@ owns the shared native/JSON/fallback tool loop. `tools/registry.py` owns
 definition lookup, authorization, availability, validation, result/resource
 limits and dispatch. `tools/registration.py` owns registration strategy,
 advertised names, schema representation, stable guidance and invocation-boundary
-compatibility. Provider HTTP transport remains separate from tool definitions.
+compatibility. Provider HTTP transport remains separate from tool definitions. `providers/client.py`
+keeps the public facade and common streaming retry/validation orchestration.
+Adapters never import the facade; discovery and accounting share one cache in
+`state.py`, and vLLM sleep state belongs only to its adapter. The facade passes
+explicit transport/count hooks to lower-level functions, preserving existing
+call signatures and test substitution points. Generic/OpenAI-compatible
+requests use shared capability and transport functions rather than redundant adapters.
 Avoid introducing one-off per-strategy wrapper packages or a second dispatcher.
 
-The frontend loader is `web/llmclient.js`; its modules live in `web/modules/`.
+The frontend loader is `web/llmclient.js`. `web/register.mjs` collects the feature
+catalog and `web/nodes/layouts.mjs` owns the ordered feature plan for each node.
+Only the node-layout dispatcher and the global Vault panel register with the host.
+`web/shared/lifecycle.mjs` composes Generate lifecycle hooks while preserving
+the original callback and its return value. Feature implementations remain in
+`web/modules/`.
 Preserve existing node IDs, sockets, ordering and migration aliases when editing
 node schemas. API descriptors are validated for conflicting canonical/legacy
 values; aliases are compatibility surfaces, not arbitrary extra fields. Practical
 extension steps are maintained here so the architecture guide remains useful
 without separate how-to documents.
+
+## Workflow inspection boundary
+
+`WorkflowInspection` remains the public facade and retains the request counter,
+profile metadata cache and fingerprint. `schemas.py` owns the shared read-only
+allowlists and validation helpers; both frontend projection and execution graph
+sanitization consume those contracts without importing the inspection facade.
+`graph.py` creates one bounded sanitized snapshot. `traversal.py` walks that
+snapshot; `reporting.py` constructs execution reports; `configured.py` merges
+inactive/configured frontend evidence with executable evidence. These helpers
+receive the existing inspection object and do not create parallel caches or
+retain raw prompts. Keep executable evidence authoritative and retain the same
+limits, fingerprint representation and privacy policy when extending reports.
+`core/protocol.py` is shared by the agent and workflow context so direct workflow
+awareness no longer imports the agent execution engine. The old workflow and
+agent compatibility imports still resolve to their original module objects.
 
 ## Extending frontend behavior
 
@@ -62,41 +92,43 @@ preview is bounded independently from the passthrough: see the
 [Text Preview guide](../text-preview.md) for limits and measured acceptance.
 
 Add a focused ES module under `web/modules/` and export `register(context)`.
-The loader imports each module's `register` function and calls it with the shared
-context (`app`, `api`, `getWidget` and `setButtonLabel`). For example, following
-the existing `misc.mjs` pattern:
+Register a feature descriptor through `context.registerFeature`, rather than
+registering another independent node-created hook with ComfyUI. For example:
 
 ```js
-// web/modules/example.mjs
 export function register(context) {
-    const { app, api, getWidget, setButtonLabel } = context;
-    // Register hooks or callbacks here; keep module-specific behavior local.
+    context.registerFeature({
+        name: "LLMClient.Example",
+        nodeCreated(node) {
+            if (node.comfyClass !== "ExampleText") return;
+            // Add behavior for this node only.
+        },
+    });
 }
 ```
 
-Wire it into `web/llmclient.js` with a named import and a call alongside the
-other modules:
+Import and invoke its registration function in `web/register.mjs`. Add its
+feature name (without the `LLMClient.` prefix) to the appropriate ordered
+node plan in `web/nodes/layouts.mjs`. Do not register extra global node-created
+hooks or duplicate a feature in a plan. The shared registration catalog is also
+used by frontend tests. Use `hookNode` from `web/shared/lifecycle.mjs` for
+composing before/after node callbacks, especially on Generate, so the native
+callback runs once and lifecycle order is explicit. Keep widget values and
+serialization unchanged; the owner determines feature installation order.
 
-```js
-import { register as registerExample } from "./modules/example.mjs";
-// After the shared context is created:
-registerExample(context);
-```
-
-Use only the context members the module needs; modules may destructure browser
-globals with defaults when needed, as `misc.mjs` does. Add or extend focused
-frontend tests in `tests/*.cjs` for registration, serialization and workflow
-compatibility affected by the change, then run `node --test tests/*.cjs` and the
-frontend module syntax check described in the testing guide. Preserve existing
-node IDs, sockets, ordering and migration aliases; update compatibility tests
-when serialized behavior changes.
+Run `node --test tests/*.cjs` and the recursive frontend syntax check described
+in the testing guide. Add tests through the production registration path when
+multiple features interact, not only isolated feature tests. Preserve existing
+node IDs, sockets, widget ordering, auto-grow behavior and migration aliases.
 
 ## Shared contracts and ownership
 
 | Responsibility | Owner |
 | --- | --- |
 | Node registration and orchestration | `nodes/registry.py`, `nodes/*.py` |
-| Provider transport, native request counting, usage normalization and narrow overflow recognition | `providers/client.py` |
+| Provider streaming and stable public API | `providers/client.py` |
+| Provider URL/auth/HTTP primitives, discovery, cache, usage, errors and request policy | `providers/{transport,discovery,state,accounting,errors,capabilities}.py` |
+| Resource lifecycle and engine-specific commands | `providers/lifecycle.py`, `providers/adapters/` |
 | Shared context estimates, native-count planning, anchor compatibility and compaction | `core/context.py` |
 | Completed inference statistics and existing usage anchor lifecycle | `core/stats.py` |
 | Agent protocol loop and generation-boundary recovery | `core/agent/engine.py` |
@@ -106,6 +138,11 @@ when serialized behavior changes.
 | Restricted JSON Schema parsing and response validation | `services/structured_output.py` |
 | Persistent transcript/checkpoint semantics | `core/memory.py` and node orchestration |
 | Credential stores | `core/security/credstore.py` |
+| Shared tool-protocol parsing | `core/protocol.py` |
+| Workflow inspection lifecycle, profile cache and fingerprint | `core/workflow/workflow.py` |
+| Workflow bounds, allowlists and schema/value validation | `core/workflow/schemas.py` |
+| Execution graph sanitization and bounded traversal | `core/workflow/{graph,traversal}.py` |
+| Execution reports, configured branch evidence and frontend projection | `core/workflow/{reporting,configured,frontend}.py` |
 
 Direct and agent Generate paths share context accounting; there is no second token engine,
 measurement database, parser or session implementation. Provider prompt usage
@@ -129,8 +166,8 @@ independently of count representability. Explicit `max_context` takes precedence
 within known serving capacity; `-1` uses reliable capacity or stays unknown.
 
 Structured responses are validated by `services/structured_output.py`, shared
-by both Generate paths. Provider transport and conservative native-format selection
-remain in `providers/client.py`; native formatting is an optional request
+by both Generate paths. Provider streaming remains in `providers/client.py`; conservative native-format
+selection lives in `providers/capabilities.py`. Native formatting is an optional request
 capability, not a claim that an arbitrary compatible server enforces decoding.
 Image normalization/encoding is shared through `services/images.py` and does
 not import generation-node orchestration. See [Structured output](../structured-output.md)
@@ -227,7 +264,10 @@ Node modules adapt host inputs and outputs; shared behavior belongs in core,
 provider or service owners. For file fingerprints or other filesystem work,
 use bounded/off-event-loop operations and fail closed when freshness is unknown.
 Compatibility imports must alias the same module object, not reimplement or
-re-import equivalent state. `tests/test_architecture.py`,
+re-import equivalent state. Runtime modules import canonical owners directly;
+legacy `providers/` aliases remain available to external callers and compatibility
+tests only. `CanonicalImports` in `tests/test_architecture.py` enforces this
+boundary. It is not a claim that all runtime dependencies form a strict DAG. `tests/test_architecture.py`,
 `tests/test_registration_scenarios.py` and the frontend migration tests are
 relevant starting points.
 

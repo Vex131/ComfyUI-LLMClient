@@ -63,8 +63,8 @@ def load_nodes():
     modules["timeout_test.providers"].rag = rag
     modules["timeout_test.providers"].memory = memory
     modules["timeout_test.providers"].workflow_context = workflow_context
-    modules["timeout_test.providers"].webfetch = MagicMock()
-    modules["timeout_test.providers"].websearch = MagicMock()
+    modules["timeout_test.services"].webfetch = MagicMock()
+    modules["timeout_test.services"].websearch = MagicMock()
     modules["timeout_test.nodes.provider"].LLMProviderType = SimpleNamespace(Input=field)
     modules["timeout_test.nodes.agent_config"].LLMAgentConfigType = SimpleNamespace(Input=field)
     modules["timeout_test.nodes.rag"].LLMDocumentsType = SimpleNamespace(Input=field, Output=field)

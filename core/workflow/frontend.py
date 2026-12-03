@@ -1,6 +1,6 @@
 """Strict, disposable projection of serialized frontend workflow metadata."""
 import re
-from .workflow import (MAX_EDGES, MAX_NODES, MODEL_NODES, SETTING_KEYS,
+from .schemas import (MAX_EDGES, MAX_NODES, MODEL_NODES, SETTING_KEYS,
                        DIMENSION_KEYS, EDGE_KEYS, INPUT_TYPES, KNOWN_OUTPUTS,
                        SAFE_CLASS, _id, _type, _schema)
 
