@@ -1,4 +1,7 @@
+import { hookNode } from "../shared/lifecycle.mjs";
+
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
@@ -6,7 +9,7 @@ export function register(context) {
         Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
 // Separate *_input sockets override their matching text widgets. Other string
 // widgets use ComfyUI's normal convert-to-input behavior instead.
-app.registerExtension({
+registerFeature({
     name: "LLMClient.ConnectedText",
     nodeCreated(node) {
         if (!node.comfyClass?.startsWith("LLM")) return;
@@ -62,18 +65,10 @@ app.registerExtension({
             }
             if (changed) node.setDirtyCanvas?.(true, true);
         };
-        const previousConnection = node.onConnectionsChange;
-        node.onConnectionsChange = function (type, slot, connected, ...args) {
-            const result = previousConnection?.call(this, type, slot, connected, ...args);
+        hookNode(node, "onConnectionsChange", { after(type, slot, connected) {
             if (type === 1) refresh(node.inputs?.[slot]?.name, connected);
-            return result;
-        };
-        const previousConfigure = node.onConfigure;
-        node.onConfigure = function (...args) {
-            const result = previousConfigure?.apply(this, args);
-            setTimeout(refresh, 0);
-            return result;
-        };
+        } });
+        hookNode(node, "onConfigure", { after: () => setTimeout(refresh, 0) });
         node._llmRefreshConnectedText = refresh;
         refresh();
     },

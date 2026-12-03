@@ -8,7 +8,10 @@ from server import PromptServer
 from urllib.parse import urlsplit
 
 from .. import config
-from ..providers import client, credstore, memory, rag, websearch
+from ..providers import client
+from ..core import memory
+from ..core.security import credstore
+from ..services import documents as rag, websearch
 
 _MAX_API_KEY_LEN = 512
 _SEARCH_ID = "search.tavily_api_key"

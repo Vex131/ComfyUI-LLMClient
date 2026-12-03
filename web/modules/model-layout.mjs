@@ -1,5 +1,5 @@
-export function register({ app, getWidget, setTimeout = globalThis.setTimeout }) {
-    app.registerExtension({
+export function register({ app, registerFeature = extension => app.registerExtension(extension), getWidget, setTimeout = globalThis.setTimeout }) {
+    registerFeature({
         name: "LLMClient.ModelConfigLayout",
         nodeCreated(node) {
             if (node.comfyClass !== "LLMModelConfig") return;

@@ -14,8 +14,9 @@ function visiblePrefix(text) {
 }
 
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, document = globalThis.document, navigator = globalThis.navigator } = context;
-    app.registerExtension({
+    registerFeature({
         name: "LLMClient.TextPreview",
         nodeCreated(node) {
             if (node.comfyClass !== "LLMTextPreview") return;

@@ -1,4 +1,5 @@
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
@@ -45,7 +46,7 @@ function applyExtractLabels(node, text = getWidget(node, "patterns")?.value) {
     node.setDirtyCanvas(true, true);
 }
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.UnloadModes",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMUnload") return;
@@ -109,7 +110,7 @@ app.registerExtension({
     },
 });
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.FreeModels",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMFreeComfyModels") return;
@@ -123,7 +124,7 @@ app.registerExtension({
     },
 });
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.Vision",
     nodeCreated(node) {
         if (!["LLMChat", "LLMAgent"].includes(node.comfyClass)) return;
@@ -138,7 +139,7 @@ app.registerExtension({
     },
 });
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.Extract",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMPatternExtract") {

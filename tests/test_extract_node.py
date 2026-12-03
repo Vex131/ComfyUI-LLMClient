@@ -19,13 +19,13 @@ def load_node_module():
     modules = {
         "extract_test": types.ModuleType("extract_test"),
         "extract_test.nodes": types.ModuleType("extract_test.nodes"),
-        "extract_test.providers": types.ModuleType("extract_test.providers"),
+        "extract_test.services": types.ModuleType("extract_test.services"),
         "comfy_api": types.ModuleType("comfy_api"),
         "comfy_api.latest": types.ModuleType("comfy_api.latest"),
         "comfy_execution": types.ModuleType("comfy_execution"),
         "comfy_execution.graph_utils": types.ModuleType("comfy_execution.graph_utils"),
     }
-    modules["extract_test.providers"].extract = extract
+    modules["extract_test.services"].extract = extract
     modules["comfy_api.latest"].io = io
     modules["comfy_execution.graph_utils"].ExecutionBlocker = ExecutionBlocker
     spec = importlib.util.spec_from_file_location(

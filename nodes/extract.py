@@ -3,7 +3,7 @@ import logging
 from comfy_api.latest import io
 from comfy_execution.graph_utils import ExecutionBlocker
 
-from ..providers import extract
+from ..services import extract
 
 MAX_FIELDS = 12
 

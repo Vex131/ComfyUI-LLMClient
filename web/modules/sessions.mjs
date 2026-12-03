@@ -1,10 +1,13 @@
+import { hookNode } from "../shared/lifecycle.mjs";
+
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
         alert = globalThis.alert, confirm = globalThis.confirm,
         Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
-app.registerExtension({
+registerFeature({
     name: "LLMClient.Sessions",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMGenerate") return;
@@ -275,23 +278,16 @@ app.registerExtension({
             update();
             return result;
         };
-        const configured = node.onConfigure;
-        node.onConfigure = function (...args) {
-            const result = configured?.apply(this, args);
-            setTimeout(update, 0);
-            return result;
-        };
+        hookNode(node, "onConfigure", { after: () => setTimeout(update, 0) });
         const executionEvents = ["execution_success", "execution_error", "execution_interrupted"];
         const refreshAfterExecution = () => { if (memory.value) refresh(); };
         for (const event of executionEvents) api.addEventListener?.(event, refreshAfterExecution);
-        const removed = node.onRemoved;
-        node.onRemoved = function (...args) {
+        hookNode(node, "onRemoved", { before() {
             ++refreshVersion;
             ++menuVersion;
             closeMenu();
             for (const event of executionEvents) api.removeEventListener?.(event, refreshAfterExecution);
-            return removed?.apply(this, args);
-        };
+        } });
         setTimeout(update, 0);
     },
 });

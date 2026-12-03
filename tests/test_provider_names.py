@@ -19,13 +19,17 @@ def load_routes(store):
     package.__path__ = []
     providers = ModuleType("name_test.providers")
     providers.client = client
-    providers.rag = rag
-    providers.memory = memory
-    providers.credstore = store
-    providers.websearch = websearch
+    services = ModuleType("name_test.services")
+    services.documents = rag
+    services.websearch = websearch
+    core = ModuleType("name_test.core")
+    core.memory = memory
+    security = ModuleType("name_test.core.security")
+    security.credstore = store
     config = ModuleType("name_test.config")
     modules = {"server": server, "name_test": package, "name_test.providers": providers,
-               "name_test.config": config}
+               "name_test.config": config, "name_test.services": services,
+               "name_test.core": core, "name_test.core.security": security}
     with patch.dict(sys.modules, modules):
         spec = importlib.util.spec_from_file_location("name_test.api.routes", Path(__file__).resolve().parents[1] / "api" / "routes.py")
         module = importlib.util.module_from_spec(spec)

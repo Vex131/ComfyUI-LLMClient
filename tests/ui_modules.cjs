@@ -1,14 +1,14 @@
-// Load the actual side-effect-free ES modules synchronously with test host objects.
-const modules = [
-    "connected", "migration", "agent-layout", "provider-vault", "reasoning",
-    "model-layout", "sessions", "documents", "misc", "text-preview", "generate-layout",
-].map(name => require(`../web/modules/${name}.mjs`));
+const { featureCatalog, registerFrontend } = require("../web/register.mjs");
 
-module.exports = function loadUI(context) {
+function withHelpers(context) {
     const getWidget = (node, name) => node?.widgets?.find(w => w.name === name);
     const setButtonLabel = (button, text) => {
         button.value = text;
         if (button.options) button.options.content = text;
     };
-    for (const module of modules) module.register({ ...context, getWidget, setButtonLabel });
+    return { ...context, getWidget, setButtonLabel };
+}
+module.exports = function loadUI(context) {
+    for (const feature of featureCatalog(withHelpers(context))) context.app.registerExtension(feature);
 };
+module.exports.registerFrontend = context => registerFrontend(withHelpers(context));

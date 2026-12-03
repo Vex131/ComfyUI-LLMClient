@@ -1,10 +1,11 @@
 export function register(context) {
+    const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
     const { app, api, getWidget, setButtonLabel,
         window = globalThis.window, document = globalThis.document,
         crypto = globalThis.crypto, FormData = globalThis.FormData,
         alert = globalThis.alert, confirm = globalThis.confirm,
         Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
-app.registerExtension({
+registerFeature({
     name: "LLMClient.LoadDocuments",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMLoadDocuments") return;
@@ -75,7 +76,7 @@ app.registerExtension({
     },
 });
 
-app.registerExtension({
+registerFeature({
     name: "LLMClient.RagConfig",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMRagConfig") return;

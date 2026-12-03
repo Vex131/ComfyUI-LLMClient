@@ -3,6 +3,7 @@ import copy
 import json
 
 from ..context import estimate_tokens
+from ..protocol import parse_react
 
 MAX_CONTEXT_CHARS = 5000
 WORKFLOW_SYSTEM = (
@@ -209,7 +210,6 @@ def has_historical_inspection(messages):
         if not isinstance(content, str):
             continue
         # Use the same first-object and fenced-text semantics as execution.
-        from ..agent.engine import parse_react
         obj = parse_react(content)
         if (isinstance(obj, dict) and obj.get("final") is None
                 and inspection_call(obj.get("tool"), obj.get("args"))

@@ -2,7 +2,7 @@ import asyncio
 
 from comfy_api.latest import io
 
-from ..providers import rag
+from ..services import documents as rag
 
 LLMDocumentsType = io.Custom("LLM_DOCUMENTS")
 LLMRagConfigType = io.Custom("LLM_RAG_CONFIG")
