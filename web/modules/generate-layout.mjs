@@ -1,3 +1,154 @@
+// Measure the actual wrapped text at the editor's logical (unzoomed) width.
+// A detached measurement copy avoids changing the live draft, selection or scroll.
+export function measurePromptHeight(element, text, width) {
+    const doc = element.ownerDocument;
+    const view = doc?.defaultView;
+    if (!doc?.body || !view?.getComputedStyle || !width) return null;
+    const style = view.getComputedStyle(element);
+    const probe = doc.createElement("textarea");
+    probe.wrap = element.wrap || "soft";
+    probe.tabIndex = -1;
+    probe.setAttribute("aria-hidden", "true");
+    for (const key of ["fontFamily", "fontSize", "fontStyle", "fontWeight", "fontStretch",
+        "lineHeight", "letterSpacing", "wordSpacing", "whiteSpace", "overflowWrap", "wordBreak",
+        "tabSize", "textIndent", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+        "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderStyle"]) {
+        probe.style[key] = style[key];
+    }
+    Object.assign(probe.style, { position: "fixed", left: "-100000px", top: "0", visibility: "hidden",
+        pointerEvents: "none", boxSizing: "border-box", width: `${width}px`, height: "0px",
+        minHeight: "0px", maxHeight: "none", minWidth: "0px", maxWidth: "none", overflow: "hidden",
+        resize: "none", fieldSizing: "fixed" });
+    doc.body.appendChild(probe);
+    try {
+        probe.value = "M";
+        const one = probe.scrollHeight;
+        probe.value = "M\nM";
+        const line = probe.scrollHeight - one;
+        if (line <= 0) return null;
+        const border = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+        const min = one + 2 * line + border;
+        const max = one + 9 * line + border;
+        probe.value = text;
+        const height = text ? probe.scrollHeight + border : min;
+        return Math.ceil(Math.max(min, Math.min(max, height)));
+    } finally {
+        probe.remove();
+    }
+}
+
+export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTimeout) {
+    const fields = ["system_prompt", "prompt"].map(name => getWidget(node, name)).filter(widget =>
+        widget?.element?.tagName?.toUpperCase() === "TEXTAREA");
+    if (!fields.length) return;
+    let pending = false, force = false, disposed = false, resizing = false;
+    const states = fields.map(widget => ({ widget, height: null, width: null, rowHeight: null }));
+    const hidden = widget => widget.hidden || widget.options?.hidden || widget.type === "hidden" ||
+        widget.type?.startsWith("converted-widget");
+    const widthOf = widget => widget.element.offsetWidth || Math.max(1, (node.size?.[0] || 400) - 20);
+    const refresh = () => {
+        pending = false;
+        if (disposed) return;
+        let changed = force;
+        force = false;
+        for (const state of states) {
+            const { widget } = state;
+            if (hidden(widget)) continue;
+            const width = widthOf(widget);
+            state.width = width;
+            const height = measurePromptHeight(widget.element, String(widget.value ?? ""), width);
+            if (height == null) continue;
+            // Canvas DOM widgets inset their element within the allocated row.
+            // Reserve those margins in addition to the measured textarea box.
+            const margin = Number(widget.margin ?? widget.options?.margin ?? 10);
+            const rowHeight = height + 2 * (Number.isFinite(margin) ? Math.max(0, margin) : 10);
+            const options = widget.options ||= {};
+            if (!state.fixedSize) {
+                state.fixedSize = () => [0, hidden(widget) ? -4 : state.rowHeight];
+                state.fixedHeight = () => hidden(widget) ? 0 : state.rowHeight;
+            }
+            // Some hosts prefer computeSize to computeLayoutSize. Make both agree.
+            // Reinstall after ConnectedText restores the saved widget on disconnect.
+            const sizeChanged = state.height !== height || state.rowHeight !== rowHeight ||
+                widget.computeSize !== state.fixedSize;
+            if (!sizeChanged) continue;
+            state.height = height;
+            state.rowHeight = rowHeight;
+            widget.computeSize = state.fixedSize;
+            options.getMinHeight = options.getHeight = options.getMaxHeight = state.fixedHeight;
+            const style = widget.element.style;
+            style.boxSizing = "border-box";
+            style.overflowY = "auto";
+            // The DOM renderer can independently assign a height to the editor.
+            // Keep its actual border box at the measured content height.
+            for (const key of ["height", "min-height", "max-height"]) {
+                style.setProperty(key, `${height}px`, "important");
+            }
+            for (const key of ["--comfy-widget-min-height", "--comfy-widget-height", "--comfy-widget-max-height"]) {
+                style.setProperty(key, `${rowHeight}px`);
+            }
+            changed = true;
+        }
+        if (changed && node.size && node.computeSize && node.setSize) {
+            const size = node.computeSize();
+            if (Number.isFinite(size?.[1]) && Math.abs(node.size[1] - size[1]) > 0.5) {
+                resizing = true;
+                try { node.setSize([node.size[0], size[1]]); }
+                finally { resizing = false; }
+            }
+        }
+        if (changed) {
+            node.arrange?.();
+            node.setDirtyCanvas?.(true, true);
+        }
+    };
+    const schedule = (relayout = false) => {
+        if (disposed) return;
+        force ||= relayout;
+        if (pending) return;
+        pending = true;
+        defer(refresh, 0);
+    };
+    const observer = typeof globalThis.ResizeObserver === "function" ? new globalThis.ResizeObserver(() => {
+        if (states.some(({ widget, width }) => !hidden(widget) && widthOf(widget) !== width)) schedule();
+    }) : null;
+    const onEdit = () => schedule();
+    for (const { widget } of states) {
+        widget.element.addEventListener("input", onEdit);
+        widget.element.addEventListener("change", onEdit);
+        observer?.observe(widget.element);
+        const callback = widget.callback;
+        widget.callback = function (...args) {
+            const result = callback?.apply(this, args);
+            schedule();
+            return result;
+        };
+    }
+    const chain = (name, after) => {
+        const previous = node[name];
+        node[name] = function (...args) {
+            const result = previous?.apply(this, args);
+            after(...args);
+            return result;
+        };
+    };
+    chain("onConfigure", () => schedule(true));
+    chain("onAdded", () => schedule(true));
+    chain("onResize", () => { if (!resizing) schedule(); });
+    chain("onConnectionsChange", (type, slot) => {
+        if (type === 1 && ["system_prompt", "prompt", "system_prompt_input", "prompt_input"].includes(node.inputs?.[slot]?.name)) schedule(true);
+    });
+    chain("onRemoved", () => {
+        disposed = true;
+        observer?.disconnect();
+        for (const { widget } of states) {
+            widget.element.removeEventListener("input", onEdit);
+            widget.element.removeEventListener("change", onEdit);
+        }
+    });
+    schedule(true);
+}
+
 export function register({ app, getWidget, setTimeout = globalThis.setTimeout }) {
     const marker = "llmclient_generate_layout";
     const oldOrder = ["system_prompt", "prompt", "output_format", "json_schema", "json_enforcement",
@@ -119,6 +270,7 @@ export function register({ app, getWidget, setTimeout = globalThis.setTimeout })
             node.properties ||= {};
             node.properties[marker] = 2;
             refreshLabels();
+            attachPromptAutoGrow(node, getWidget, setTimeout);
         },
     });
 }
