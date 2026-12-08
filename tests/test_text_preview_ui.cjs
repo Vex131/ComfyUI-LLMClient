@@ -49,13 +49,13 @@ test("execution replaces, isolates, bounds and never serializes payload", async 
     assert.equal(a.n.previous.llm_text_preview, undefined);
     assert.equal(b.textarea.value, "");
     assert.equal(a.textarea.readOnly, true);
-    assert.deepEqual(a.n.size, [320, 220]);
+    assert.deepEqual(a.n.size, [300, 200]);
     assert.ok(Buffer.byteLength(a.textarea.value) <= 65536);
     assert.match(a.counts.textContent, /display truncated/);
     assert.equal(a.n.widgets[0].serialize, false);
     assert.equal(a.n.widgets[0].options.serialize, false);
     assert.equal(a.n.widgets[0].computeSize, undefined);
-    assert.equal(a.n.widgets[0].options.getMinHeight(), 120);
+    assert.equal(a.n.widgets[0].options.getMinHeight(), 90);
     assert.equal(a.n.widgets[0].options.getMaxHeight, undefined);
     assert.equal(a.n.widgets[0].value, "");
     assert.deepEqual(a.n.properties, {});
@@ -116,4 +116,28 @@ test("remote clipboard fallback selects visible text with instructions", async (
     assert.equal(a.textarea.value.length, 65536);
     assert.equal(a.textarea.selected, true);
     assert.match(a.status.textContent, /Ctrl\+C/);
+});
+
+
+test("compact preview follows native text sizing and hides unused status space", async () => {
+    const host = setup({ async writeText() {} });
+    const a = host.node();
+    assert.equal(a.textarea.className, "comfy-multiline-input");
+    assert.match(a.textarea.style.cssText, /font-size:var\(--comfy-textarea-font-size,10px\)/);
+    assert.match(a.textarea.style.cssText, /font-family:monospace/);
+    assert.match(a.textarea.style.cssText, /flex:1 1 0/);
+    assert.equal(a.status.style.display, "none");
+    deliver(a.n, "normal preview");
+    assert.equal(a.counts.style.whiteSpace, "nowrap");
+    assert.equal(a.counts.title, a.counts.textContent);
+    await a.copy.onclick();
+    assert.equal(a.status.style.display, "block");
+    deliver(a.n, "next");
+    assert.equal(a.status.style.display, "none");
+    deliver(a.n, "truncated", true);
+    assert.equal(a.counts.style.whiteSpace, "normal");
+    assert.match(a.counts.textContent, /delivery truncated/);
+    a.clear.onclick();
+    assert.equal(a.counts.style.whiteSpace, "nowrap");
+    assert.equal(a.status.style.display, "none");
 });
