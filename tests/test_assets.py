@@ -40,7 +40,8 @@ class AssetSearchTests(unittest.TestCase):
         self.assertEqual(result["matches"], 57)
         self.assertEqual(len(result["results"]), 25)
         self.assertEqual(result["next_offset"], 25)
-        self.assertFalse(result["index_complete"])
+        # The first search waits for indexing, so it is already complete.
+        self.assertTrue(result["index_complete"])
         last = self.search("loras", "kobold", offset=50, limit=50)
         self.assertTrue(last["index_complete"])
         self.assertEqual(len(last["results"]), 7)
@@ -60,13 +61,16 @@ class AssetSearchTests(unittest.TestCase):
         self.assertEqual(self.search("loras", "dragon")["matches"], 0)
 
     def test_pending_metadata_is_not_reported_complete(self):
-        self.assets.INDEX_BATCH_SIZE = 1
+        # A zero wait models a library too large to finish inside the budget;
+        # repeated calls then report pending work until the index completes.
+        self.assets.INDEX_WAIT_SECONDS = 0
         self.add("loras", "a.pt")
         path = self.add("loras", "b.pt")
         path.with_suffix(".md").write_text("kobold", encoding="utf-8")
         first = self.search("loras", "kobold")
         self.assertFalse(first["index_complete"])
         self.assertEqual(first["matches"], 0)
+        self.assets.INDEX_WAIT_SECONDS = 120
         second = self.search("loras", "kobold")
         self.assertTrue(second["index_complete"])
         self.assertEqual(second["matches"], 1)

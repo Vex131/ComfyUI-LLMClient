@@ -4,6 +4,7 @@ import json
 import math
 import os
 import threading
+import time
 from datetime import datetime
 from importlib import import_module
 
@@ -27,7 +28,11 @@ METADATA_VALUE_CHARS = 700
 LIST_LIMIT = 250
 SEARCH_PAGE_SIZE = 25
 SEARCH_MAX_PAGE_SIZE = 50
-INDEX_BATCH_SIZE = 50
+# First use indexes the whole scope: a search waits this long for indexing so
+# it does not return partial results on the first call. The deadline is a
+# guard for pathologically large libraries only; once it expires, repeated
+# calls finish the index incrementally and report index_complete false.
+INDEX_WAIT_SECONDS = 120
 INDEX_TEXT_CHARS = 32000
 # A match that comes only from embedded training tag-frequency tables is
 # dataset evidence, not an author claim about the model. Require a minimum
@@ -410,51 +415,61 @@ def search_assets(category="all", query="", offset=0, limit=SEARCH_PAGE_SIZE):
         for key in list(_index):
             if _index[key][0] in cats and key not in live:
                 del _index[key]
-        budget = INDEX_BATCH_SIZE
-        for cat, name, path, stat in records:
-            key = os.path.normcase(path)
-            signature = _signature(path)
+    # Index the whole scope up front so the first search returns complete
+    # results instead of failing on first use. File reads run outside the
+    # lock so concurrent searches and workflow identity lookups are not
+    # stalled while indexing runs; the deadline only guards pathologically
+    # large libraries, where repeated calls finish the index incrementally.
+    deadline = time.monotonic() + INDEX_WAIT_SECONDS
+    for cat, name, path, stat in records:
+        key = os.path.normcase(path)
+        signature = _signature(path)
+        with _index_lock:
             cached = _index.get(key)
-            if cached is None or cached[1] != signature:
-                if budget:
-                    sources, partial = _index_text(path)
+            if cached is not None and cached[1] != signature:
+                cached = None  # changed on disk; needs re-reading
+        if cached is None and time.monotonic() < deadline:
+            sources, partial = _index_text(path)
+            with _index_lock:
+                current = _index.get(key)
+                if current is not None and current[1] == signature:
+                    cached = current  # another caller indexed it meanwhile
+                else:
                     cached = (cat, signature, sources, partial)
                     _index[key] = cached
-                    budget -= 1
-                else:
-                    cached = None
-                    pending += 1
-            sources = cached[2] if cached else []
-            incomplete += int(bool(cached and cached[3]))
-            combined = " ".join([name] + [text for _, text in sources]).casefold()
-            if not all(term in combined for term in terms):
+        if cached is None:
+            pending += 1
+        sources = cached[2] if cached else []
+        incomplete += int(bool(cached and cached[3]))
+        combined = " ".join([name] + [text for _, text in sources]).casefold()
+        if not all(term in combined for term in terms):
+            continue
+        match_detail = []
+        if terms:
+            matched, match_detail = _match_terms(name, sources, terms)
+            if not matched:
                 continue
-            match_detail = []
-            if terms:
-                matched, match_detail = _match_terms(name, sources, terms)
-                if not matched:
-                    continue
-            match_source = "filename"
-            snippet = name
-            if terms and not all(term in name.casefold() for term in terms):
-                # Prefer human-readable context; the tag summary is a last
-                # resort so strong matches show the text that made them strong.
-                ordered = ([s for s in sources if s[0] != "training_tags"]
-                           + [s for s in sources if s[0] == "training_tags"])
-                for source, text in ordered:
-                    lower = text.casefold()
-                    positions = [lower.find(term) for term in terms if term in lower]
-                    if positions:
-                        pos = min(positions)
-                        match_source = source
-                        snippet = text[max(0, pos - 60):pos + 120].replace("\n", " ")
-                        break
-            row = {"category": cat, "name": name, "size_bytes": stat.st_size,
-                   "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d"),
-                   "match_source": match_source, "snippet": snippet}
-            if match_detail:
-                row["match_detail"] = match_detail
-            results.append(row)
+        match_source = "filename"
+        snippet = name
+        if terms and not all(term in name.casefold() for term in terms):
+            # Prefer human-readable context; the tag summary is a last
+            # resort so strong matches show the text that made them strong.
+            ordered = ([s for s in sources if s[0] != "training_tags"]
+                       + [s for s in sources if s[0] == "training_tags"])
+            for source, text in ordered:
+                lower = text.casefold()
+                positions = [lower.find(term) for term in terms if term in lower]
+                if positions:
+                    pos = min(positions)
+                    match_source = source
+                    snippet = text[max(0, pos - 60):pos + 120].replace("\n", " ")
+                    break
+        row = {"category": cat, "name": name, "size_bytes": stat.st_size,
+               "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d"),
+               "match_source": match_source, "snippet": snippet}
+        if match_detail:
+            row["match_detail"] = match_detail
+        results.append(row)
     note = ("Metadata search is incomplete; repeat from offset 0 to index more files."
             if pending else "Results reflect locally available indexed text, not semantic search.")
     if incomplete:
