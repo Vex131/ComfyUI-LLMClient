@@ -94,6 +94,18 @@ class AssetSearchTests(unittest.TestCase):
         self.files["checkpoints"]["nested\\test.pt"] = self.files["checkpoints"]["test.pt"]
         self.assertEqual(self.assets.workflow_identity("checkpoints", "nested/test.pt"), result)
 
+    def test_workflow_identity_recognizes_kohya_architecture_strings(self):
+        self.add("checkpoints", "base.safetensors")
+        handle = unittest.mock.MagicMock()
+        handle.__enter__.return_value.metadata.return_value = {
+            "modelspec.architecture": "stable-diffusion-xl-v1-base/lora",
+            "ss_base_model_version": "sdxl_base_v1-0"}
+        module = types.ModuleType("safetensors")
+        module.safe_open = unittest.mock.MagicMock(return_value=handle)
+        with patch.dict(sys.modules, {"safetensors": module}):
+            result = self.assets.workflow_identity("checkpoints", "base.safetensors")
+        self.assertEqual(result, {"family_hint": "SDXL", "source": "untrusted_asset_metadata"})
+
     def test_invalid_category_and_limit(self):
         self.assertIn("Unknown category", self.assets.search_assets("invalid"))
         self.assertIn("Invalid offset", self.assets.search_assets(limit="bad"))
