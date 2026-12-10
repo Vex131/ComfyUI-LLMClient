@@ -2,8 +2,11 @@
 
 Manual matching uses whole aliases, case-insensitively, ignoring punctuation.
 Inference searches only the basename for explicit, boundary-separated markers;
-ambiguous matches are rejected. A filename match is a hint, not proof of model
-architecture. Only the packaged manifest is read, never arbitrary user paths.
+ambiguous matches are rejected. Architecture matching applies the same
+conservative marker rule to whole metadata architecture strings, whose format
+varies between trainers. A filename or metadata match is a hint, not proof of
+model architecture. Only the packaged manifest is read, never arbitrary user
+paths.
 """
 
 import copy
@@ -80,26 +83,43 @@ def load_profiles():
         return {}
 
 
-def match_profile(family_or_name, *, inferred=False):
-    """Match a whole explicit alias, or conservatively infer from a basename."""
+def match_profile(family_or_name, *, inferred=False, architecture=False):
+    """Match a whole explicit alias, or conservatively infer from a basename.
+
+    ``architecture`` conservatively matches boundary-separated family markers
+    anywhere in a full metadata architecture string. Training metadata names
+    base models in varying formats ('stable-diffusion-xl-v1-base/lora',
+    'sdxl_base_v1-0', 'ponyDiffusionV6XL'); unknown and ambiguous strings are
+    rejected like the other modes.
+    """
     if not isinstance(family_or_name, str) or not family_or_name.strip() or len(family_or_name) > 1024:
         return None
-    name = family_or_name.replace("\\", "/").rsplit("/", 1)[-1] if inferred else family_or_name
-    query = _normal(name)
+    if architecture:
+        query = _normal(family_or_name)
+    else:
+        name = family_or_name.replace("\\", "/").rsplit("/", 1)[-1] if inferred else family_or_name
+        query = _normal(name)
     if not query:
         return None
     hits = []
     for profile in load_profiles().values():
         # LTX-Video 2 is an alias for the newer line, not the legacy model.
-        if inferred and profile["id"] == "ltx-video" and re.search(r"(?<![a-z0-9])ltx video 2(?![a-z0-9])", query):
+        if (inferred or architecture) and profile["id"] == "ltx-video" and re.search(
+                r"(?<![a-z0-9])ltx video 2(?![a-z0-9])", query):
             continue
-        if inferred and profile["id"] == "hunyuan-video" and re.search(
-            r"(?<![a-z0-9])hunyuan\s*video\s+(?:1\s+5|2)(?![a-z0-9])", query
+        if (inferred or architecture) and profile["id"] == "hunyuan-video" and re.search(
+                r"(?<![a-z0-9])hunyuan\s*video\s+(?:1\s+5|2)(?![a-z0-9])", query
         ):
             continue
-        terms = profile["filename_markers"] if inferred else [profile["id"], profile["name"], *profile["aliases"]]
-        if inferred:
-            matched = any(re.search(r"(?<![a-z0-9])" + re.escape(_normal(term)) + r"(?![a-z0-9])", query) for term in terms)
+        if architecture:
+            terms = [profile["id"], profile["name"], *profile["aliases"], *profile["filename_markers"]]
+        elif inferred:
+            terms = profile["filename_markers"]
+        else:
+            terms = [profile["id"], profile["name"], *profile["aliases"]]
+        if inferred or architecture:
+            matched = any(re.search(r"(?<![a-z0-9])" + re.escape(_normal(term)) + r"(?![a-z0-9])", query)
+                          for term in terms)
         else:
             matched = any(query == _normal(term) for term in terms)
         if matched:
@@ -107,7 +127,11 @@ def match_profile(family_or_name, *, inferred=False):
     if len(hits) != 1:
         return None
     result = hits[0]
-    result["match"] = {"kind": "filename" if inferred else "exact", "confidence": "inferred" if inferred else "explicit"}
+    if architecture:
+        result["match"] = {"kind": "architecture", "confidence": "inferred"}
+    else:
+        result["match"] = {"kind": "filename" if inferred else "exact",
+                           "confidence": "inferred" if inferred else "explicit"}
     return result
 
 

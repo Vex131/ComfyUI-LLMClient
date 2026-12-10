@@ -49,6 +49,27 @@ class WorkflowProfilesTests(unittest.TestCase):
         self.assertIsNone(profiles.match_profile("sdxl_illustrious_xl.safetensors", inferred=True))
         self.assertIn("Turbo", " ".join(profiles.match_profile("Z-Image")["guidance"]))
 
+    def test_architecture_strings_match_families(self):
+        # Training metadata names bases in formats no single alias covers.
+        for value, expected in (
+            ("stable-diffusion-xl-v1-base/lora", "sdxl"),
+            ("sdxl_base_v1-0", "sdxl"),
+            ("SDXL", "sdxl"),
+            ("ponyDiffusionV6XL", "pony-v6-xl"),
+            ("illustrious-XL-v2.0", "illustrious-xl-v0-1"),
+            ("flux1-dev", "flux-1"),
+            ("wan2.1_t2v", "wan-2-1"),
+            ("ltx-video-2", "ltx-2"),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(profiles.match_profile(value, architecture=True)["id"], expected)
+        self.assertEqual(profiles.match_profile("SDXL", architecture=True)["match"],
+                         {"kind": "architecture", "confidence": "inferred"})
+        # Unknown, versionless and ambiguous strings stay unresolved.
+        self.assertIsNone(profiles.match_profile("v1-5-pruned-emaonly", architecture=True))
+        self.assertIsNone(profiles.match_profile("sdxl pony diffusion v6 xl hybrid", architecture=True))
+        self.assertIsNone(profiles.match_profile(None, architecture=True))
+
     def test_copy_and_revision(self):
         revision = profiles.profiles_revision()
         records = profiles.load_profiles()

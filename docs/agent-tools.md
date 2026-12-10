@@ -218,8 +218,8 @@ including the [MOSS-Image guide](https://github.com/OpenMOSS/MOSS-Image/blob/mai
 [Qwen-Image card](https://huggingface.co/Qwen/Qwen-Image),
 [Wan2.1 repository](https://github.com/Wan-Video/Wan2.1), and
 [LTX-Video card](https://huggingface.co/Lightricks/LTX-Video).
-Unknown or ambiguous families remain unresolved; filename matches are hints,
-not proof.
+Unknown or ambiguous families remain unresolved; filename and architecture
+matches are hints, not proof.
 
 Automatic context changes the outbound system prefix and may affect provider
 prefix/KV reuse. On the tested ComfyUI host graph data is unavailable during

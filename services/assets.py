@@ -350,7 +350,7 @@ def workflow_identity(category, name):
                 continue
             for field in allowed:
                 value = metadata.get(field)
-                profile = match_profile(value)
+                profile = match_profile(value, architecture=True)
                 if profile:
                     hints.add(profile["name"])
         if len(hints) == 1:
