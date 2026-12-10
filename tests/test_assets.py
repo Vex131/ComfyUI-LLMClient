@@ -114,6 +114,90 @@ class AssetSearchTests(unittest.TestCase):
         self.assertEqual(result["matches"], 1)
         self.assertEqual(result["results"][0]["match_source"], "embedded metadata")
 
+    def search_with_metadata(self, metadata, *args, **kwargs):
+        handle = unittest.mock.MagicMock()
+        handle.__enter__.return_value.metadata.return_value = metadata
+        module = types.ModuleType("safetensors")
+        module.safe_open = unittest.mock.MagicMock(return_value=handle)
+        with patch.dict(sys.modules, {"safetensors": module}):
+            return self.search(*args, **kwargs)
+
+    def test_training_tag_table_matches_are_strength_filtered(self):
+        tags = {"img": {"dragon": 41, "busty feral": 1}}
+        metadata = {
+            "modelspec.title": "Azlyn OC",
+            "ss_tag_frequency": json.dumps(tags),
+            "ss_datasets": json.dumps([{"num_train_images": 301, "tag_frequency": tags}]),
+        }
+        self.add("loras", "azlyn.safetensors")
+        strong = self.search_with_metadata(metadata, "loras", "dragon")
+        self.assertEqual(strong["matches"], 1)
+        row = strong["results"][0]
+        self.assertEqual(row["match_source"], "training_tags")
+        self.assertEqual(row["match_detail"], [{
+            "term": "dragon", "source": "training_tag_frequency",
+            "field": "ss_tag_frequency", "tag": "dragon", "count": 41,
+            "dataset_images": 301, "min_count": 7}])
+        # "busty"/"feral" occur only inside a single-image tagger artifact.
+        self.assertEqual(self.search_with_metadata(metadata, "loras", "busty")["matches"], 0)
+        self.assertEqual(self.search_with_metadata(metadata, "loras", "feral")["matches"], 0)
+
+    def test_duplicate_tag_tables_are_not_double_counted(self):
+        tags = {"img": {"kobold": 2}}
+        metadata = {
+            "ss_tag_frequency": json.dumps(tags),
+            "ss_datasets": json.dumps([{"num_train_images": 3, "tag_frequency": tags}]),
+        }
+        self.add("loras", "creature.safetensors")
+        found = self.search_with_metadata(metadata, "loras", "kobold")
+        self.assertEqual(found["matches"], 1)
+        detail = found["results"][0]["match_detail"][0]
+        self.assertEqual(detail["count"], 2)  # max across duplicates, not sum
+        self.assertEqual(detail["dataset_images"], 3)
+        self.assertEqual(detail["min_count"], 2)
+
+    def test_curated_metadata_match_is_not_tag_filtered(self):
+        metadata = {
+            "modelspec.title": "Busty Dragon Collection",
+            "ss_tag_frequency": json.dumps({"img": {"busty feral": 1}}),
+            "ss_datasets": json.dumps([{"num_train_images": 301,
+                                        "tag_frequency": {"img": {"busty feral": 1}}}]),
+        }
+        self.add("loras", "azlyn.safetensors")
+        found = self.search_with_metadata(metadata, "loras", "busty")
+        self.assertEqual(found["matches"], 1)
+        self.assertNotIn("match_detail", found["results"][0])
+
+    def test_truncated_metadata_still_matches(self):
+        metadata = {"note": "kobold " + "x" * self.assets.INDEX_TEXT_CHARS}
+        self.add("loras", "huge.safetensors")
+        found = self.search_with_metadata(metadata, "loras", "kobold")
+        self.assertEqual(found["matches"], 1)
+        self.assertEqual(found["metadata_incomplete"], 1)
+        self.assertNotIn("match_detail", found["results"][0])
+
+    def test_tag_filtering_survives_large_metadata(self):
+        tags = {"img": {"dragon": 41, "busty feral": 1}}
+        metadata = {
+            "note": "x" * self.assets.INDEX_TEXT_CHARS,  # curated text gets truncated
+            "ss_tag_frequency": json.dumps(tags),
+            "ss_datasets": json.dumps([{"num_train_images": 301, "tag_frequency": tags}]),
+        }
+        self.add("loras", "huge_tags.safetensors")
+        strong = self.search_with_metadata(metadata, "loras", "dragon")
+        self.assertEqual(strong["matches"], 1)
+        self.assertEqual(strong["results"][0]["match_detail"][0]["count"], 41)
+        self.assertEqual(self.search_with_metadata(metadata, "loras", "busty")["matches"], 0)
+
+    def test_sidecar_context_preferred_over_tag_summary(self):
+        metadata = {"ss_tag_frequency": json.dumps({"img": {"dragon": 41}})}
+        path = self.add("loras", "scaledrake.safetensors")
+        path.with_suffix(".txt").write_text("A dragon character LoRA", encoding="utf-8")
+        found = self.search_with_metadata(metadata, "loras", "dragon")
+        self.assertEqual(found["matches"], 1)
+        self.assertEqual(found["results"][0]["match_source"], "scaledrake.txt")
+        self.assertNotIn("match_detail", found["results"][0])
+
 
 if __name__ == "__main__":
     unittest.main()
