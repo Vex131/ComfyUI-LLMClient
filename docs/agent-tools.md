@@ -20,8 +20,11 @@ dispatcher. Tool results and documents are untrusted; review the final answer.
 | `search_documents` | Connected files plus valid `rag_config` | Retrieve relevant passages and source identifiers from the indexed collection. |
 | `inspect_workflow` | `inspect_workflow_tool` (false) | On-demand bounded, sanitized, read-only workflow inspection. |
 
-Asset metadata indexing is incremental, bounded to 50 files per search, and
-rebuilt after ComfyUI restart; incomplete indexing is reported. Embedded
+Asset metadata indexing is built on first use: a search waits (up to 120
+seconds) until its scope is fully indexed, so the first result set is already
+complete, and indexes are rebuilt after ComfyUI restart. Pathologically large
+libraries that exceed the wait finish incrementally across repeated searches
+and report `index_complete: false`. Embedded
 training tag-frequency tables (`ss_tag_frequency`, the copy inside
 `ss_datasets`) are auto-tagger statistics about the training corpus, not
 author claims about the model: they are not double-counted, a match evidenced
