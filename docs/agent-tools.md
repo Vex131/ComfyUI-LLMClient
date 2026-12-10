@@ -12,7 +12,7 @@ dispatcher. Tool results and documents are untrusted; review the final answer.
 
 | Tool | Config/control | Behavior |
 |---|---|---|
-| `search_local_models` | `assets_tool` (true) | Text-search installed model filenames and local metadata/sidecars; category filter and pagination. Not semantic search. |
+| `search_local_models` | `assets_tool` (true) | Text-search installed model filenames and local metadata/sidecars; category filter and pagination. Not semantic search. Tag-table-only hits are strength-filtered and reported with training counts. |
 | `list_local_models` | `assets_tool` (true) | List installed ComfyUI model assets. |
 | `get_model_details` | `assets_tool` (true) | Read safetensors metadata and adjacent `.txt`, `.md`, `.json` cards. |
 | `web_search` | `web_tool` (true) | Search Tavily when keyed, then configured SearXNG, then DuckDuckGo. |
@@ -21,9 +21,15 @@ dispatcher. Tool results and documents are untrusted; review the final answer.
 | `inspect_workflow` | `inspect_workflow_tool` (false) | On-demand bounded, sanitized, read-only workflow inspection. |
 
 Asset metadata indexing is incremental, bounded to 50 files per search, and
-rebuilt after ComfyUI restart; incomplete indexing is reported. Web results
-are cached and unavailable engines cool down. `allow_local_web` is false by
-default; enabling it permits model-directed fetches to reachable private/local
+rebuilt after ComfyUI restart; incomplete indexing is reported. Embedded
+training tag-frequency tables (`ss_tag_frequency`, the copy inside
+`ss_datasets`) are auto-tagger statistics about the training corpus, not
+author claims about the model: they are not double-counted, a match evidenced
+only by them must clear a minimum-count floor (2 occurrences, or 2% of
+training images when known) and reports `match_detail` with tag counts, and
+rare single-image tag artifacts are dropped. Web results are cached and
+unavailable engines cool down. `allow_local_web` is false by default;
+enabling it permits model-directed fetches to reachable private/local
 services, so use only with trusted workflows and networks. See
 [Security](security.md).
 
@@ -257,6 +263,7 @@ for session-history and checkpoint behavior.
   support. For llama.cpp, server configuration commonly needs `--jinja`; for
   vLLM, automatic tool choice and a parser must be enabled.
 - No asset match: indexing may be incomplete, or matching is literal rather
-  than semantic. Repeat a search or inspect indexing status.
+  than semantic. A term seen in very few training images may also be dropped
+  as tag-table noise. Repeat a search or inspect indexing status.
 - Local fetch denied: local/private destinations require explicit
   `allow_local_web`; do not enable it for untrusted workflows.

@@ -1,6 +1,7 @@
 """Shared local asset indexing and metadata; no node or agent dependency."""
 
 import json
+import math
 import os
 import threading
 from datetime import datetime
@@ -28,6 +29,11 @@ SEARCH_PAGE_SIZE = 25
 SEARCH_MAX_PAGE_SIZE = 50
 INDEX_BATCH_SIZE = 50
 INDEX_TEXT_CHARS = 32000
+# A match that comes only from embedded training tag-frequency tables is
+# dataset evidence, not an author claim about the model. Require a minimum
+# occurrence count so single-image tagger artifacts cannot pose as traits.
+TAG_MATCH_MIN_COUNT = 2
+TAG_MATCH_MIN_RATIO = 0.02
 _index = {}
 _index_lock = threading.Lock()
 
@@ -111,7 +117,13 @@ def _signature(path):
 
 
 def _index_text(path):
-    """Read bounded metadata and sidecars; contents are untrusted search data."""
+    """Read bounded metadata and sidecars; contents are untrusted search data.
+
+    Embedded safetensors metadata is stored in two parts: curated text with
+    the training tag tables stripped, plus a compact tag-count summary. That
+    keeps tag-table strength filtering working even when metadata is too
+    large to index whole.
+    """
     sources = []
     incomplete = False
     if path.lower().endswith(".safetensors"):
@@ -119,9 +131,17 @@ def _index_text(path):
             from safetensors import safe_open
             with safe_open(path, framework="pt") as handle:
                 metadata = handle.metadata() or {}
-            text = json.dumps(metadata, ensure_ascii=False)
-            incomplete |= len(text) > INDEX_TEXT_CHARS
-            sources.append(("embedded metadata", text[:INDEX_TEXT_CHARS]))
+            tags, dataset_images = _training_tag_tables(metadata)
+            curated = _curated_metadata_text(metadata)
+            incomplete |= len(curated) > INDEX_TEXT_CHARS
+            sources.append(("embedded metadata", curated[:INDEX_TEXT_CHARS]))
+            if tags:
+                summary = json.dumps({"dataset_images": dataset_images,
+                                      "tags": {tag: [count, field]
+                                               for tag, count, field in tags.values()}},
+                                     ensure_ascii=False)
+                incomplete |= len(summary) > INDEX_TEXT_CHARS
+                sources.append(("training_tags", summary[:INDEX_TEXT_CHARS]))
         except Exception:
             incomplete = True
     for ext in SIDECAR_EXTS:
@@ -135,6 +155,152 @@ def _index_text(path):
             except OSError:
                 incomplete = True
     return sources, incomplete
+
+
+def _parse_metadata_value(value):
+    """Best-effort parse of a metadata value that is usually a JSON string."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except (ValueError, TypeError):
+            return None
+    return value
+
+
+def _training_tag_tables(metadata):
+    """Merge kohya-style training tag-frequency tables into one map.
+
+    Returns (tags, dataset_images). ``tags`` maps the casefolded tag to
+    (original tag, count, source field); the duplicate table inside
+    ``ss_datasets`` contributes its maximum count, never a sum.
+    ``dataset_images`` is the training image count or None.
+    """
+    tags = {}
+    dataset_images = None
+
+    def absorb(table, field):
+        if not isinstance(table, dict):
+            return
+        for group in table.values():
+            if not isinstance(group, dict):
+                continue
+            for tag, count in group.items():
+                try:
+                    count = int(count)
+                except (TypeError, ValueError):
+                    continue
+                if count <= 0:
+                    continue
+                key = str(tag).casefold()
+                current = tags.get(key)
+                if current is None or count > current[1]:
+                    tags[key] = (str(tag), count, field)
+
+    absorb(_parse_metadata_value(metadata.get("ss_tag_frequency")), "ss_tag_frequency")
+    datasets = _parse_metadata_value(metadata.get("ss_datasets"))
+    if isinstance(datasets, list):
+        for entry in datasets:
+            if not isinstance(entry, dict):
+                continue
+            if dataset_images is None:
+                try:
+                    dataset_images = int(entry.get("num_train_images"))
+                except (TypeError, ValueError):
+                    dataset_images = None
+            absorb(_parse_metadata_value(entry.get("tag_frequency")), "ss_datasets.tag_frequency")
+    if dataset_images is None:
+        try:
+            dataset_images = int(metadata.get("ss_num_train_images"))
+        except (TypeError, ValueError):
+            dataset_images = None
+    return tags, dataset_images
+
+
+def _curated_metadata_text(metadata):
+    """Serialize metadata without training tag tables.
+
+    Tag frequencies are auto-tagger statistics about the training corpus,
+    not author claims about the model; removing them lets search judge
+    tag-only matches separately from curated text.
+    """
+    stripped = {}
+    for key, value in metadata.items():
+        if key == "ss_tag_frequency":
+            continue
+        if key == "ss_datasets":
+            datasets = _parse_metadata_value(value)
+            if isinstance(datasets, list):
+                datasets = [
+                    {k: v for k, v in entry.items() if k != "tag_frequency"}
+                    if isinstance(entry, dict) else entry
+                    for entry in datasets
+                ]
+                value = json.dumps(datasets, ensure_ascii=False)
+        stripped[key] = value
+    return json.dumps(stripped, ensure_ascii=False)
+
+
+def _tag_match_floor(dataset_images):
+    """Minimum tag occurrences for a tag-table-only match to count."""
+    floor = TAG_MATCH_MIN_COUNT
+    if dataset_images:
+        floor = max(floor, math.ceil(TAG_MATCH_MIN_RATIO * dataset_images))
+    return floor
+
+
+def _match_terms(name, sources, terms):
+    """Classify search terms as strong or weak matches.
+
+    A term is strong when it appears in the filename, a sidecar, or the
+    curated embedded metadata. Otherwise it may only match via the compact
+    training tag summary, and then only counts at or above
+    ``_tag_match_floor``. Returns (matched, detail): ``detail`` carries tag
+    provenance (field, tag, count, dataset size) for every weak-only term so
+    callers can judge evidence strength. An unparseable tag summary simply
+    contributes no tags, so tag-only terms fail instead of leaking unvetted.
+    """
+    name_cf = name.casefold()
+    curated_cf = ""
+    sidecar_cf = []
+    tags = {}
+    dataset_images = None
+    for source, text in sources:
+        if source == "embedded metadata":
+            curated_cf = text.casefold()
+        elif source == "training_tags":
+            try:
+                summary = json.loads(text)
+            except (ValueError, TypeError):
+                summary = None
+            if isinstance(summary, dict):
+                images = summary.get("dataset_images")
+                dataset_images = images if isinstance(images, int) else None
+                raw_tags = summary.get("tags")
+                if isinstance(raw_tags, dict):
+                    for tag, info in raw_tags.items():
+                        if isinstance(info, list) and len(info) == 2:
+                            try:
+                                count = int(info[0])
+                            except (TypeError, ValueError):
+                                continue
+                            tags[str(tag).casefold()] = (str(tag), count, str(info[1]))
+        else:
+            sidecar_cf.append(text.casefold())
+    floor = _tag_match_floor(dataset_images)
+    detail = []
+    for term in terms:
+        if term in name_cf or term in curated_cf or any(term in low for low in sidecar_cf):
+            continue
+        best = None
+        for key, (tag, count, field) in tags.items():
+            if term in key and (best is None or count > best[1]):
+                best = (tag, count, field)
+        if best is None or best[1] < floor:
+            return False, detail
+        detail.append({"term": term, "source": "training_tag_frequency",
+                       "field": best[2], "tag": best[0], "count": best[1],
+                       "dataset_images": dataset_images, "min_count": floor})
+    return True, detail
 
 
 def workflow_identity(category, name):
@@ -195,7 +361,12 @@ def workflow_identity(category, name):
 
 
 def search_assets(category="all", query="", offset=0, limit=SEARCH_PAGE_SIZE):
-    """Search filenames and an incrementally built, process-local metadata index."""
+    """Search filenames and an incrementally built, process-local metadata index.
+
+    Matches sourced only from embedded training tag-frequency tables are
+    dataset evidence, not author claims: rare tags are filtered and survivors
+    report ``match_detail`` with training counts (see ``_match_terms``).
+    """
     if category == "unet":
         category = "diffusion_models"
     if category in (None, "", "all"):
@@ -258,10 +429,19 @@ def search_assets(category="all", query="", offset=0, limit=SEARCH_PAGE_SIZE):
             combined = " ".join([name] + [text for _, text in sources]).casefold()
             if not all(term in combined for term in terms):
                 continue
+            match_detail = []
+            if terms:
+                matched, match_detail = _match_terms(name, sources, terms)
+                if not matched:
+                    continue
             match_source = "filename"
             snippet = name
             if terms and not all(term in name.casefold() for term in terms):
-                for source, text in sources:
+                # Prefer human-readable context; the tag summary is a last
+                # resort so strong matches show the text that made them strong.
+                ordered = ([s for s in sources if s[0] != "training_tags"]
+                           + [s for s in sources if s[0] == "training_tags"])
+                for source, text in ordered:
                     lower = text.casefold()
                     positions = [lower.find(term) for term in terms if term in lower]
                     if positions:
@@ -269,17 +449,24 @@ def search_assets(category="all", query="", offset=0, limit=SEARCH_PAGE_SIZE):
                         match_source = source
                         snippet = text[max(0, pos - 60):pos + 120].replace("\n", " ")
                         break
-            results.append({"category": cat, "name": name, "size_bytes": stat.st_size,
-                            "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d"),
-                            "match_source": match_source, "snippet": snippet})
+            row = {"category": cat, "name": name, "size_bytes": stat.st_size,
+                   "modified": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d"),
+                   "match_source": match_source, "snippet": snippet}
+            if match_detail:
+                row["match_detail"] = match_detail
+            results.append(row)
+    note = ("Metadata search is incomplete; repeat from offset 0 to index more files."
+            if pending else "Results reflect locally available indexed text, not semantic search.")
+    if incomplete:
+        note += " Some metadata was unreadable or truncated."
+    if any("match_detail" in row for row in results):
+        note += " match_detail marks results evidenced only by training tag data."
     return json.dumps({
         "query": query, "matches": len(results), "offset": offset,
         "next_offset": offset + limit if offset + limit < len(results) else None,
         "index_complete": pending == 0, "index_pending": pending,
         "metadata_incomplete": incomplete,
-        "note": ("Metadata search is incomplete; repeat from offset 0 to index more files."
-                 if pending else "Results reflect locally available indexed text, not semantic search.")
-                + (" Some metadata was unreadable or truncated." if incomplete else ""),
+        "note": note,
         "results": results[offset:offset + limit],
     }, ensure_ascii=False)
 
