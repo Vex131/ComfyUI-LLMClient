@@ -9,6 +9,7 @@ import { register as registerDocuments } from "./modules/documents.mjs";
 import { register as registerMisc } from "./modules/misc.mjs";
 import { register as registerTextPreview } from "./modules/text-preview.mjs";
 import { register as registerGenerateLayout } from "./modules/generate-layout.mjs";
+import { register as registerExecutionStatus } from "./modules/execution-status.mjs";
 import { registerNodeLayouts } from "./nodes/layouts.mjs";
 
 export function featureCatalog(context) {
@@ -25,6 +26,7 @@ export function featureCatalog(context) {
     registerMisc(featureContext);
     registerTextPreview(featureContext);
     registerGenerateLayout(featureContext);
+    registerExecutionStatus(featureContext);
     const names = features.map(feature => feature.name);
     if (new Set(names).size !== names.length) throw new Error("Duplicate LLMClient frontend feature");
     return features;

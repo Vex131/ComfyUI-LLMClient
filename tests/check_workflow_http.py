@@ -23,6 +23,7 @@ async def check(base, evidence):
                 prompt["1"]["inputs"] = {
                     "system_prompt": "", "prompt": "", "output_format": "text", "json_schema": "",
                     "json_enforcement": "auto", "json_retries": 1, "seed": -1,
+                    "reasoning_effort": "default", "image_labels": True,
                     "memory": False, "sessions": "", **prompt["1"]["inputs"]}
                 async with session.get(base + "/acceptance/requests") as response:
                     before = len(await response.json())

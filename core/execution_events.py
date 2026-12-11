@@ -1,0 +1,453 @@
+"""Best-effort, execution-local metadata reporting for the owning client."""
+import asyncio
+import contextvars
+import functools
+import math
+import threading
+import time
+import uuid
+from .token_estimation import StreamingTokenEstimator
+
+EVENT = "llmclient-execution"
+_current = contextvars.ContextVar("llmclient_execution_reporter", default=None)
+
+
+def current():
+    return _current.get()
+
+
+def stage(name, **fields):
+    call("stage", name, **fields)
+
+
+def call(method, *args, **kwargs):
+    try:
+        reporter = current()
+        if reporter:
+            getattr(reporter, method)(*args, **kwargs)
+    except Exception:
+        pass
+
+
+def _owner():
+    try:
+        from comfy_execution.utils import get_executing_context
+        from server import PromptServer
+        context = get_executing_context()
+        server = PromptServer.instance
+        if not context or not context.prompt_id or context.node_id is None or not server:
+            return None
+        running, _ = server.prompt_queue.get_current_queue_volatile()
+        for item in running:
+            if item[1] == context.prompt_id and isinstance(item[3], dict):
+                sid = item[3].get("client_id")
+                if isinstance(sid, str) and sid:
+                    return server, sid, str(context.prompt_id), str(context.node_id)
+    except Exception:
+        pass
+    return None
+
+
+class Reporter:
+    def __init__(self, server, sid, prompt_id, node_id):
+        self.server, self.sid = server, sid
+        self.started = time.monotonic()
+        self.last_emit = 0
+        self.metric_scheduled = False
+        self.metric_timer = None
+        self.pending = None
+        self.scheduled = False
+        self.lock = threading.Lock()
+        self.completed_characters = 0
+        self.completed_tokens = 0
+        self.completed_reported = 0
+        self.completed_estimated = 0
+        self.completed_missing = 0
+        self.active = None
+        self.next_kind = None
+        self.terminal = False
+        self.data = dict(version=1, prompt_id=prompt_id, node_id=node_id,
+                         execution_id=str(uuid.uuid4()), sequence=0, stage="preparing",
+                         execution_started_ms=self.started * 1000,
+                         elapsed_ms=0, request_index=0, iteration=None, max_iterations=None,
+                         tool_name=None, generated_tokens=None, generated_characters=0,
+                         token_count_source="characters", generation_speed=None, speed_source=None,
+                         repair_attempt=None, repair_limit=None, request_kind=None,
+                         input_tokens=None, input_token_source=None, prefill_speed=None,
+                         context_tokens=None, context_count_source=None, context_capacity=None,
+                         context_label=None, current_request_generated_tokens=None)
+
+    def emit(self, force=False):
+        try:
+            if self.terminal:
+                return
+            now = time.monotonic()
+            if not force and now - self.last_emit < .25:
+                if not self.metric_scheduled:
+                    self.metric_scheduled = True
+                    self.server.loop.call_soon_threadsafe(self._defer_metric)
+                return
+            if force and self.metric_scheduled:
+                self.metric_scheduled = False
+                self.server.loop.call_soon_threadsafe(self._cancel_metric)
+            self.last_emit = now
+            self.data["sequence"] += 1
+            self.data["elapsed_ms"] = max(0, int((now - self.started) * 1000))
+            with self.lock:
+                self.pending = dict(self.data)
+                if not self.scheduled:
+                    self.scheduled = True
+                    self.server.loop.call_soon_threadsafe(self._schedule)
+        except Exception:
+            pass
+
+    def _cancel_metric(self):
+        if self.metric_timer is not None:
+            self.metric_timer.cancel()
+            self.metric_timer = None
+
+    def _defer_metric(self):
+        if self.terminal or not self.metric_scheduled or self.metric_timer is not None:
+            return
+        self.metric_timer = self.server.loop.call_later(
+            max(0, .25 - (time.monotonic() - self.last_emit)), self._flush_metric)
+
+    def _flush_metric(self):
+        self.metric_timer = None
+        self.metric_scheduled = False
+        self.emit()
+
+    def _schedule(self):
+        asyncio.create_task(self._deliver())
+
+    async def _deliver(self):
+        while True:
+            with self.lock:
+                snapshot, self.pending = self.pending, None
+                if snapshot is None:
+                    self.scheduled = False
+                    return
+            try:
+                await asyncio.wait_for(self.server.send_json(EVENT, snapshot, self.sid), timeout=1)
+            except Exception:
+                pass
+
+    def stage(self, name, _throttled=False, **fields):
+        try:
+            if self.terminal:
+                return
+            if name in ("compacting", "repairing", "finalizing"):
+                self.next_kind = {"compacting": "compaction", "repairing": "repair",
+                                  "finalizing": "finalization"}[name]
+            updated = dict(stage=name, tool_name=None)
+            updated.update(fields)
+            changed = any(self.data.get(key) != value for key, value in updated.items())
+            if changed:
+                self.data.update(updated)
+                if name not in ("reasoning", "response", "tool_call"):
+                    self.data.update(generation_speed=None, speed_source=None)
+                    if self.active:
+                        self.active["sample"] = None
+                        self.active["reported_sample"] = None
+                if name != "prefill":
+                    self.data["prefill_speed"] = None
+                self.emit(not _throttled)
+            if name in ("completed", "cancelled", "failed"):
+                self.terminal = True
+        except Exception:
+            pass
+
+    def _contribution(self, request):
+        if not request:
+            return None, None
+        estimator = request["estimator"]
+        reported = request["tokens"]
+        if reported is not None:
+            if request["characters"] == request["anchor_characters"]:
+                return reported, "reported"
+            if estimator.suitable:
+                return reported + (estimator.units - request["anchor_units"] + 3) // 4, "estimated"
+            return reported, "partial"
+        if request["characters"]:
+            return (estimator.tokens, "estimated") if estimator.suitable else (None, "partial")
+        return None, None
+
+    def _metrics(self):
+        active = self.active
+        value, source = self._contribution(active)
+        tokens = self.completed_tokens + (value or 0)
+        reported = self.completed_reported + (source == "reported")
+        estimated = self.completed_estimated + (source == "estimated")
+        missing = self.completed_missing + (source == "partial")
+        self.data["generated_characters"] = self.completed_characters + (active["characters"] if active else 0)
+        self.data["generated_tokens"] = tokens if reported or estimated or (source == "partial" and value is not None) else None
+        self.data["token_count_source"] = ("partial" if missing and self.data["generated_tokens"] is not None else
+                                           "estimated" if estimated else "reported" if reported else "characters")
+        self.data["current_request_generated_tokens"] = value
+
+    def _context(self):
+        request = self.active
+        if not request or request["kind"] == "compaction":
+            return
+        count = self.data["input_tokens"]
+        if count is None:
+            if self.data["context_tokens"] is not None:
+                self.data["context_label"] = "last_known"
+            return
+        self.data["context_capacity"] = request["capacity"]
+        output, output_source = self._contribution(request)
+        if output_source == "partial":
+            # A known output prefix cannot stand in for an unmeasurable suffix.
+            output = None
+        # Reasoning accounting can include hidden or differently represented
+        # tokens. Reconcile to provider usage, but do not label it exact unless
+        # the provider explicitly reports zero non-text categories and none
+        # of the streamed material was reasoning.
+        exact_output = (output_source == "reported" and request["zero_reasoning"]
+                        and not request["reasoning_seen"])
+        # Fresh usage replaces the provisional count even when it is lower;
+        # subsequent fragments add an estimated suffix until the next report.
+        self.data.update(context_tokens=count + (output or 0),
+                         context_count_source=("reported" if exact_output
+                                               and self.data["input_token_source"] == "reported" else
+                                               "estimated" if output is not None else
+                                               self.data["input_token_source"]),
+                         context_label="context" if output is not None else "input")
+
+    def context_input(self, count, capacity=None):
+        """Publish a primary compaction view without changing accounting."""
+        if self.terminal or (self.active and self.active["kind"] != "compaction"):
+            return
+        if not isinstance(count, int) or isinstance(count, bool) or not 0 <= count <= 10**12:
+            return
+        capacity = capacity if (isinstance(capacity, int) and not isinstance(capacity, bool)
+                                and 0 < capacity <= 10**12) else None
+        source = ("reported" if getattr(count, "provenance", None) in
+                  ("provider-native", "provider-measured") else "estimated")
+        self.data.update(context_tokens=int(count), context_count_source=source,
+                         context_capacity=capacity, context_label="input")
+        self.emit()
+
+    def final_speed(self, value):
+        # Reuse RunStats' existing generation-only timing; do not use run duration.
+        # Included in the terminal snapshot without another event or provider call.
+        if not self.terminal:
+            self.data["final_generation_speed"] = value
+
+    def request_start(self, native_count=None, estimate=None, capacity=None):
+        try:
+            if self.terminal:
+                return
+            previous_stage = self.data["stage"]
+            self.request_end()
+            self.data.update(generation_speed=None, speed_source=None)
+            kind = self.next_kind or (self.data["request_kind"] if previous_stage == "waiting_prompt" else None)
+            self.active = {"characters": 0, "tokens": None, "sample": None, "phase": None,
+                           "reported_sample": None,
+                           "estimator": StreamingTokenEstimator(), "reasoning_seen": False,
+                           "anchor_units": 0, "anchor_characters": 0,
+                           "zero_reasoning": False, "kind": kind or "generation", "capacity": capacity}
+            self.data["request_index"] += 1
+            self.data["request_kind"] = kind or "generation"
+            native = native_count if isinstance(native_count, dict) else {}
+            count = native.get("tokens")
+            if (native.get("status") == "ok" and native.get("authoritative") is True
+                    and native.get("equivalent") is True and isinstance(count, int)
+                    and not isinstance(count, bool) and 0 <= count <= 10**12):
+                self.data.update(input_tokens=count, input_token_source="reported")
+            elif isinstance(estimate, int) and not isinstance(estimate, bool) and estimate >= 0:
+                self.data.update(input_tokens=int(estimate), input_token_source="estimated")
+            else:
+                self.data.update(input_tokens=None, input_token_source=None)
+            if self.active["kind"] != "compaction":
+                if self.data["input_tokens"] is not None:
+                    self.data["context_capacity"] = capacity
+                self._context()
+            self.next_kind = None
+            self._metrics()
+            sequence = self.data["sequence"]
+            self.stage("waiting_prompt")
+            if self.data["sequence"] == sequence:
+                self.emit(True)
+        except Exception:
+            pass
+
+    def request_end(self):
+        try:
+            if self.terminal or not self.active:
+                return
+            active, self.active = self.active, None
+            self.completed_characters += active["characters"]
+            value, source = self._contribution(active)
+            self.completed_tokens += value or 0
+            if source == "reported":
+                self.completed_reported += 1
+            elif source == "estimated":
+                self.completed_estimated += 1
+            elif source == "partial":
+                self.completed_missing += 1
+                if value is not None:
+                    self.completed_reported += 1
+            self._metrics()
+            self.data.update(generation_speed=None, speed_source=None)
+            self.emit(True)
+        except Exception:
+            pass
+
+    def chunk(self, chunk, usage, usage_updated=True):
+        try:
+            if self.terminal or not self.active:
+                return
+            request = self.active
+            before = (self.data["generated_tokens"], self.data["input_tokens"],
+                       self.data["input_token_source"], self.data["generation_speed"],
+                       self.data["prefill_speed"], self.data["context_tokens"],
+                       self.data["context_count_source"], self.data["context_label"],
+                       self.data["token_count_source"])
+            choices = chunk.get("choices") or []
+            delta = (choices[0].get("delta") or {}) if choices else {}
+            content = delta.get("content")
+            thought = delta.get("reasoning_content") or delta.get("reasoning")
+            request["reasoning_seen"] |= isinstance(thought, str) and bool(thought)
+            for value in (content, thought):
+                if isinstance(value, str):
+                    request["characters"] += len(value)
+                    request["estimator"].feed(value)
+            tool_fragment = False
+            for call in delta.get("tool_calls") or []:
+                fn = call.get("function") or {}
+                for key in ("name", "arguments"):
+                    value = fn.get(key)
+                    if isinstance(value, str):
+                        request["characters"] += len(value)
+                        request["estimator"].feed(value)
+                        tool_fragment |= bool(value)
+            tokens = (usage or {}).get("completion_tokens")
+            prompt_tokens = (usage or {}).get("prompt_tokens")
+            if (isinstance(prompt_tokens, int) and not isinstance(prompt_tokens, bool)
+                    and 0 <= prompt_tokens <= 10**12):
+                self.data.update(input_tokens=prompt_tokens, input_token_source="reported")
+            fresh = (usage_updated and isinstance(tokens, int) and not isinstance(tokens, bool) and tokens >= 0)
+            if fresh:
+                request["tokens"] = tokens
+                request["anchor_units"] = request["estimator"].units
+                request["anchor_characters"] = request["characters"]
+            details = (usage or {}).get("completion_tokens_details")
+            if isinstance(usage, dict):
+                categories = (tuple(details.get(key) for key in
+                                    ("reasoning_tokens", "audio_tokens", "rejected_prediction_tokens"))
+                              if isinstance(details, dict) else ())
+                request["zero_reasoning"] = (len(categories) == 3 and
+                                             all(type(value) is int and value == 0 for value in categories))
+            next_stage = ("tool_call" if tool_fragment else
+                          "response" if delta.get("content") else
+                          "reasoning" if delta.get("reasoning_content") or delta.get("reasoning") else None)
+            progress = chunk.get("prompt_progress")
+            if request["phase"] is None and not next_stage and isinstance(progress, dict):
+                total, cache, processed, elapsed = (progress.get(key) for key in
+                                                     ("total", "cache", "processed", "time_ms"))
+                values = (total, cache, processed, elapsed)
+                if (all(isinstance(value, int) and not isinstance(value, bool)
+                        and 0 <= value <= 10**12 for value in values)
+                        and cache < processed <= total):
+                    self.data.update(input_tokens=total, input_token_source="reported")
+                    timings = chunk.get("timings")
+                    speed = timings.get("prompt_per_second") if isinstance(timings, dict) else None
+                    self.data["prefill_speed"] = (speed if isinstance(speed, (int, float))
+                                                   and not isinstance(speed, bool)
+                                                   and math.isfinite(speed) and speed > 0
+                                                   and isinstance(timings.get("predicted_n"), (int, float))
+                                                   and not isinstance(timings.get("predicted_n"), bool)
+                                                   and timings.get("predicted_n") == 0 else None)
+                    self.stage("prefill", _throttled=self.data["stage"] == "prefill")
+            self._metrics()
+            self._context()
+            if request["phase"] in ("response", "tool_call") and next_stage == "reasoning":
+                next_stage = request["phase"]
+            previous_phase = request["phase"]
+            if next_stage:
+                request["phase"] = next_stage
+            else:
+                self.data.update(generation_speed=None, speed_source=None)
+                request["sample"] = None
+                request["reported_sample"] = None
+            if next_stage and self.data["stage"] != next_stage:
+                self.stage(next_stage, _throttled=previous_phase is not None)
+            value, contribution_source = self._contribution(request)
+            if next_stage and contribution_source in ("reported", "estimated"):
+                now = time.monotonic()
+                source = "measured" if fresh else "estimated"
+                previous = request["reported_sample"] if fresh else request["sample"]
+                sample_tokens = value
+                if previous and previous[2] != source:
+                    previous = None
+                    self.data.update(generation_speed=None, speed_source=None)
+                if previous and now - previous[0] > 1:
+                    previous = None
+                    self.data.update(generation_speed=None, speed_source=None)
+                if previous and sample_tokens > previous[1] and now - previous[0] >= .25:
+                    self.data["generation_speed"] = round((sample_tokens - previous[1]) / (now - previous[0]), 1)
+                    self.data["speed_source"] = source
+                elif previous and now - previous[0] >= .25:
+                    self.data.update(generation_speed=None, speed_source=None)
+                if previous is None or now - previous[0] >= .25:
+                    request["sample"] = (now, sample_tokens, source)
+                    if fresh:
+                        request["reported_sample"] = request["sample"]
+            elif next_stage:
+                request["sample"] = None
+                self.data.update(generation_speed=None, speed_source=None)
+            after = (self.data["generated_tokens"], self.data["input_tokens"],
+                      self.data["input_token_source"], self.data["generation_speed"],
+                      self.data["prefill_speed"], self.data["context_tokens"],
+                      self.data["context_count_source"], self.data["context_label"],
+                      self.data["token_count_source"])
+            if next_stage or after != before:
+                self.emit()
+        except Exception:
+            pass
+
+
+def tracked(func):
+    @functools.wraps(func)
+    async def wrapper(*args, **kwargs):
+        token = None
+        try:
+            owner = _owner()
+            reporter = Reporter(*owner) if owner else None
+            token = _current.set(reporter) if reporter else None
+            if reporter:
+                reporter.emit(True)
+        except Exception:
+            if token is not None:
+                try:
+                    _current.reset(token)
+                except Exception:
+                    pass
+            reporter = None
+            token = None
+        if reporter is None:
+            return await func(*args, **kwargs)
+        try:
+            result = await func(*args, **kwargs)
+        except BaseException as exc:
+            cancelled = isinstance(exc, asyncio.CancelledError)
+            try:
+                import comfy.model_management
+                interrupt = getattr(comfy.model_management, "InterruptProcessingException", ())
+                cancelled = cancelled or (isinstance(interrupt, type) and isinstance(exc, interrupt))
+            except Exception:
+                pass
+            call("request_end")
+            call("stage", "cancelled" if cancelled else "failed")
+            raise
+        else:
+            call("request_end")
+            call("stage", "completed")
+            return result
+        finally:
+            try:
+                _current.reset(token)
+            except Exception:
+                pass
+    return wrapper

@@ -1,7 +1,7 @@
 """Unified direct and tool-enabled LLM generation node."""
 from comfy_api.latest import io
 
-from ..core import context, memory, stats
+from ..core import context, memory, stats, execution_events
 from ..core.workflow import context as wc
 from ..core.generation import agent, direct, preparation
 from ..services import structured_output
@@ -49,6 +49,7 @@ class LLMGenerate(io.ComfyNode):
         )
 
     @classmethod
+    @execution_events.tracked
     async def execute(cls, model, model_config=None, context_management=None, agent_config=None,
                       system_prompt="", prompt="", image=None, files=None, output_format="text",
                       json_schema="", json_enforcement="auto", json_retries=1,

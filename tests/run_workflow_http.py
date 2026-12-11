@@ -44,7 +44,7 @@ def acceptance_node_mappings(classes):
     return mappings
 
 
-async def serve(root, port):
+async def serve(root, port, execution_status=False):
     sys.path.insert(0, str(root))
     from comfy.cli_args import args
     args.cpu = True
@@ -82,11 +82,20 @@ async def serve(root, port):
     register_capabilities(nodes)
     nodes.EXTENSION_WEB_DIRS["workflow_acceptance"] = str(repo / "web")
     requests = []
+    status_provider = None
+    if execution_status:
+        from execution_status_fixture import StatusProvider
+        status_provider = StatusProvider()
+        status_provider.register(host, extension)
 
     @host.routes.post("/acceptance/v1/chat/completions")
     async def provider(request):
         body = await request.json()
         requests.append(body)
+        if status_provider is not None:
+            status_response = await status_provider.respond(request, body)
+            if status_response is not None:
+                return status_response
         messages = body["messages"]
         if "GENERATE_DRAFT_LARGE" in json.dumps(messages):
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
@@ -222,6 +231,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--comfy-root", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8190)
+    parser.add_argument("--execution-status", action="store_true",
+                        help="Enable paced synthetic execution-status acceptance only.")
     parsed = parser.parse_args()
     sys.argv = [sys.argv[0]]
-    asyncio.run(serve(parsed.comfy_root.resolve(), parsed.port))
+    asyncio.run(serve(parsed.comfy_root.resolve(), parsed.port, parsed.execution_status))

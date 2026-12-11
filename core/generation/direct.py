@@ -8,7 +8,7 @@ from comfy_api.latest import ComfyAPISync, io
 
 from ... import config
 from ...providers import client
-from .. import context, stats, memory as conversation_memory
+from .. import context, stats, memory as conversation_memory, execution_events
 from ..workflow import context as wc
 from ...services import assets, documents, images, structured_output
 from ..agent import engine as agent, policy
@@ -53,13 +53,8 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     payload = client.build_chat_payload(model_id, execution_context.attach(messages), sampling, seed)
     if native_schema:
         payload["response_format"] = response_format
-    max_tokens = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
-
-    api = ComfyAPISync()
-
     def on_chunk(text_len):
-        if max_tokens > 0:
-            api.execution.set_progress(text_len, max_tokens)
+        pass
 
     api_key = client.resolve_key(base_url)
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
@@ -67,6 +62,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         await client.ensure_vllm_awake(session, base_url, api_key)
         # Discover serving metadata even when this representation cannot be
         # natively counted (for example an image on a text-only count API).
+        execution_events.stage("counting")
         await client.count_chat(session, base_url, api_key, dict(
             payload, messages=context.attach_files(payload["messages"], reference)))
         sampling["max_context"] = context.effective_capacity(
@@ -84,6 +80,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                 execution_context.attach(view), reference)
             compactor.response_format = response_format
             async def count_request(view, tools):
+                execution_events.stage("counting")
                 count_payload = client.build_chat_payload(model_id, view, sampling, seed)
                 if response_format is not None:
                     count_payload["response_format"] = response_format
@@ -92,6 +89,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
             compactor.count_request = count_request
 
             async def summarize(summary_messages, allowance, tools):
+                execution_events.stage("compacting")
                 summary_payload = client.build_chat_payload(model_id, summary_messages, sampling, seed)
                 summary, _ = await client.chat_stream(
                     session, base_url, api_key, summary_payload, lambda _: None,
@@ -108,6 +106,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
             payload["messages"] = execution_context.attach(prepared)
         payload["messages"] = context.attach_files(payload["messages"], reference)
         async def validate_payload():
+            execution_events.stage("counting")
             count = await client.count_chat(session, base_url, api_key, payload)
             context.validate_request(payload["messages"], None, sampling, context_management, reference,
                                      history_compactable, measured_estimate, count,
@@ -150,6 +149,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
             for attempt in range(json_retries + 1):
                 comfy.model_management.throw_exception_if_processing_interrupted()
                 try:
+                    execution_events.stage("validating", repair_attempt=attempt, repair_limit=json_retries)
                     schema.validate(text)
                     break
                 except ValueError as exc:
@@ -158,6 +158,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                 repairs += [
                     {"role": "assistant", "content": text},
                     {"role": "user", "content": "Correct the previous response. " + schema.guidance()}]
+                execution_events.stage("repairing", repair_attempt=attempt + 1, repair_limit=json_retries)
                 source = context.RequestMessages(
                     list(messages) + repairs,
                     tuple(range(len(messages), len(messages) + len(repairs))))
@@ -167,6 +168,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                     prepared = source
                 payload["messages"] = context.attach_files(execution_context.attach(prepared), reference)
                 try:
+                    execution_events.stage("repairing", repair_attempt=attempt + 1, repair_limit=json_retries)
                     text, reasoning = await generate()
                 except (client.ContextOverflowError, context.ContextBudgetError):
                     if compactor is None or summary_overflow:
@@ -176,8 +178,10 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                     if retry_messages == payload["messages"]:
                         raise
                     payload["messages"] = retry_messages
+                    execution_events.stage("repairing", repair_attempt=attempt + 1, repair_limit=json_retries)
                     text, reasoning = await generate()
     comfy.model_management.throw_exception_if_processing_interrupted()
+    execution_events.stage("finalizing")
     if entry is not None:
         entry["chat_schema_signature"] = schema_signature
         if compactor is not None:

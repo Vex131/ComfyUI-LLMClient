@@ -2,6 +2,7 @@
 import time
 
 from .context import effective_capacity, estimate_request, usage_anchor
+from . import execution_events
 try:
     from ..providers.client import normalize_usage
 except ImportError:
@@ -106,11 +107,25 @@ class RunStats:
             request["output_bytes"] += len(content)
         if isinstance(thought, str):
             request["reasoning_bytes"] += len(thought)
-        if any(delta.get(k) for k in ("content", "reasoning", "reasoning_content", "tool_calls")):
+        tool_fragment = any(
+            isinstance((call.get("function") or {}).get(key), str)
+            and bool((call.get("function") or {}).get(key))
+            for call in (delta.get("tool_calls") or []) for key in ("name", "arguments"))
+        generated = any(delta.get(k) for k in ("content", "reasoning", "reasoning_content")) or tool_fragment
+        # Preserve final-statistics presence/accounting for tool-only turns.
+        # Only actual generated fragments may start the decode timing window.
+        if generated or delta.get("tool_calls"):
             request["response_seen"] = True
-        if request["first"] is None and any(delta.get(k) for k in
-                                            ("content", "reasoning", "reasoning_content", "tool_calls")):
+        if request["first"] is None and generated:
             request["first"] = time.monotonic()
+        raw_usage = chunk.get("usage")
+        fresh_count = (next((_number(raw_usage.get(key)) for key in ("completion_tokens", "output_tokens")
+                             if _number(raw_usage.get(key)) is not None), None)
+                       if isinstance(raw_usage, dict) else None)
+        event_usage = request.get("usage")
+        if fresh_count is not None and isinstance(event_usage, dict):
+            event_usage = dict(event_usage, completion_tokens=fresh_count)
+        execution_events.call("chunk", chunk, event_usage, usage_updated=fresh_count is not None)
 
     def finish(self, request):
         request["end"] = time.monotonic()
@@ -215,8 +230,10 @@ class RunStats:
         rate = ("{:.1f}%".format(100 * cache_total / rate_base)
                 if rate_base and cache_total is not None else "N/A")
         generation_seconds = sum(seconds for _, seconds in durations)
-        tps = ("{:.1f} tok/s".format(sum(n for n, _ in durations) / generation_seconds)
-               if len(durations) == len(completed_requests) and generation_seconds > 0 else "N/A")
+        generation_speed = (sum(n for n, _ in durations) / generation_seconds
+                            if len(durations) == len(completed_requests) and generation_seconds > 0 else None)
+        tps = "{:.1f} tok/s".format(generation_speed) if generation_speed is not None else "N/A"
+        execution_events.call("final_speed", generation_speed)
         pp = ("{:.1f} tok/s".format(pp_tokens / pp_seconds)
               if pp_seconds and pp_count == len(completed_requests) else "N/A")
         ttft = ("{:.2f} s".format(normal[0]["first"] - normal[0]["start"])

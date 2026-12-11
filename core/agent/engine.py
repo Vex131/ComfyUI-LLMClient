@@ -2,6 +2,7 @@ import copy
 import json
 
 from ..context import ContextBudgetError, RequestMessages
+from .. import execution_events
 from ..protocol import parse_react, _balanced_objects
 
 try:
@@ -56,7 +57,7 @@ async def chat_turn(session, base_url: str, api_key: str, payload: dict, on_chun
     reasoning = ""
     calls: dict = {}
     request = stats.start(payload, compaction) if stats else None
-    on_request = (lambda body: stats.update_payload(request, body)) if stats else None
+    on_request = (lambda body: (stats.update_payload(request, body), request["estimate"])[1]) if stats else None
     on_count = (lambda result: request.update(native_count=result, provider_capacity=reliable_context(
         base_url, api_key, payload.get("model")))) if stats else None
     async with stream_post(session, root + "/chat/completions", api_key, payload, bool(stats), on_request, on_count,
@@ -243,13 +244,17 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 if iterations >= max(1, max_iterations):
                     raise ValueError("Agent iteration budget exhausted before a validated final answer.")
                 iterations += 1
+                execution_events.stage("preparing", iteration=iterations, max_iterations=max(1, max_iterations))
             retry = dict(payload, messages=retry_messages)
+            if closing_request:
+                execution_events.stage("finalizing")
             return await chat_turn(session, base_url, api_key, retry,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
                                    context_target=(sampling or {}).get("max_context"),
                                    **({"stats": stats} if stats else {}))
     while iterations < max(1, max_iterations):
         iterations += 1
+        execution_events.stage("preparing", iteration=iterations, max_iterations=max(1, max_iterations))
         if should_interrupt is not None and should_interrupt():
             break
         source = messages
@@ -313,6 +318,8 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
         if react:
             obj = parse_react(text, strict=bool(structured_schema))
             if obj and ("final" in obj if structured_schema else obj.get("final") is not None):
+                if structured_schema:
+                    execution_events.stage("validating", repair_attempt=0, repair_limit=json_retries)
                 final = (structured_output.final_json_text(text, structured_schema) if structured_schema
                          else str(obj["final"]))
                 break
@@ -345,6 +352,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                              "content": "Iteration budget exhausted. Produce your complete final "
                                         "answer now, without tool calls."})
             closing_request = True
+            execution_events.stage("finalizing")
             source = RequestMessages(messages, (len(messages) - 1,))
             request_messages = await prepare_messages(source, []) if prepare_messages else messages
             if react:
@@ -355,6 +363,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             if validate_request:
                 validate_request(closing)
             try:
+                execution_events.stage("finalizing")
                 text, reasoning, _ = await generate(closing, [])
             except ContextOverflowError:
                 raise
@@ -381,6 +390,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
     if final is None:
         final = last_text
     if structured_schema and not (should_interrupt is not None and should_interrupt()):
+        execution_events.stage("validating", repair_attempt=0, repair_limit=json_retries)
         try:
             structured_schema.validate(final)
             valid = True
@@ -405,6 +415,9 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 if iterations >= max(1, max_iterations):
                     raise ValueError("Agent iteration budget exhausted before a validated final answer.")
                 iterations += 1
+                execution_events.stage("repairing" if repairs else "finalizing",
+                                       iteration=iterations, max_iterations=max(1, max_iterations),
+                                       repair_attempt=repairs, repair_limit=json_retries)
                 source = schema_source(final_messages,
                                        tuple(i for i in range(len(messages), len(final_messages))
                                              if final_messages[i].get("role") == "user"),
@@ -417,6 +430,9 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 if validate_request:
                     validate_request(payload)
                 try:
+                    execution_events.stage("repairing" if repairs else "finalizing",
+                                           iteration=iterations, max_iterations=max(1, max_iterations),
+                                           repair_attempt=repairs, repair_limit=json_retries)
                     text, reasoning, calls = await chat_turn(
                         session, base_url, api_key, payload, on_chunk=on_chunk,
                         should_interrupt=should_interrupt, context_target=(sampling or {}).get("max_context"),
@@ -435,6 +451,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 if reasoning:
                     reasoning_total += (reasoning_total and "\n" or "") + reasoning
                 try:
+                    execution_events.stage("validating", repair_attempt=repairs, repair_limit=json_retries)
                     if calls:
                         raise ValueError("Unexpected tool call in final response")
                     structured_schema.validate(text)

@@ -134,7 +134,85 @@ tool modes, policy revocation, and workflow snapshots. It does not exercise a
 real LLM, diffusion generation, cross-machine upload or genuine provider
 overflow. Preserve evidence only when it contains synthetic/sanitized values.
 
-## Current Generate verification evidence and boundaries
+## Live execution-status qualification
+
+Current full regressions: **604 Python tests run, 603 passed, one opt-in skip**;
+**77 frontend tests passed**. Python `compileall` and all **16 frontend source
+syntax checks** passed. The original installed-host fixture was missing existing
+required `reasoning_effort` and `image_labels` fields; only those fixture defaults
+were corrected, not node contracts or assertions.
+
+The installed executor passed **26 scenarios / 33 mock generation requests**.
+Installed HTTP workflow acceptance passed **31 queues / 61 requests**; the
+image/JSON/protocol capability matrix passed **63 scenarios**, retaining all nine
+agent registration/protocol combinations. Run those request-capture fixtures
+sequentially: they share a synthetic provider request list.
+
+The opt-in live-status fixture adds deliberately paced reasoning, response,
+native tool calls, final usage, missing usage, repair, failure and cancellation:
+
+```text
+C:\Users\ahmed\ComfyUI\venv\Scripts\python.exe tests/run_workflow_http.py --comfy-root C:\Users\ahmed\ComfyUI --port 8198 --execution-status
+C:\Users\ahmed\ComfyUI\venv\Scripts\python.exe tests/check_execution_status_http.py --base http://127.0.0.1:8198
+```
+
+The dedicated check passed **seven principal scenarios**, cache reuse,
+headless execution, two actual WebSocket clients with queued identical node IDs,
+and six memory turns containing real compaction requests. It verifies live
+custom-event receipt before the matching model request finishes and checks all
+four final output contracts.
+
+`tests/fixtures/execution_status_browser.js` is served only by this isolated
+fixture at `/acceptance/execution-status-browser.js`. Load it through browser
+DevTools or Playwright MCP in an **isolated browser context**, then use
+`statusAcceptance.create()` and `.matrix(1)`, `.matrix(4)`, `.matrix(5)`,
+`.matrix(10)` for cumulative checkpoints of 1, 5, 10 and 20 executions. The
+matrix mixes direct, agent, repair, failure and cancellation, using the actual
+host serializers and automatic draft mechanism without clearing browser
+storage. It asserts no runtime identifiers/metrics in workflow, API prompt or
+draft and no execution-induced dirty notifications.
+
+Measured workflow/API/draft sizes were **4,341 / 714 / 5,122 bytes** throughout;
+node size stayed **460 × 474**, with **zero** dirty notifications. Refresh
+restored the same draft ID and size and an idle “Ready” footer. A pre-feature
+460 × 422 node established the new footer once at load (460 × 474), then retained
+exact serialization and zero execution dirty notifications. Additional browser
+checks covered light/dark themes, duplication, resizing, multiple Generate
+nodes, node removal, workflow tabs reusing IDs, and two isolated browser clients.
+
+The transport benchmark uses existing `chat_stream`, not a second consumer:
+
+```text
+python tests/benchmark_execution_status.py --duration 5 --repeats 3
+```
+
+Thirty synthetic loopback trials covered 20/80/150/250 simulated tokens/s,
+10,000/100,000 chunks, slow delivery and disconnection. Normal metric frequency
+peaked at **3.79 Hz**. Detailed CPU, payload, memory and variability measurements
+are in `artifacts/execution-status-performance.json`; these are not proof of a
+real-inference 2% target.
+
+For an explicitly authorized real endpoint, existing host credential resolution
+is used; keys are never printed:
+
+```text
+python tests/check_real_execution_status.py --provider PROVIDER_V1_URL --model MODEL_ID
+python tests/benchmark_execution_status.py --provider PROVIDER_V1_URL --model MODEL_ID --repeats 4 --artifact artifacts/execution-status-real-performance.json
+```
+
+Strata at the user-specified endpoint passed five real queue scenarios: direct,
+reasoning, agent/tool, direct documents and CPU RAG using an already installed
+MiniLM embedding model. It supplied final-only usage in the observed streams, so live
+characters and unavailable live speed were the correct presentation. The real
+eight-request transport benchmark compared provider-reported timing with local
+statistics; variability was too large to certify a sub-2% inference regression
+bound. No new provider adapter, credential change or model download was needed.
+
+The independent reviewer passed after four findings were resolved. See
+`docs/development/execution-status-report.md` for the structured report and
+evidence/limitations. Runtime artifacts are intentionally ignored by Git.
+
+## Prior Generate verification evidence (before live status)
 
 Current acceptance used an installed ComfyUI host and isolated browser/test-user
 contexts. Python regressions: **574 run, 573 passed, 1 skipped, 0 failed**.

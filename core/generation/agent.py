@@ -8,7 +8,7 @@ from comfy_api.latest import ComfyAPISync, io
 from ... import config
 from ...providers import client
 from ...services import webfetch, websearch
-from .. import context, stats
+from .. import context, stats, execution_events
 from .. import memory as conversation_memory
 from ..workflow import context as wc
 from ..agent import engine as agent, policy
@@ -69,6 +69,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     top_k = None
     reference = None
     if documents is not None:
+        execution_events.stage("documents")
         rag_config = cfg.get("rag_config")
         path = rag.descriptor_path(documents)
         if rag_config is None:
@@ -134,12 +135,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
         preflight_react()
     else:
         context.validate_request(mandatory, schemas, sampling, context_management, reference, history_compactable)
-    max_tokens = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
-    api = ComfyAPISync()
-
     def on_chunk(text_len):
-        if max_tokens > 0:
-            api.execution.set_progress(text_len, max_tokens)
+        pass
 
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
     async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -155,6 +152,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
         discovery_payload = client.build_chat_payload(model_id, discovery_messages, sampling, seed)
         if schemas and cfg["tool_mode"] != "json":
             discovery_payload.update(tools=list(schemas), tool_choice="auto")
+        execution_events.stage("counting")
         await client.count_chat(session, base_url, api_key, discovery_payload)
         sampling["max_context"] = context.effective_capacity(
             sampling.get("max_context"), client.reliable_context(base_url, api_key, model_id)) or -1
@@ -183,6 +181,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                 return view
             compactor.request_transform = request_transform
             async def count_request(view, tools):
+                execution_events.stage("counting")
                 payload = client.build_chat_payload(model_id, view, sampling, seed)
                 if tools:
                     payload["tools"] = list(tools)
@@ -193,6 +192,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             compactor.count_request = count_request
 
             async def summarize(summary_messages, allowance, tools):
+                execution_events.stage("compacting")
                 summary_messages = policy.outbound(summary_messages, active_policy)
                 if not tools and cfg["tool_mode"] != "native":
                     summary_messages = agent.project_native_history(summary_messages)
@@ -275,6 +275,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             **options,
         )
     comfy.model_management.throw_exception_if_processing_interrupted()
+    execution_events.stage("finalizing")
     if entry is not None:
         if compactor is not None:
             entry["context_checkpoint"] = compactor.checkpoint

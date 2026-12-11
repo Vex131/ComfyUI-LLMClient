@@ -6,6 +6,7 @@ import hashlib
 import math
 import base64
 import io
+from . import execution_events
 
 
 class ContextBudgetError(ValueError):
@@ -287,6 +288,8 @@ class Compactor:
         view = system + checkpoint_view(history, self.checkpoint)
         overhead = estimate_tokens(tools) if tools else 0
         original_count = await self.count(view, tools) if self.budget is not None else None
+        if original_count is not None:
+            execution_events.call("context_input", original_count, self.max_context)
         if not force and (self.budget is None or original_count <= self.budget):
             return view
 
@@ -341,4 +344,5 @@ class Compactor:
         if compacted_count >= original_count:
             return view
         self.checkpoint = candidate_checkpoint
+        execution_events.call("context_input", compacted_count, self.max_context)
         return compacted

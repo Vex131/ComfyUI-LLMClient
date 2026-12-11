@@ -8,7 +8,7 @@ import comfy.model_management
 
 from ... import config
 from ...services import documents, images
-from .. import context, memory, stats
+from .. import context, memory, stats, execution_events
 from ..agent import engine, policy
 from ..workflow import context as wc
 from ...services import assets
@@ -48,6 +48,8 @@ def invalidate_incompatible(entry, signature):
 
 
 def user_content(model, prompt, image, sampling, run_stats):
+    if image is not None:
+        execution_events.stage("images")
     content, run_stats.images = images.user_content(
         prompt, image, sampling, sampling.get("vision", "auto"),
         config.cached_models(model["base_url"]), model["model"],
@@ -85,6 +87,7 @@ def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
 async def full_document_reference(descriptor):
     if descriptor is None:
         return None
+    execution_events.stage("documents")
     extracted = await asyncio.to_thread(documents.extract_documents, documents.descriptor_path(descriptor))
     return context.file_reference(extracted)
 

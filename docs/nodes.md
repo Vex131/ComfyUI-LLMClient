@@ -22,6 +22,13 @@ The session controls provide create/select/list/filter/delete operations. New se
 
 Generate owns `reasoning_effort` (default `default`, which omits the request override) and `image_labels` (true, shown when an image is connected, before memory). Raw API callers must supply `image_labels` explicitly. Advertised reasoning modes and custom values use one control.
 
+The automatic [live execution footer](execution-status.md) shows stages, total
+elapsed time, request/iteration information and generated usage. Provider-reported
+tokens are distinguished from partial measurement and character fallback; speed
+is shown only when measurable during generation. This adds no public inputs or
+configuration widgets. Status is runtime-only, does not stream generated text,
+and does not force cached nodes to execute.
+
 JSON controls: `output_format` is `text` (default) or `json`; text ignores JSON settings. A nonempty schema is mandatory validation input in JSON mode; empty schema means strict JSON parsing without schema validation. `json_enforcement` is `auto` (default), `native`, or `local`; retries default to 1 (range 0–3). See [Structured output](structured-output.md).
 
 ## Configuration nodes

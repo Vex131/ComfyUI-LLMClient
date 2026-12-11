@@ -103,6 +103,7 @@ class HostFileCompatibility(unittest.TestCase):
                 "2": {"class_type": "Model", "inputs": {}},
                 "3": {"class_type": "LLMGenerate", "inputs": {
                     "model": ["2", 0], "system_prompt": "", "prompt": "q", "seed": -1,
+                    "reasoning_effort": "default", "image_labels": True,
                     "output_format": "text", "json_schema": "", "json_enforcement": "auto",
                     "json_retries": 1, "memory": False, "sessions": "", socket: ["1", 0]}},
             }

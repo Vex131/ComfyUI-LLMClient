@@ -7,6 +7,10 @@ from types import MappingProxyType
 
 from .features import DEFINITIONS as _DEFINITIONS, regular_names, discovery_names
 from .features.definition import ToolDefinition
+try:
+    from ..core import execution_events
+except ImportError:
+    from core import execution_events
 
 MAX_RESULT = 24000
 MAX_ARGUMENTS = 24000
@@ -198,6 +202,8 @@ class ToolRegistry:
                     return json.dumps(self.error("invalid_arguments", definition.name))
                 return json.dumps({"schema_version": 1, "status": "invalid_request"},
                                   separators=(",", ":"))
+            execution_events.stage("retrieving" if definition.name == "search_documents" else "tool",
+                                   tool_name=definition.name)
             result = definition.handler(self, args, session)
             if inspect.isawaitable(result):
                 result = await result
