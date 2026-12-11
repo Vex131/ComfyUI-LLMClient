@@ -3,7 +3,7 @@
 // Keep the published widget order and all saved link indices unchanged.
 const connected = "ConnectedText", migration = "WorkflowMigration";
 export const NODE_FEATURES = Object.freeze(Object.fromEntries(Object.entries({
-    LLMGenerate: [connected, "JsonControls", "ReasoningModes", "Sessions", "GenerateLayout"],
+    LLMGenerate: [connected, "JsonControls", "ReasoningModes", "Sessions", "GenerateLayout", "ExecutionStatus"],
     LLMProvider: [connected, "Provider"],
     LLMModelConfig: [connected, "ModelConfigLayout"],
     LLMContextManagement: [connected, migration],

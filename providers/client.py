@@ -24,9 +24,11 @@ from .adapters.llamacpp import _router_states
 from .adapters.vllm import _vllm_sleep_levels, _sleeping, ensure_vllm_awake
 from .lifecycle import UNLOAD_TIMEOUT, POLL_INTERVAL
 try:
-    from ..core.context import validate_request
+    from ..core.context import validate_request, effective_capacity
+    from ..core import execution_events
 except ImportError:
-    from core.context import validate_request
+    from core.context import validate_request, effective_capacity
+    from core import execution_events
 
 
 def validate_request_size(payload):
@@ -71,17 +73,20 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
     for _ in range(4):
         validate_request_size(body)
         validate_image_limit(url.removesuffix("/chat/completions"), body)
-        if on_request:
-            on_request(body)
+        estimate = on_request(body) if on_request else None
         base_url = url.removesuffix("/chat/completions")
         result = await count_chat(session, base_url, api_key, body)
         if on_count:
             on_count(result)
+        provider_capacity = reliable_context(base_url, api_key, body.get("model"))
         validate_request(body.get("messages"), body.get("tools"),
                          {"max_context": context_target, "max_tokens": body.get("max_tokens")},
-                         native_count=result, provider_capacity=reliable_context(base_url, api_key, body.get("model")))
+                         native_count=result, provider_capacity=provider_capacity)
         async with AsyncExitStack() as stack:
             try:
+                capacity = effective_capacity(context_target, provider_capacity)
+                execution_events.call("request_start", result, estimate, capacity)
+                stack.callback(execution_events.call, "request_end")
                 resp = await stack.enter_async_context(
                     session.post(url, json=body, headers=_headers(api_key), allow_redirects=False))
             except (aiohttp.ClientConnectorCertificateError, aiohttp.ClientConnectorSSLError):
@@ -124,7 +129,7 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
     text = ""
     reasoning = ""
     request = stats.start(payload, compaction) if stats else None
-    on_request = (lambda body: stats.update_payload(request, body)) if stats else None
+    on_request = (lambda body: (stats.update_payload(request, body), request["estimate"])[1]) if stats else None
     on_count = (lambda result: request.update(native_count=result, provider_capacity=reliable_context(
         base_url, api_key, payload.get("model")))) if stats else None
     async with stream_post(session, root + "/chat/completions", api_key, payload, bool(stats), on_request, on_count,

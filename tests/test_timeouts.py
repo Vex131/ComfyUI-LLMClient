@@ -14,6 +14,7 @@ from aiohttp.test_utils import TestServer
 
 from providers import agent, client, context, memory, rag, stats, workflow_context
 from core.agent import policy
+from core import execution_events
 import tools
 from services import images, structured_output
 
@@ -48,6 +49,7 @@ def load_nodes():
     modules["timeout_test.core.agent"].engine = agent
     modules["timeout_test.core"].context = context
     modules["timeout_test.core"].stats = stats
+    modules["timeout_test.core"].execution_events = execution_events
     modules["timeout_test.core"].memory = memory
     modules["timeout_test.core.workflow"].context = workflow_context
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]

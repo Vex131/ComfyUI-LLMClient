@@ -43,6 +43,11 @@ agent loop, tools, or agent guidance. Connect **LLM Agent Config** to enable the
 existing agent engine and its selected tools. Tool defaults and authorization
 are covered in the [Agent tools guide](docs/agent-tools.md).
 
+Generate also has a compact, runtime-only [live status display](docs/execution-status.md):
+stage, elapsed time, request/agent iteration, reported generated tokens (or a
+clearly identified character fallback), and measurable current generation speed.
+It does not stream answer or reasoning text; Text Preview remains final-only.
+
 ## Files, images, and retrieval
 
 Connect **Load Files** to Generate for complete readable file references. Agent

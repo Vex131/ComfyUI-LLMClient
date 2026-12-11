@@ -12,7 +12,7 @@ api/routes.py
 core/
   generation/{preparation.py,direct.py,agent.py}
   agent/{engine.py,policy.py}
-  context.py, memory.py, stats.py, security/credstore.py
+  context.py, memory.py, stats.py, execution_events.py, security/credstore.py
   workflow/{workflow.py,schemas.py,graph.py,traversal.py,reporting.py,configured.py,
             context.py,frontend.py,profiles.py}
   protocol.py
@@ -64,6 +64,29 @@ node schemas. API descriptors are validated for conflicting canonical/legacy
 values; aliases are compatibility surfaces, not arbitrary extra fields. Practical
 extension steps are maintained here so the architecture guide remains useful
 without separate how-to documents.
+
+## Execution status boundary
+
+`core/execution_events.py` owns Generate's execution-scoped metadata reporter,
+versioned snapshots, routing, throttling and bounded delivery. The Generate
+entry point owns its lifecycle through configuration, generation and memory
+persistence. Stage instrumentation follows actual direct/agent work and the
+authorized tool-dispatch boundary; provider streaming remains single-consumer.
+`RunStats` supplies normalized usage to live accounting without changing final
+statistics output fields. Count endpoints do not count as generated usage.
+
+Installed ComfyUI task-local execution context supplies prompt/node identity;
+the matching running queue item supplies immutable captured client ownership.
+Do not use mutable `PromptServer.client_id` or broadcast when ownership is
+unknown. The installed `send_sync` queue has no delivery backpressure, so the
+reporter uses targeted asynchronous delivery on the host loop with coalescing
+and a bounded in-flight send instead of accumulating metric callbacks.
+
+`web/modules/execution-status.mjs` owns runtime presentation and submission-to-
+node-instance routing. It keeps runtime data outside serialization and uses a
+shared event listener set and elapsed-time timer. No browser persistence or
+global serialization patch is introduced. See the
+[measurement and lifecycle contract](../execution-status.md).
 
 ## Workflow inspection boundary
 
