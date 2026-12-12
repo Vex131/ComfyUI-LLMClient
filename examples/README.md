@@ -18,6 +18,45 @@ examples contain `nodes` and `links`. They do not include credentials.
 | Direct files without Agent Config | [Node editor](llm-chat-files-starter.json) |
 | Direct files with Agent Config | [Node editor](llm-agent-files-starter.json) |
 | Pattern extraction into downstream prompts | [Node editor](prompt-connections.json) |
+| Native temporary session continuity (OFF → OFF) | [API](session-temporary-api.json) |
+| Inherited persistent identity (ON → ON) | [API](session-persistent-api.json) |
+| Initial temporary promotion (OFF → ON) | [API](session-promotion-api.json) |
+| Direct → Agent → Direct canonical history | [API](session-direct-agent-api.json) |
+| Dragon prompt → typed extraction → image → review → correction | [API](session-image-review-api.json) |
+
+Session recipes use output slot **2** as the next node's `session` input, not as
+its prompt. The old `generate-chain-api.json` remains an output-to-prompt recipe,
+not conversation inheritance. Each node retains independent configuration.
+Replace provider/model placeholders before queueing. For persistent API recipes,
+replace the sample `owner:session` values with fresh UUID hex pairs per independent
+workflow; downstream inherited identity overrides its local `sessions` value.
+
+The image-review recipe uses one stable system instruction and identical JSON
+guidance across WRITE, REVIEW and CORRECT stages. The shared system explicitly
+defines those operations; user messages select the next operation. This preserves
+a structurally compatible historical prefix without claiming that user-stage
+requests have system-instruction authority. `cache_policy=prefer` requests
+best-effort continuity; only provider metrics confirm actual reuse. Changing
+system roles, tools, schema, reasoning projection or compacted context can
+invalidate it. Do not use this recipe unchanged if each stage requires a genuinely
+different system-level policy.
+
+The image-review recipe also requires an installed compatible diffusion
+checkpoint and vision-capable LLM. It runs one image generation and one review,
+then produces corrected prompts without an automatic loop. Positive/negative
+STRING slots from typed extraction are **0 and 4**, preserving the established
+interleaved typed output layout. The installed-host acceptance fixture replaces
+diffusion with prompt-dependent deterministic image pixels for offline execution;
+those pixels are not evidence of visual quality or real diffusion acceptance.
+
+See [Context and memory](../docs/context-and-memory.md#connecting-generate-sessions)
+for the memory matrix, ON → OFF → ON exclusions, stale-branch errors, restart
+limitations and the session object-format migration. Model unloading does not
+discard transferred conversation data; the current lifecycle adapters do not
+promise to preserve or restore provider KV cache. Conversation continuity does
+not automatically guarantee physical inference-state continuity. Live-qualified
+providers/configurations are listed in the correction report, not inferred from
+OpenAI-compatible API support.
 
 Some existing example filenames retain `chat` or `agent` to avoid breaking
 documentation links; their execution nodes are now Generate, not retired nodes.

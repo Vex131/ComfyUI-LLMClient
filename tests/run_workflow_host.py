@@ -299,10 +299,10 @@ async def acceptance(root):
         await run("D_generic_and_H_disabled", graph, ["What is two plus two?"],
                   ["inspect_workflow", "moss_image_sft"])
         before = len(requests)
-        await executor.execute_async(copy.deepcopy(graph), "H_disabled_cache_reuse", {}, ["20"])
+        await executor.execute_async(copy.deepcopy(graph), "H_disabled_fresh_session", {}, ["20"])
         assert executor.success
-        assert len(requests) == before, "Disabled awareness must preserve normal fixed-seed caching"
-        scenarios.append("H_disabled_cache_reuse")
+        assert len(requests) == before + 1, "Generate must re-execute to produce a fresh session snapshot"
+        scenarios.append("H_disabled_fresh_session")
     print(json.dumps({"host_root": str(root), "scenarios_passed": scenarios,
                       "provider_requests": len(requests),
                       "not_verified": ["browser/UI", "live HTTP prompt queue",

@@ -1,4 +1,6 @@
 import json
+import math
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,10 +38,313 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(fields[name].socketless)
             self.assertTrue(fields[name + "_input"].force_input)
             self.assertTrue(fields[name + "_input"].optional)
+        self.assertTrue(fields["session"].force_input)
+        self.assertTrue(fields["session"].optional)
+        self.assertEqual(fields["session"].tooltip,
+                         "Inherit conversation history and session identity from another LLM Generate node.")
         self.assertFalse({"max_context", "max_tokens"} & config)
         management = {f.name for f in self.nodes["context"].LLMContextManagement.define_schema().inputs}
         self.assertEqual(management, {"max_context", "auto_compaction", "buffer",
                                       "keep_recent_tokens", "include_workflow_context"})
+
+    async def test_generate_fingerprint_never_reuses_session_snapshots(self):
+        for memory_enabled in (False, True):
+            for seed in (-1, 42):
+                with self.subTest(memory=memory_enabled, seed=seed):
+                    self.assertTrue(math.isnan(await self.node.fingerprint_inputs(
+                        memory=memory_enabled, seed=seed)))
+
+    async def test_inherited_persistent_identity_and_transient_turns(self):
+        async def fake_run(*args, **kwargs):
+            prompt, entry = args[2], args[8]
+            entry["messages"].extend([{"role": "user", "content": prompt},
+                                      {"role": "assistant", "content": "answer"}])
+            entry.setdefault("runs", []).append({"model": "test"})
+            return ("answer", "", "unused", "stats")
+
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=fake_run):
+            owner = memory.new_session()
+            other = memory.new_session()
+            first = await self.node.execute(self.model, prompt="first", memory=True, sessions=owner)
+            off = await self.node.execute(self.model, prompt="off", session=first[2])
+            third = await self.node.execute(self.model, prompt="third", memory=True,
+                                            sessions=other, session=off[2])
+            disk = json.loads(memory._session_path("generate", owner).read_text(encoding="utf-8"))
+            self.assertEqual([m["content"] for m in disk["messages"] if m["role"] == "user"],
+                             ["first", "third"])
+            self.assertFalse(memory._session_path("generate", other).exists())
+            history = json.loads(third[2])["entry"]["messages"]
+            self.assertEqual([m["content"] for m in history if m["role"] == "user"],
+                             ["first", "off", "third"])
+            with self.assertRaisesRegex(ValueError, "stale"):
+                await self.node.execute(self.model, prompt="stale", memory=True, session=first[2])
+
+    async def test_temporary_promotion_and_tampering(self):
+        async def fake_run(*args, **kwargs):
+            entry = args[8]
+            entry["messages"].append({"role": "user", "content": args[2]})
+            return ("ok", "", "", "")
+
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=fake_run):
+            identifier = memory.new_session()
+            await self.node.execute(self.model, prompt="saved", memory=True, sessions=identifier)
+            temporary = await self.node.execute(self.model, prompt="temporary")
+            promoted = await self.node.execute(self.model, prompt="current", memory=True,
+                                               sessions=identifier, session=temporary[2])
+            messages = json.loads(promoted[2])["entry"]["messages"]
+            self.assertEqual([m["content"] for m in messages], ["saved", "temporary", "current"])
+            forged = json.loads(promoted[2])
+            forged["provenance"]["identifier"] = memory.new_session()
+            with self.assertRaisesRegex(ValueError, "authentication"):
+                await self.node.execute(self.model, session=json.dumps(forged))
+            with self.assertRaisesRegex(ValueError, "Legacy transcript"):
+                await self.node.execute(self.model, session="[]")
+
+    async def test_failed_turn_does_not_commit_and_disconnected_off_touches_no_storage(self):
+        async def fail(*args, **kwargs):
+            args[8]["messages"].append({"role": "user", "content": "uncommitted"})
+            raise RuntimeError("failed")
+
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=fail):
+            identifier = memory.new_session()
+            with self.assertRaisesRegex(RuntimeError, "failed"):
+                await self.node.execute(self.model, memory=True, sessions=identifier)
+            self.assertFalse(memory._session_path("generate", identifier).exists())
+        with patch.object(memory, "session_directory", side_effect=AssertionError("filesystem")), \
+             patch.object(self.nodes["chat"], "run", side_effect=fail):
+            with self.assertRaisesRegex(RuntimeError, "failed"):
+                await self.node.execute(self.model)
+
+    async def test_oversize_and_restart_signature_rejected_before_inference(self):
+        from core import session_transport
+        async def fake_run(*args, **kwargs):
+            return ("ok", "", "", "")
+
+        with patch.object(self.nodes["chat"], "run", side_effect=fake_run) as run:
+            root = await self.node.execute(self.model)
+            with patch.object(session_transport, "_KEY", b"another process"):
+                with self.assertRaisesRegex(ValueError, "server restarted"):
+                    await self.node.execute(self.model, session=root[2])
+            with patch.object(memory, "MAX_SESSION_BYTES", 16):
+                with self.assertRaisesRegex(ValueError, "128 MiB"):
+                    await self.node.execute(self.model, session=root[2])
+            self.assertEqual(run.await_count, 1)
+
+    async def test_oversized_output_does_not_commit(self):
+        async def fake_run(*args, **kwargs):
+            args[8]["messages"].append({"role": "user", "content": "x" * 4096})
+            return ("ok", "", "", "")
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(memory, "MAX_SESSION_BYTES", 1024), \
+             patch.object(self.nodes["chat"], "run", side_effect=fake_run):
+            identifier = memory.new_session()
+            with self.assertRaisesRegex(ValueError, "128 MiB"):
+                await self.node.execute(self.model, memory=True, sessions=identifier)
+            self.assertFalse(memory._session_path("generate", identifier).exists())
+
+    async def test_competing_persistent_branches_fail_before_inference(self):
+        calls = []
+        async def fake_run(*args, **kwargs):
+            calls.append(args[2])
+            args[8]["messages"].append({"role": "user", "content": args[2]})
+            await asyncio.sleep(0)
+            return ("ok", "", "", "")
+
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=fake_run):
+            identifier = memory.new_session()
+            root = await self.node.execute(self.model, prompt="root", memory=True, sessions=identifier)
+            results = await asyncio.gather(*[
+                self.node.execute(self.model, prompt=prompt, memory=True, session=root[2])
+                for prompt in ("branch1", "branch2")], return_exceptions=True)
+            self.assertEqual(sum(isinstance(r, ValueError) and "stale" in str(r) for r in results), 1)
+            self.assertEqual(len(calls), 2)
+
+    async def test_external_change_and_deleted_session_are_not_resurrected(self):
+        async def fake_run(*args, **kwargs):
+            return ("ok", "", "", "")
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=fake_run) as run:
+            identifier = memory.new_session()
+            root = await self.node.execute(self.model, memory=True, sessions=identifier)
+            async with memory.conversation("generate", identifier) as stored:
+                stored["messages"].append({"role": "user", "content": "external"})
+            with self.assertRaisesRegex(ValueError, "stale"):
+                await self.node.execute(self.model, memory=True, session=root[2])
+            await memory.delete_session("generate", identifier, identifier)
+            with self.assertRaisesRegex(ValueError, "deleted"):
+                await self.node.execute(self.model, memory=True, session=root[2])
+            self.assertEqual(run.await_count, 1)
+
+    async def test_mixed_modes_long_chain_and_checkpoint_exclusion(self):
+        async def direct_run(*args, **kwargs):
+            entry = args[8]
+            entry["messages"].append({"role": "user", "content": args[2]})
+            entry["context_checkpoint"] = {"summary": args[2]}
+            entry["context_usage_anchor"] = {"tokens": 123}
+            return ("ok", "", "", "direct stats")
+        async def agent_run(*args, **kwargs):
+            entry = args[8]
+            entry["messages"].append({"role": "user", "content": args[1]})
+            entry["context_checkpoint"] = {"summary": args[1]}
+            entry["context_usage_anchor"] = {"tokens": 123}
+            return ("ok", "", "", "agent stats")
+
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=direct_run), \
+             patch.object(self.nodes["agent"], "run", side_effect=agent_run):
+            identifier = memory.new_session()
+            session = None
+            for i in range(20):
+                enabled = i % 3 == 2
+                result = await self.node.execute(self.model, prompt=str(i), memory=enabled,
+                                                 sessions=identifier, session=session,
+                                                 agent_config={} if i % 2 else None)
+                self.assertEqual(result[3], "agent stats" if i % 2 else "direct stats")
+                session = result[2]
+            entry = json.loads(session)["entry"]
+            self.assertEqual([m["content"] for m in entry["messages"]], [str(i) for i in range(20)])
+            disk = json.loads(memory._session_path("generate", identifier).read_text(encoding="utf-8"))
+            self.assertEqual([m["content"] for m in disk["messages"]],
+                             ["0", "1", "2", "5", "8", "11", "14", "17"])
+            self.assertNotIn("context_checkpoint", disk)
+            self.assertNotIn("context_usage_anchor", disk)
+
+    async def test_cancelled_turn_does_not_commit(self):
+        async def cancel(*args, **kwargs):
+            args[8]["messages"].append({"role": "user", "content": "cancelled"})
+            raise asyncio.CancelledError()
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=cancel):
+            identifier = memory.new_session()
+            with self.assertRaises(asyncio.CancelledError):
+                await self.node.execute(self.model, memory=True, sessions=identifier)
+            self.assertFalse(memory._session_path("generate", identifier).exists())
+
+    async def test_invalid_structured_output_preserves_existing_file(self):
+        http = MagicMock()
+        http.__aenter__ = AsyncMock(return_value=http)
+        http.__aexit__ = AsyncMock(return_value=False)
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(aiohttp, "ClientSession", return_value=http), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(client, "count_chat", new_callable=AsyncMock, return_value=None), \
+             patch.object(client, "chat_stream", new_callable=AsyncMock, return_value=("invalid", "")):
+            identifier = memory.new_session()
+            async with memory.conversation("generate", identifier) as stored:
+                stored["messages"].append({"role": "user", "content": "existing"})
+            path = memory._session_path("generate", identifier)
+            before = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "validation failed"):
+                await self.node.execute(self.model, prompt="new", output_format="json",
+                                        json_enforcement="local", json_retries=0,
+                                        memory=True, sessions=identifier)
+            self.assertEqual(path.read_bytes(), before)
+
+    async def test_runtime_metadata_is_not_exported(self):
+        async def fake_run(*args, **kwargs):
+            entry = args[8]
+            entry["api_key"] = "private-runtime-key"
+            entry["messages"].append({
+                "role": "assistant", "content": "safe", "credentials": "private-runtime-key",
+                "tool_calls": [{"id": "1", "type": "function", "private": "private-runtime-key",
+                                "function": {"name": "search", "arguments": "{}",
+                                             "token": "private-runtime-key"}}]})
+            entry["context_usage_anchor"] = {"tokens": 1, "secret": "private-runtime-key"}
+            return ("ok", "", "", "")
+        with patch.object(self.nodes["chat"], "run", side_effect=fake_run):
+            output = await self.node.execute(self.model)
+        self.assertNotIn("private-runtime-key", output[2])
+
+    async def test_inherited_native_tools_are_projected_only_for_direct_request(self):
+        http = MagicMock()
+        http.__aenter__ = AsyncMock(return_value=http)
+        http.__aexit__ = AsyncMock(return_value=False)
+        histories = []
+        async def agent_loop(_session, _base, _key, _model, messages, **kwargs):
+            histories.append(list(messages))
+            if len(histories) == 1:
+                suffix = [
+                    {"role": "assistant", "content": "", "tool_calls": [
+                        {"id": "c1", "type": "function",
+                         "function": {"name": "web_fetch", "arguments": "{}"}}]},
+                    {"role": "tool", "tool_call_id": "c1", "content": "tool evidence"},
+                    {"role": "assistant", "content": "agent answer"},
+                ]
+            else:
+                suffix = [{"role": "assistant", "content": "again"}]
+            return {"messages": list(messages) + suffix, "final": "agent answer", "reasoning": ""}
+        with patch.object(aiohttp, "ClientSession", return_value=http), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(client, "count_chat", new_callable=AsyncMock, return_value=None), \
+             patch.object(client, "chat_stream", new_callable=AsyncMock,
+                          return_value=("direct answer", "")) as stream, \
+             patch.object(engine, "run_loop", side_effect=agent_loop):
+            first = await self.node.execute(self.model, prompt="agent question", system_prompt="old system",
+                                            agent_config={"web_tool": True})
+            second = await self.node.execute(self.model, prompt="direct question",
+                                             system_prompt="new system", session=first[2])
+            request = stream.call_args.args[3]["messages"]
+            self.assertEqual(request[0]["content"], "new system")
+            self.assertNotIn("old system", json.dumps(request))
+            self.assertIn("tool evidence", json.dumps(request))
+            self.assertFalse(any("tool_calls" in m for m in request))
+            self.assertTrue(any("tool_calls" in m for m in json.loads(second[2])["entry"]["messages"]))
+            await self.node.execute(self.model, prompt="agent again", session=second[2],
+                                    agent_config={"web_tool": False})
+            self.assertTrue(any("tool_calls" in m for m in histories[-1]))
+            self.assertIn("tool evidence", json.dumps(histories[-1]))
+
+    async def test_inherited_tool_history_does_not_authorize_revoked_tool(self):
+        http = MagicMock()
+        http.__aenter__ = AsyncMock(return_value=http)
+        http.__aexit__ = AsyncMock(return_value=False)
+        sent = []
+        calls = [
+            ("", "", [{"id": "a", "name": "web_fetch", "arguments": '{"url":"https://example.org"}'}]),
+            ("first answer", "", []),
+            ("", "", [{"id": "b", "name": "web_fetch", "arguments": '{"url":"https://example.org"}'}]),
+            ("second answer", "", []),
+        ]
+        async def chat_turn(_session, _base, _key, payload, **kwargs):
+            sent.append(payload)
+            return calls.pop(0)
+        fetch = AsyncMock(return_value="historical fetched content")
+        with patch.object(aiohttp, "ClientSession", return_value=http), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(client, "count_chat", new_callable=AsyncMock, return_value=None), \
+             patch.object(engine, "chat_turn", side_effect=chat_turn), \
+             patch.object(self.nodes["agent"].webfetch, "fetch_text", fetch):
+            first = await self.node.execute(self.model, prompt="first", agent_config={
+                "tool_mode": "native", "tool_registration": "static",
+                "web_tool": True, "assets_tool": False})
+            second = await self.node.execute(self.model, prompt="second", session=first[2], agent_config={
+                "tool_mode": "native", "tool_registration": "static",
+                "web_tool": False, "assets_tool": False})
+        self.assertEqual(fetch.await_count, 1)
+        self.assertTrue(any(item.get("function", {}).get("name") == "web_fetch"
+                            for item in sent[0].get("tools", [])))
+        policies = [m["content"] for m in sent[2]["messages"]
+                    if str(m.get("content", "")).startswith("Application tool permission policy")]
+        self.assertTrue(policies)
+        self.assertNotIn('"web_fetch"', policies[-1])
+        self.assertIn("historical fetched content", json.dumps(sent[2]["messages"]))
+        messages = json.loads(second[2])["entry"]["messages"]
+        denied = [m for m in messages if m.get("role") == "tool" and m.get("tool_call_id") == "b"]
+        self.assertEqual(len(denied), 1)
+        self.assertEqual(json.loads(denied[0]["content"])["status"], "disabled")
 
     async def test_moved_fields_shared_by_direct_and_agent(self):
         for config in (None, {}):
@@ -81,7 +386,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
              patch.object(self.nodes["agent"], "ToolRegistry", side_effect=AssertionError("registry")):
             output = await self.node.execute(self.model, prompt="hello")
         self.assertEqual(output[:2], ("answer", "thought"))
-        self.assertEqual([m["role"] for m in json.loads(output[2])], ["user", "assistant"])
+        self.assertEqual([m["role"] for m in json.loads(output[2])["entry"]["messages"]], ["user", "assistant"])
         loop.assert_not_awaited()
 
     async def test_saved_session_switch_projects_history_and_invalidates_state(self):
@@ -112,7 +417,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             agent_cfg = {"tool_registration": "static", "assets_tool": False, "web_tool": True}
             first = await self.node.execute(self.model, prompt="agent question",
                                             agent_config=agent_cfg, memory=True, sessions=identifier)
-            self.assertEqual(json.loads(first[2])[-1]["content"], "agent answer")
+            self.assertEqual(json.loads(first[2])["entry"]["messages"][-1]["content"], "agent answer")
             path = memory._session_path("generate", identifier)
             entry = json.loads(path.read_text(encoding="utf-8"))
             entry["context_checkpoint"] = {"sentinel": True}
@@ -125,7 +430,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("result-data", serialized)
             self.assertNotIn("tool_calls\":", serialized)
             self.assertNotIn("Application tool permission policy", serialized)
-            self.assertEqual(json.loads(result[2])[-1]["content"], "direct answer")
+            self.assertEqual(json.loads(result[2])["entry"]["messages"][-1]["content"], "direct answer")
             stored = json.loads(path.read_text(encoding="utf-8"))
             self.assertNotIn("context_checkpoint", stored)
             self.assertTrue(any("tool_calls" in item for item in stored["messages"]))
@@ -232,7 +537,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
                 async def fake_agent(*args, **kwargs):
                     entry = args[8]
                     seen.append(dict(entry))
-                    entry["context_checkpoint"] = {"summary": "compatible"}
+                    entry["context_checkpoint"] = {"end": 1, "summary": "compatible", "pinned": []}
                     entry["context_usage_anchor"] = {"tokens": 123}
                     return ("ok", "", "[]", "stats")
 
@@ -243,5 +548,6 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
                     await self.node.execute(self.model, agent_config={
                         "tool_registration": strategy, "web_tool": False},
                         memory=True, sessions=identifier)
-                self.assertEqual(seen[1]["context_checkpoint"], {"summary": "compatible"})
+                self.assertEqual(seen[1]["context_checkpoint"],
+                                 {"end": 1, "summary": "compatible", "pinned": []})
                 self.assertEqual(seen[1]["context_usage_anchor"], {"tokens": 123})

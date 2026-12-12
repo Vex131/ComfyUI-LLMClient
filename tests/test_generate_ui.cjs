@@ -314,7 +314,7 @@ test("Generate restores explicit prompt sockets and keeps connected legacy slots
         setDirtyCanvas() {} };
     ext["LLMClient.ConnectedText"].nodeCreated(node);
     ext["LLMClient.GenerateLayout"].nodeCreated(node);
-    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null]]);
+    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null], ["session", null]]);
     assert.equal(node.widgets[0].options.hidden, true);
     node.inputs[1].link = null; node.onConnectionsChange(1, 1, false);
     assert.equal(node.widgets[0].hidden, false);
@@ -322,8 +322,200 @@ test("Generate restores explicit prompt sockets and keeps connected legacy slots
     node.inputs[2].link = 42; node.onConnectionsChange(1, 2, true);
     assert.equal(node.widgets[1].hidden, true);
     node.onConfigure({ properties: { llmclient_generate_layout: 2 } });
-    assert.equal(node.inputs.length, 3);
+    assert.equal(node.inputs.length, 4);
     assert.equal(node.widgets[1].value, "user draft");
+});
+
+test("connected session hints and runtime confirmation preserve independent local owners", async () => {
+    const registered = [];
+    let random = 0;
+    const graph = { _nodes: [], links: {}, getNodeById(id) { return this._nodes.find(n => n.id === id); } };
+    const listeners = new Map();
+    const emit = (type, detail) => { for (const fn of listeners.get(type) || []) fn({ type, detail }); };
+    const app = { graph, registerExtension: e => registered.push(e),
+        graphToPrompt: () => ({ workflow: {}, output: {} }) };
+    const api = { fetchApi: async () => ({ ok: true, json: async () => ({ sessions: [] }) }),
+        queuePrompt: async (_, prompt) => ({ prompt_id: prompt.id }),
+        addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+        removeEventListener(type, fn) { listeners.get(type)?.delete(fn); } };
+    loadUI({ app, api,
+        crypto: { getRandomValues: a => { a.fill(++random); return a; } }, console, setTimeout });
+    const ext = registered.find(e => e.name === "LLMClient.Sessions");
+    const make = (id, memory) => {
+        const node = { id, comfyClass: "LLMGenerate", graph, inputs: [{ name: "session", link: null }],
+            outputs: [{ name: "session" }], widgets: [{ name: "memory", value: memory },
+                { name: "sessions", value: `${String(id).repeat(32)}:${String(id + 3).repeat(32)}` }],
+            setDirtyCanvas() {}, addWidget(type, name, value, callback, options) {
+                const w = { type, name, value, callback, options }; this.widgets.push(w); return w;
+            } };
+        graph._nodes.push(node); ext.nodeCreated(node); return node;
+    };
+    const a = make(1, true), b = make(2, false), c = make(3, false);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const menu = n => n.widgets.find(w => w.name === "session_menu");
+    const local = b.widgets[1].value;
+    graph.links[1] = { origin_id: 1, origin_slot: 0 };
+    graph.links[2] = { origin_id: 2, origin_slot: 0 };
+    b.inputs[0].link = 1; b.onConnectionsChange(1, 0, true);
+    c.inputs[0].link = 2; c.onConnectionsChange(1, 0, true);
+    assert.match(menu(b).value, /Inherited: New Session \(pending, read-only\)/);
+    assert.match(menu(c).value, /pending, read-only/);
+    assert.equal(menu(b).onPointerDown({}), false);
+    menu(b).callback("New Session");
+    assert.equal(b.widgets[1].value, local);
+    const submit = async id => { const prompt = app.graphToPrompt(); prompt.id = id; await api.queuePrompt(0, prompt); };
+    const result = id => emit("executed", { prompt_id: id, node: "2",
+        output: { llm_session: [{ version: 1, persistent: true, inherited: true, created_at: 1700000000 }] } });
+    await submit("first"); emit("execution_start", { prompt_id: "first" }); result("first");
+    assert.match(menu(b).value, /2023-11-14T22:13:20.000Z \(read-only\)/);
+    assert.doesNotMatch(menu(b).value, /pending/);
+    emit("execution_error", { prompt_id: "first" });
+    assert.match(menu(b).value, /pending/);
+    await submit("second"); emit("execution_start", { prompt_id: "second" }); result("second");
+    assert.doesNotMatch(menu(b).value, /pending/);
+    emit("execution_interrupted", { prompt_id: "second" });
+    assert.match(menu(b).value, /pending/);
+    await submit("stale"); emit("execution_start", { prompt_id: "stale" });
+    a.widgets[1].value = `${"1".repeat(32)}:${"a".repeat(32)}`;
+    a.widgets[1].callback(a.widgets[1].value);
+    result("stale");
+    assert.match(menu(b).value, /pending/);
+    await submit("silent"); emit("execution_start", { prompt_id: "silent" });
+    a.widgets[1].value = `${"1".repeat(32)}:${"b".repeat(32)}`;
+    result("silent");
+    assert.match(menu(b).value, /pending/);
+    await submit("edited"); emit("execution_start", { prompt_id: "edited" });
+    a.widgets[0].value = false; a.widgets[0].callback();
+    a.widgets[0].value = true; a.widgets[0].callback();
+    result("edited");
+    assert.match(menu(b).value, /pending/);
+    await submit("rewired"); emit("execution_start", { prompt_id: "rewired" });
+    b.inputs[0].link = null; b.onConnectionsChange(1, 0, false);
+    b.inputs[0].link = 1; b.onConnectionsChange(1, 0, true);
+    result("rewired");
+    assert.match(menu(b).value, /pending/);
+    await submit("configured"); emit("execution_start", { prompt_id: "configured" });
+    b.onConfigure({}); result("configured");
+    assert.match(menu(b).value, /pending/);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    a.widgets[0].value = false; a.widgets[0].callback();
+    assert.match(menu(b).value, /Temporary session \(pending\)/);
+    assert.match(menu(c).value, /Temporary session \(pending\)/);
+    b.widgets[0].value = true; b.widgets[0].callback();
+    assert.equal(menu(b).value, "New Session");
+    assert.match(menu(c).value, /pending, read-only/);
+    await submit("promotion"); emit("execution_start", { prompt_id: "promotion" });
+    emit("executed", { prompt_id: "promotion", node: "2", output: { llm_session: [
+        { version: 1, persistent: true, inherited: false, created_at: 1700000000 }] } });
+    assert.equal(menu(b).value, "New Session");
+    assert.equal(menu(b).onPointerDown({}), true);
+    assert.equal(b.widgets[1].value, local);
+    assert.equal(JSON.stringify(b.widgets.map(w => w.value)).includes("2023-11-14"), false);
+    b.inputs[0].link = null; b.onConnectionsChange(1, 0, false);
+    assert.equal(b.widgets[1].value, local);
+    b.onRemoved(); graph._nodes = graph._nodes.filter(n => n !== b);
+    graph._nodes.push(b); b.onAdded();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(b.widgets[1].value, local);
+    for (const node of [a, b, c]) node.onRemoved();
+    assert.equal(listeners.get("executed").size, 0);
+});
+
+test("unknown session sources retain an editable independent fallback; reroutes resolve safely", async () => {
+    const registered = [], listeners = new Map();
+    let random = 0;
+    const graph = { _nodes: [], links: {}, getNodeById(id) { return this._nodes.find(n => n.id === id); } };
+    const app = { graph, registerExtension: e => registered.push(e),
+        graphToPrompt: () => ({ workflow: {}, output: {} }) };
+    const api = { fetchApi: async () => ({ ok: true, json: async () => ({ sessions: [] }) }),
+        queuePrompt: async (_, prompt) => ({ prompt_id: prompt.id }),
+        addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+        removeEventListener(type, fn) { listeners.get(type)?.delete(fn); } };
+    const emit = (type, detail) => { for (const fn of listeners.get(type) || []) fn({ type, detail }); };
+    loadUI({ app, api, crypto: { getRandomValues: a => { a.fill(++random); return a; } }, console, setTimeout });
+    const ext = registered.find(e => e.name === "LLMClient.Sessions");
+    const make = (id, value) => {
+        const n = { id, comfyClass: "LLMGenerate", graph, inputs: [{ name: "session", link: null }],
+            outputs: [{ name: "session" }], widgets: [{ name: "memory", value: true }, { name: "sessions", value }],
+            setDirtyCanvas() {}, addWidget(type, name, value, callback, options) {
+                const w = { type, name, value, callback, options }; this.widgets.push(w); return w;
+            } };
+        graph._nodes.push(n); ext.nodeCreated(n); return n;
+    };
+    const a = make(1, ""), b = make(2, "");
+    const unknown = { id: 3, comfyClass: "StringProducer", outputs: [{ name: "session" }] };
+    const reroute = { id: 4, type: "Reroute", inputs: [{ link: 2 }], outputs: [{ name: "*" }] };
+    const reroute2 = { id: 5, type: "Reroute", inputs: [{ link: 3 }], outputs: [{ name: "*" }] };
+    graph._nodes.push(unknown, reroute, reroute2);
+    graph.links[1] = { origin_id: 3, origin_slot: 0 };
+    b.inputs[0].link = 1; b.onConnectionsChange(1, 0, true);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const menu = b.widgets.find(w => w.name === "session_menu");
+    assert.match(b.widgets[1].value, /^[0-9a-f]{32}:[0-9a-f]{32}$/);
+    assert.match(menu.value, /^Fallback: New Session \(source pending\)$/);
+    assert.equal(menu.onPointerDown({}), true);
+    const before = b.widgets[1].value;
+    menu.callback("New Session");
+    const fallback = b.widgets[1].value;
+    assert.notEqual(fallback, before);
+    assert.match(menu.value, /source pending/);
+    b.onConfigure({});
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(b.widgets[1].value, fallback);
+    graph.links[2] = { origin_id: 1, origin_slot: 0 };
+    graph.links[3] = { origin_id: 4, origin_slot: 0 };
+    graph.links[4] = { origin_id: 5, origin_slot: 0 };
+    b.inputs[0].link = 4; b.onConnectionsChange(1, 0, true);
+    assert.match(menu.value, /Inherited: New Session \(pending, read-only\)/);
+    a.widgets[0].value = false; a.widgets[0].callback();
+    assert.equal(menu.value, "New Session");
+    const prompt = app.graphToPrompt(); prompt.id = "routed"; await api.queuePrompt(0, prompt);
+    emit("execution_start", { prompt_id: "routed" });
+    emit("executed", { prompt_id: "routed", node: "2", output: { llm_session: [
+        { version: 1, persistent: true, inherited: true, created_at: 1700000000 }] } });
+    assert.match(menu.value, /2023-11-14T22:13:20.000Z \(read-only\)/);
+    assert.equal(b.widgets[1].value, fallback);
+    const stale = app.graphToPrompt(); stale.id = "stale-route"; await api.queuePrompt(0, stale);
+    emit("execution_start", { prompt_id: "stale-route" });
+    graph.links[2] = { origin_id: 3, origin_slot: 0 };
+    reroute.onConnectionsChange(1, 0, true);
+    assert.match(menu.value, /^Fallback: New Session \(source pending\)$/);
+    assert.equal(menu.onPointerDown({}), true);
+    emit("executed", { prompt_id: "stale-route", node: "2", output: { llm_session: [
+        { version: 1, persistent: true, inherited: true, created_at: 1700000000 }] } });
+    assert.match(menu.value, /source pending/);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.match(menu.value, /source pending/);
+    graph.links[2] = { origin_id: 1, origin_slot: 0 };
+    reroute.onConnectionsChange(1, 0, true);
+    assert.equal(menu.value, "New Session");
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const passthrough = { id: 6, comfyClass: "LLMTextPreview", graph,
+        inputs: [{ name: "text", link: 5 }], outputs: [{ name: "text" }] };
+    graph._nodes.push(passthrough);
+    graph.links[5] = { origin_id: 5, origin_slot: 0 };
+    graph.links[6] = { origin_id: 6, origin_slot: 0 };
+    b.inputs[0].link = 6; b.onConnectionsChange(1, 0, true);
+    a.widgets[0].value = true; a.widgets[0].callback();
+    assert.match(menu.value, /Inherited: New Session \(pending, read-only\)/);
+    a.widgets[0].value = false; a.widgets[0].callback();
+    assert.equal(menu.value, "New Session");
+    b.inputs[0].link = null; b.onConnectionsChange(1, 0, false);
+    assert.equal(b.widgets[1].value, fallback);
+    assert.equal(menu.value, "New Session");
+    for (const n of [a, b]) n.onRemoved();
+});
+
+test("Generate appends missing session socket without shifting restored links", () => {
+    const ext = extensions();
+    const node = { comfyClass: "LLMGenerate", properties: {}, widgets: [],
+        inputs: [{ name: "model_config", link: 7 }, { name: "prompt_input", link: 9 }],
+        addInput(name, type, options) { this.inputs.push({ name, type, ...options }); }, setDirtyCanvas() {} };
+    ext["LLMClient.GenerateLayout"].nodeCreated(node);
+    node.onConfigure({ properties: { llmclient_generate_layout: 2 } });
+    assert.deepEqual(node.inputs.slice(0, 2).map(i => i.link), [7, 9]);
+    assert.equal(node.inputs.filter(i => i.name === "session").length, 1);
+    assert.equal(node.inputs.at(-1).type, "STRING");
 });
 
 test("Generate orders image labels before memory and restores optional-last v2 values", () => {

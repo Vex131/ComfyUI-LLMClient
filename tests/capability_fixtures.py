@@ -83,14 +83,32 @@ def register(nodes):
             assert text == ANSWER["positive"]
             return io.NodeOutput(ui={"text": [text]})
 
+    class SessionFixtureImage(io.ComfyNode):
+        """Prompt-dependent deterministic pixels; not diffusion or a real dragon."""
+        @classmethod
+        def define_schema(cls):
+            return io.Schema(node_id="SessionFixtureImage",
+                             inputs=[io.String.Input("positive"), io.String.Input("negative")],
+                             outputs=[io.Image.Output("image")])
+
+        @classmethod
+        def execute(cls, positive, negative):
+            assert "dragon" in positive.lower() and negative
+            image = torch.full((1, 64, 96, 3), 0.125)
+            image[:, 16:48, 24:72, 1] = 0.75
+            image[:, 8:24, 56:80, 0] = 0.875
+            return io.NodeOutput(image)
+
     CapabilityImages.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     CapabilitySink.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     CapabilitySchema.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     GenerateRuntimeString.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     CapabilityLegacySink.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
+    SessionFixtureImage.RELATIVE_PYTHON_MODULE = "tests.capability_fixtures"
     nodes.NODE_CLASS_MAPPINGS.update(CapabilityImages=CapabilityImages, CapabilitySink=CapabilitySink,
                                      CapabilitySchema=CapabilitySchema, CapabilityLegacySink=CapabilityLegacySink,
-                                     GenerateRuntimeString=GenerateRuntimeString)
+                                     GenerateRuntimeString=GenerateRuntimeString,
+                                     SessionFixtureImage=SessionFixtureImage)
 
 
 def delta(body):

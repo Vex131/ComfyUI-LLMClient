@@ -82,6 +82,7 @@ async def serve(root, port, execution_status=False):
     register_capabilities(nodes)
     nodes.EXTENSION_WEB_DIRS["workflow_acceptance"] = str(repo / "web")
     requests = []
+    resource_fixture = {"enabled": False, "loaded": True, "events": []}
     status_provider = None
     if execution_status:
         from execution_status_fixture import StatusProvider
@@ -97,6 +98,25 @@ async def serve(root, port, execution_status=False):
             if status_response is not None:
                 return status_response
         messages = body["messages"]
+        current = messages[-1].get("content", "")
+        current_text = current if isinstance(current, str) else " ".join(
+            item.get("text", "") for item in current if isinstance(item, dict))
+        if body.get("model", "").startswith("SESSION_ACCEPT"):
+            resource_fixture["loaded"] = True
+            if resource_fixture["enabled"]:
+                resource_fixture["events"].append("generation")
+            if "Review the generated image" in current_text:
+                answer = "SESSION_ACCEPT_REVIEW: uneven anatomy; improve silhouette and wing symmetry."
+            elif "Revise the image prompts" in current_text:
+                answer = json.dumps({"positive": "Revised anime feral dragon, symmetric wings",
+                                     "negative": "extra limbs, uneven anatomy"})
+            elif "Create an anime-style illustration" in current_text:
+                answer = json.dumps({"positive": "Anime-style feral dragon, emerald scales, dramatic wings",
+                                     "negative": "extra limbs, text, malformed anatomy"})
+            else:
+                answer = "SESSION_ACCEPT_ANSWER: " + current_text
+            return web.Response(text="data: " + json.dumps({"choices": [{"delta": {"content": answer}}]})
+                                + "\n\ndata: [DONE]\n\n", content_type="text/event-stream")
         if "GENERATE_DRAFT_LARGE" in json.dumps(messages):
             response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
             await response.prepare(request)
@@ -171,6 +191,42 @@ async def serve(root, port, execution_status=False):
     async def captured(request):
         return web.json_response(requests)
 
+    @host.routes.post("/acceptance/resource-fixture")
+    async def enable_resource_fixture(request):
+        resource_fixture.update(enabled=True, loaded=True, events=[])
+        return web.json_response({"enabled": True})
+
+    @host.routes.get("/acceptance/resource-fixture")
+    async def resource_fixture_status(request):
+        return web.json_response(resource_fixture)
+
+    @host.routes.get("/acceptance/v1/models")
+    async def resource_models(request):
+        return web.json_response({"data": [{"id": "SESSION_ACCEPT", "capabilities": {"multimodal": True}}]})
+
+    @host.routes.get("/health")
+    async def resource_health(request):
+        if not resource_fixture["enabled"]:
+            raise web.HTTPNotFound()
+        return web.json_response({"service": "strata", "model": "SESSION_ACCEPT"})
+
+    @host.routes.post("/unload")
+    async def resource_unload(request):
+        if not resource_fixture["enabled"]:
+            raise web.HTTPNotFound()
+        resource_fixture["loaded"] = False
+        resource_fixture["events"].append("unload")
+        return web.json_response({"success": True})
+
+    @host.routes.get("/acceptance/sessions")
+    async def saved_sessions(request):
+        # This server owns a fresh temporary user directory, never user sessions.
+        directory = user_directory / "llmclient" / "sessions" / "generate"
+        result = {}
+        for path in directory.glob("*/*.json"):
+            result[path.parent.name + ":" + path.stem] = json.loads(path.read_text(encoding="utf-8"))
+        return web.json_response(result)
+
     @host.routes.get("/acceptance/fixtures/{name}")
     async def fixture(request):
         name = request.match_info["name"]
@@ -207,7 +263,8 @@ async def serve(root, port, execution_status=False):
         extension.config.CACHE_PATH = str(Path(temporary) / "providers.json")
         extension.config.update_cache(
             f"http://127.0.0.1:{port}/acceptance/v1", "generic",
-            [{"id": "acceptance-llm", "vision": False}])
+            [{"id": "acceptance-llm", "vision": False},
+             {"id": "SESSION_ACCEPT", "vision": True}])
         host.add_routes()
         await host.setup()
         task = asyncio.create_task(worker())

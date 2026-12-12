@@ -14,7 +14,22 @@ ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `tem
 
 ### LLM Generate
 
-ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, and `prompt_input`. The last two are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
+ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, and `session`. The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
+
+The socket-only `session` input inherits canonical conversation state and identity
+from another Generate node. It is distinct from the local `sessions` selector.
+Every successful Generate returns its updated canonical session, with memory on
+or off. Memory controls persistence, not inherited history. The session STRING is
+now a versioned object (`entry.messages`, not the former request-message array).
+See [session combinations, conflicts and migration](context-and-memory.md#connecting-generate-sessions).
+Generate output caching is conservatively disabled, including fixed seeds, to
+keep inherited snapshots and persistent revisions correct.
+The optional advanced `cache_policy` defaults to `prefer`; `require` rejects when
+no atomic cache-required provider contract is implemented, and `disabled` omits
+explicit live-continuation management without disabling provider automatic
+caching. These controls do not change memory persistence. Pending inheritance
+through opaque STRING sources leaves a clearly labeled editable fallback target
+when memory is enabled; runtime persistent identity overrides it.
 
 Generate can run direct mode or, when Agent Config is connected, the existing agent engine. Direct mode makes generation requests without an agent loop, tools, or agent guidance. Agent Config enables the configured tool loop. In either mode, connected files are complete references unless RAG is configured through Agent Config. Images in a batch are sent together in order; see [Multiple images](multiple-images.md).
 

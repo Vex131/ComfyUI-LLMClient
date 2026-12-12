@@ -8,7 +8,8 @@ function canvas(text = [], boxes = [], fills = []) {
         rect(x, y, w, h) { boxes.push([x, y, w, h]); },
         fillRect(x, y, w, h) { fills.push({ x, y, w, h, color: this.fillStyle }); },
         measureText(s) { return { width: s.length * (this.font?.includes("17px") ? 10 : 7) }; },
-        fillText(s, x, y) { if (s) text.push({ text: s, x, y, font: this.font, color: this.fillStyle }); } };
+        fillText(s, x, y) { if (s) text.push({ text: s, x, y, font: this.font, color: this.fillStyle,
+            align: this.textAlign }); } };
 }
 
 function fixture() {
@@ -26,12 +27,13 @@ function fixture() {
     } };
     register({ app, api, registerFeature: f => feature = f, now: () => clock,
         setInterval: fn => (intervals.add(fn), fn), clearInterval: fn => intervals.delete(fn) });
-    function makeGraph() {
+    function makeGraph(prepare) {
         const node = { id: 7, comfyClass: "LLMGenerate", size: [300, 200], widgets: [{ value: "saved" }],
             properties: { saved: true }, addCustomWidget(widget) { this.widgets.push(widget); return widget; } };
         Object.defineProperty(node, "renderingSize", { configurable: true, get() { return this.size; } });
         const graph = { id: `graph-${Math.random()}`, _nodes: [node], getNodeById: id => String(id) === "7" ? node : null };
         node.graph = graph;
+        prepare?.(node);
         feature.nodeCreated(node);
         return { graph, node };
     }
@@ -61,6 +63,55 @@ function fixture() {
         registerNode: node => feature.nodeCreated(node),
         tick: ms => { clock += ms; }, get redraws() { return redraws; }, original };
 }
+
+test("flexible schema cannot consume the rendering-only execution footer", async () => {
+    const f = fixture(), a = f.makeGraph(node => {
+        node.size = [400, 616];
+        node.widgets = [{ name: "fixed", computeSize: () => [0, 454] },
+            { name: "json_schema", computeLayoutSize: () => ({ minHeight: 20, maxHeight: 1000 }) },
+            ...["json_enforcement", "json_retries", "memory", "session_menu"]
+                .map(name => ({ name, computeSize: () => [0, 20] }))];
+        // Mirrors the installed canvas: fixed computeSize rows are deducted
+        // before renderingSize's remaining space is allocated to flex rows.
+        node._arrangeWidgets = function () {
+            const fixed = this.widgets.filter(w => w.computeSize);
+            const used = fixed.reduce((sum, w) => sum + w.computeSize(this.size[0])[1] + 4, 0);
+            const flex = this.widgets.find(w => w.name === "json_schema");
+            flex.computedHeight = Math.max(20, this.renderingSize[1] - 2 - used);
+            let y = 2;
+            for (const w of this.widgets) {
+                w.y = y;
+                if (w.computeSize) w.computedHeight = w.computeSize(this.size[0])[1] + 4;
+                y += w.computedHeight;
+            }
+        };
+        node.arrange = function () { this._arrangeWidgets(); };
+    });
+    f.app.graph = a.graph;
+    a.node.arrange();
+    const status = a.node.widgets.at(-1), schema = a.node.widgets[1];
+    const initialHeight = schema.computedHeight;
+    const before = JSON.stringify({ size: a.node.size, properties: a.node.properties });
+    const submission = f.submit();
+    f.requests[0].resolve({ prompt_id: "flex" });
+    await submission;
+    f.emit("llmclient-execution", f.event("flex", 1));
+    assert.equal(schema.computedHeight, initialHeight);
+    assert.equal(a.node.widgets.find(w => w.name === "session_menu").y + 24, 616);
+    assert.equal(status.y, 616);
+    assert.equal(status.computedHeight, 110);
+    assert.deepEqual(status.computeSize(400), [400, -4]);
+    assert.deepEqual(a.node.renderingSize, [400, 726]);
+    const boxes = [];
+    status.draw(canvas([], boxes), a.node, 400, status.y);
+    assert.deepEqual(boxes[0], [0, 616, 400, 110]);
+    assert.equal(JSON.stringify({ size: a.node.size, properties: a.node.properties }), before);
+    a.node.onConfigure({});
+    assert.equal(schema.computedHeight, initialHeight);
+    assert.equal(status.computedHeight, 0);
+    assert.deepEqual(a.node.renderingSize, [400, 616]);
+    a.node.onRemoved();
+});
 
 test("routes early events to captured node only; never changes serialized node data or geometry", async () => {
     const f = fixture(), a = f.makeGraph(), b = f.makeGraph();
@@ -495,6 +546,83 @@ test("context display distinguishes provenance, capacity, thresholds and compact
     state.event.context_tokens = null;
     result = draw();
     assert.ok(!result.text.some(t => t.text === "last known context"));
+});
+
+test("cache display validates status and measured evidence without claiming estimated reuse", () => {
+    const render = (extra, width = 1000) => {
+        const text = [];
+        drawStatus(canvas(text), { running: true, received: 0, event: {
+            stage: "prefill", elapsed_ms: 0, context_tokens: 500,
+            context_count_source: "estimated", context_label: "context", context_capacity: 1000,
+            ...extra,
+        } }, width, 0, 0);
+        return text;
+    };
+    const line = extra => render(extra).find(t => t.text.startsWith("Cache:"))?.text;
+    assert.equal(line({}), undefined);
+    assert.match(line({ cache_status: "unknown", cache_reason: "provider did not report" }), /^Cache: unknown/);
+    assert.match(line({ cache_status: "reused" }), /^Cache: unverified/);
+    assert.match(line({ cache_status: "reused", cached_input_tokens: 150, new_input_tokens: 50,
+        cache_hit_percent: 75 }), /^Cache: reused · 150 cached · 50 new · 75% hit/);
+    assert.match(line({ cache_status: "partial", cached_input_tokens: 150, new_input_tokens: 50,
+        cache_hit_percent: 75 }), /^Cache: partial/);
+    assert.match(line({ cache_status: "miss", cached_input_tokens: 0, new_input_tokens: 200,
+        cache_hit_percent: 0 }), /^Cache: miss · 0 cached · 200 new · 0% hit/);
+    assert.match(line({ cache_status: "invalidated", cache_reason: "changed prefix" }),
+        /^Cache: invalidated · changed prefix/);
+    assert.match(line({ cache_status: "reused", cached_input_tokens: -1, cache_hit_percent: Infinity }),
+        /^Cache: unverified/);
+    assert.match(line({ cache_status: "reused", cached_input_tokens: 10, cache_hit_percent: Infinity }),
+        /^Cache: unverified/);
+    assert.match(line({ cache_status: "partial", cached_input_tokens: 1, new_input_tokens: 0 }),
+        /^Cache: unverified/);
+    assert.match(line({ cache_status: "miss", cached_input_tokens: 0, cache_hit_percent: 50 }),
+        /^Cache: unverified/);
+    assert.equal(line({ cache_status: "fake", cached_input_tokens: 5 }), "Cache: unknown");
+    assert.equal(line({ cache_status: "unavailable", cache_reason: "x".repeat(241) }), "Cache: unavailable");
+    assert.equal(line({ cache_status: "disabled", cache_reason: "line\nbreak" }), "Cache: disabled · line break");
+    const narrow = render({ cache_status: "reused", cached_input_tokens: 10 }, 180);
+    assert.ok(narrow.some(t => t.y === 46 && t.text === "context tokens"));
+    assert.ok(narrow.some(t => t.y === 65 && t.text.includes("500")));
+    assert.ok(narrow.some(t => t.y === 98 && t.text.startsWith("Cache:")));
+    assert.ok(narrow.every(t => t.x >= 14 && t.x <= 166));
+    const standard = render({ cache_status: "reused", cached_input_tokens: 10 }, 300);
+    const contextName = standard.find(t => t.y === 46 && t.text === "context tokens");
+    const cache = standard.find(t => t.text.startsWith("Cache:"));
+    assert.equal(cache.y, 46);
+    assert.equal(cache.align, "right");
+    assert.ok(contextName.x + contextName.text.length * 7 + 12 <= cache.x - cache.text.length * 7);
+    assert.ok(!standard.some(t => t.y === 85));
+});
+
+test("cache events update the existing panel without geometry or timer growth", async () => {
+    const f = fixture(), a = f.makeGraph();
+    f.app.graph = a.graph;
+    const before = JSON.stringify({ size: a.node.size, widgets: a.node.widgets, properties: a.node.properties });
+    const submission = f.submit();
+    f.requests[0].resolve({ prompt_id: "cache-panel" }); await submission;
+    const draw = () => {
+        const text = [];
+        a.node.widgets.at(-1).draw(canvas(text), a.node, 300, 140);
+        return text.map(t => t.text);
+    };
+    f.emit("llmclient-execution", f.event("cache-panel", 1, "prefill", {
+        context_tokens: 100, context_count_source: "reported", context_label: "input",
+        cache_status: "reused", cached_input_tokens: 80,
+    }));
+    assert.ok(draw().some(t => t.startsWith("Cache: reused")));
+    assert.ok(draw().includes("input tokens"));
+    assert.equal(f.intervals.size, 1);
+    assert.deepEqual(a.node.renderingSize, [300, 310]);
+    f.emit("llmclient-execution", f.event("cache-panel", 2, "prefill", {
+        context_tokens: 90, context_count_source: "reported", context_label: "input",
+        cache_status: "invalidated", cache_reason: "prefix changed",
+    }));
+    assert.ok(draw().some(t => t.startsWith("Cache: invalidated")));
+    assert.equal(f.intervals.size, 1);
+    assert.deepEqual(a.node.renderingSize, [300, 310]);
+    assert.equal(JSON.stringify({ size: a.node.size, widgets: a.node.widgets, properties: a.node.properties }), before);
+    a.node.onRemoved();
 });
 
 test("context track follows native foreground in light and dark themes", () => {

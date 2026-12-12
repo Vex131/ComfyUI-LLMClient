@@ -1,8 +1,7 @@
 """Unified direct and tool-enabled LLM generation node."""
 from comfy_api.latest import io
 
-from ..core import context, memory, stats, execution_events
-from ..core.workflow import context as wc
+from ..core import context, memory, stats, execution_events, session_transport, continuation
 from ..core.generation import agent, direct, preparation
 from ..services import structured_output
 from .agent_config import LLMAgentConfigType
@@ -30,6 +29,8 @@ class LLMGenerate(io.ComfyNode):
                                 tooltip="Connected system prompt overrides the local editor."),
                 io.String.Input("prompt_input", display_name="prompt", optional=True, force_input=True,
                                 tooltip="Connected prompt overrides the local editor."),
+                io.String.Input("session", optional=True, force_input=True,
+                                tooltip="Inherit conversation history and session identity from another LLM Generate node."),
                 io.String.Input("reasoning_effort", default="default",
                                 tooltip="Default leaves reasoning effort to the provider; custom provider values are accepted."),
                 io.Int.Input("seed", default=-1, min=-1, max=2147483647,
@@ -42,6 +43,10 @@ class LLMGenerate(io.ComfyNode):
                 io.Int.Input("json_retries", default=1, min=0, max=3),
                 io.Boolean.Input("memory", default=False),
                 io.String.Input("sessions", default="", advanced=True),
+                io.Combo.Input("cache_policy", options=["prefer", "require", "disabled"], default="prefer",
+                               advanced=True, optional=True,
+                               tooltip="Prefer tracks best-effort continuity; require rejects without an atomic guarantee. "
+                                       "Disabled stops tracking, not provider-side automatic caching."),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[io.String.Output("output"), io.String.Output("reasoning"),
@@ -54,7 +59,18 @@ class LLMGenerate(io.ComfyNode):
                       system_prompt="", prompt="", image=None, files=None, output_format="text",
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
-                      system_prompt_input=None, prompt_input=None):
+                      system_prompt_input=None, prompt_input=None, session=None, cache_policy="prefer"):
+        if cache_policy not in ("prefer", "require", "disabled"):
+            raise ValueError("Invalid cache policy.")
+        if cache_policy == "require":
+            raise ValueError("Required cache reuse is unavailable: this provider has no verified atomic fail-on-miss guarantee.")
+        inherited = session is not None
+        if inherited:
+            inherited_entry, provenance = session_transport.unpack(session)
+        else:
+            inherited_entry, provenance = session_transport.empty(), {
+                "persistent": False, "turns": [], "omitted": False}
+        inherited_persistent = inherited and provenance.get("persistent") is True
         if system_prompt_input is not None:
             system_prompt = system_prompt_input
         if prompt_input is not None:
@@ -78,7 +94,8 @@ class LLMGenerate(io.ComfyNode):
                     model, system_prompt, prompt, image, sampling, sampling.get("vision", "auto"),
                     reasoning, seed, entry, management, run_stats,
                     management.get("include_workflow_context", False), files=files, schema=schema,
-                    json_enforcement=json_enforcement, json_retries=json_retries, hidden=hidden)
+                     json_enforcement=json_enforcement, json_retries=json_retries, hidden=hidden,
+                     session_output=True)
             else:
                 cfg = dict(agent_config)
                 cfg.update(system_prompt=system_prompt, output_format=output_format, json_schema=json_schema,
@@ -86,27 +103,133 @@ class LLMGenerate(io.ComfyNode):
                            include_workflow_context=management.get("include_workflow_context", False))
                 result = await agent.run(
                     model, prompt, cfg, sampling, reasoning, seed, image,
-                    sampling.get("vision", "auto"), entry, files, management, run_stats, hidden=hidden)
+                     sampling.get("vision", "auto"), entry, files, management, run_stats, hidden=hidden,
+                     session_output=True)
             if entry is not None:
                 entry["generate_signature"] = sig
             return result
 
+        async def execute_turn(entry):
+            before_messages = len(entry["messages"])
+            before_runs = len(entry.get("runs", []))
+            scope = continuation.Scope(entry.pop("live_continuation", None), cache_policy,
+                                       "direct" if agent_config is None else "agent")
+            with continuation.active(scope):
+                result = await run(entry)
+            if scope.request_count > 1 and scope.status != "invalidated":
+                scope.status, scope.reason = "unavailable", "multiple_request_boundary"
+            elif agent_config is not None and scope.status != "invalidated" and scope.request_count:
+                scope.status, scope.reason = "unavailable", "agent_boundary_unverified"
+            if (scope.status == "unverified" and scope.request_count == 1
+                    and agent_config is None and len(run_stats.requests) == 1):
+                request = run_stats.requests[0]
+                raw = request.get("raw_usage") or {}
+                usage = request.get("usage") or {}
+                details = usage.get("prompt_tokens_details")
+                prompt_tokens = stats._number(raw.get("prompt_tokens"))
+                cached = stats._number(details.get("cached_tokens")) if isinstance(details, dict) else None
+                _, inclusive, _, _, compatible = stats._input_accounting(request)
+                if (request.get("end") is not None and compatible and prompt_tokens is not None
+                        and 0 < prompt_tokens <= 10**12 and inclusive == prompt_tokens
+                        and cached is not None and cached <= prompt_tokens):
+                    scope.status = ("miss" if cached == 0 else
+                                    "reused" if cached == prompt_tokens else "partial")
+                    scope.reason = "provider_reported_current_request_cache_tokens"
+            assistant = entry["messages"][-1] if len(entry["messages"]) > before_messages else None
+            live = (scope.finish(assistant, direct=agent_config is None)
+                    if isinstance(assistant, dict) and assistant.get("role") == "assistant" else None)
+            if live:
+                entry["live_continuation"] = live
+            values = result.result if hasattr(result, "result") else result
+            status_line = ("\nCache continuity: {} ({})".format(scope.status, scope.reason)
+                           if scope.request_count or cache_policy == "disabled" else "")
+            result = (values[0], values[1], values[2], values[3] + status_line)
+            execution_events.call("cache_status", scope.status, scope.reason)
+            return result, {
+                "id": session_transport.turn_id(),
+                "message_start": before_messages, "message_end": len(entry["messages"]),
+                "run_start": before_runs, "run_end": len(entry.get("runs", [])),
+            }
+
         if memory:
-            async with memory_module_conversation(sessions) as entry:
-                return await run(entry)
-        return await run(None)
+            persistent = provenance.get("persistent") is True
+            # Headless/API workflows have no frontend to initialize a local
+            # promotion target. An omitted selection creates a fresh owner;
+            # malformed nonempty identifiers still fail normal validation.
+            identifier = provenance["identifier"] if persistent else (sessions or memory_module_new_session())
+            options = {"expected_revision": provenance["revision"],
+                       "expected_digest": provenance["digest"]} if persistent else {}
+            async with memory_module_conversation(identifier, **options) as stored:
+                if persistent:
+                    entry = inherited_entry
+                else:
+                    entry = session_transport.snapshot(stored)
+                    # A complete temporary history promoted into an empty target
+                    # keeps its context work. The ordinary receiving-request
+                    # compatibility checks below still decide whether it is usable.
+                    empty_target = not entry["messages"] and not entry.get("runs")
+                    full_promotion = inherited and empty_target and not stored.get("_session_turn_ids")
+                    if full_promotion:
+                        entry = session_transport.snapshot(inherited_entry)
+                        entry["created_at"] = stored["created_at"]
+                    seen = stored.setdefault("_session_turn_ids", [])
+                    for turn in provenance.get("turns", []):
+                        if turn["id"] not in seen:
+                            if not full_promotion:
+                                entry["messages"].extend(inherited_entry["messages"][
+                                    turn["message_start"]:turn["message_end"]])
+                                entry.setdefault("runs", []).extend(inherited_entry.get("runs", [])[
+                                    turn["run_start"]:turn["run_end"]])
+                            seen.append(turn["id"])
+                    stored["messages"] = list(entry["messages"])
+                    stored["runs"] = list(entry.get("runs", []))
+                result, turn = await execute_turn(entry)
+                stored["messages"].extend(entry["messages"][turn["message_start"]:turn["message_end"]])
+                stored.setdefault("runs", []).extend(entry.get("runs", [])[turn["run_start"]:turn["run_end"]])
+                stored.setdefault("_session_turn_ids", []).append(turn["id"])
+                clean = session_transport.snapshot(entry)
+                for key in ("generate_signature", "chat_schema_signature", "context_checkpoint",
+                            "context_usage_anchor", "workflow_history_version",
+                            "agent_representation_signature", "agent_authorization_signature"):
+                    if provenance.get("omitted"):
+                        stored.pop(key, None)
+                    elif key in clean:
+                        stored[key] = clean[key]
+                    else:
+                        stored.pop(key, None)
+                revision = session_transport.turn_id()
+                stored["_session_revision"] = revision
+                provenance = {"persistent": True, "identifier": identifier, "revision": revision,
+                              "digest": session_transport.memory.entry_digest(stored),
+                              "turns": [], "omitted": bool(provenance.get("omitted"))}
+                encoded = session_transport.pack(entry, provenance)
+        else:
+            entry = inherited_entry
+            result, turn = await execute_turn(entry)
+            if provenance.get("persistent"):
+                provenance["omitted"] = True
+            else:
+                provenance.setdefault("turns", []).append(turn)
+            encoded = session_transport.pack(entry, provenance)
+        values = result.result if hasattr(result, "result") else result
+        return io.NodeOutput(values[0], values[1], encoded, values[3],
+                             ui={"llm_session": [{"version": 1,
+                                 "persistent": provenance.get("persistent") is True,
+                                 "created_at": entry.get("created_at"),
+                                 "inherited": inherited_persistent}]})
 
     @classmethod
     async def fingerprint_inputs(cls, memory=False, seed=-1, files=None, agent_config=None,
                                  context_management=None, **kwargs):
-        fingerprint = await preparation.fingerprint_files(memory, seed, files, agent_config)
-        if context_management is not None and not isinstance(context_management, dict):
-            return float("nan")
-        return wc.cache_fingerprint(fingerprint,
-                                    (context_management or {}).get("include_workflow_context", False),
-                                    bool((agent_config or {}).get("inspect_workflow_tool", False))
-                                    if isinstance(agent_config, dict) else False)
+        # The host does not expose downstream links during fingerprinting. Even
+        # a disconnected, fixed-seed root may supply a fresh session snapshot
+        # to a persistent consumer, so reusing its cached output is unsafe.
+        return float("nan")
 
 
-def memory_module_conversation(sessions):
-    return memory.conversation("generate", sessions)
+def memory_module_conversation(sessions, **options):
+    return memory.conversation("generate", sessions, **options)
+
+
+def memory_module_new_session():
+    return memory.new_session()

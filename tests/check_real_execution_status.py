@@ -88,7 +88,7 @@ async def check(host, provider, model, artifact, embedding=None, extended=False)
                     "requests": final["request_index"], "events": len(events), "final": final,
                     "output_characters": len(texts[0]), "reasoning_characters": len(texts[1]),
                     "output_sha256": hashlib.sha256(texts[0].encode()).hexdigest(),
-                    "session_valid": isinstance(json.loads(texts[2]), list), "stats": texts[3],
+                    "session_valid": isinstance(json.loads(texts[2])["entry"]["messages"], list), "stats": texts[3],
                     "live_samples": [e["data"] for e in events if e["data"]["stage"] in (
                         "reasoning", "response", "tool_call")],
                 })

@@ -4,6 +4,7 @@ import asyncio
 import importlib
 import importlib.util
 import inspect
+import math
 import os
 import sys
 import threading
@@ -145,9 +146,11 @@ class HostFileCompatibility(unittest.TestCase):
                 values = await self.host["resolve_map_node_over_list_results"](results)
                 self.assertEqual(len(values), 1)
                 self.assertFalse(inspect.isawaitable(values[0]))
+                if node is self.generate:
+                    self.assertTrue(math.isnan(values[0]))
 
         with patch.object(documents, "document_fingerprint", side_effect=fingerprint), \
              patch.object(documents, "model_fingerprint", side_effect=fingerprint):
             asyncio.run(exercise())
-        self.assertEqual(len(worker_threads), 5)
+        self.assertEqual(len(worker_threads), 2)
         self.assertTrue(all(thread != loop_thread for thread in worker_threads))

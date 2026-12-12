@@ -75,7 +75,10 @@ class Reporter:
                          repair_attempt=None, repair_limit=None, request_kind=None,
                          input_tokens=None, input_token_source=None, prefill_speed=None,
                          context_tokens=None, context_count_source=None, context_capacity=None,
-                         context_label=None, current_request_generated_tokens=None)
+                         context_label=None, current_request_generated_tokens=None,
+                         cache_status="unknown", cache_reason=None, cached_input_tokens=None,
+                         new_input_tokens=None, cache_hit_percent=None,
+                         prompt_processing_ms=None, time_to_first_token_ms=None)
 
     def emit(self, force=False):
         try:
@@ -234,13 +237,44 @@ class Reporter:
         if not self.terminal:
             self.data["final_generation_speed"] = value
 
+    def cache_status(self, status, reason):
+        if (not self.terminal and status in ("available", "reused", "partial", "miss", "invalidated",
+                                             "restored", "unavailable", "unknown", "unverified", "disabled")
+                and isinstance(reason, str) and len(reason) <= 240):
+            self.data.update(cache_status=status, cache_reason=reason)
+            self.emit()
+
+    def cache_usage(self, cached, new, total):
+        def bounded(value):
+            return value if type(value) is int and 0 <= value <= 10**12 else None
+        if not self.terminal:
+            cached, new = bounded(cached), bounded(new)
+            total = bounded(total)
+            self.data.update(cached_input_tokens=cached, new_input_tokens=new,
+                             cache_hit_percent=(100 * cached / total
+                                                if total and cached is not None and cached <= total else None))
+            self.emit()
+
+    def cache_timing(self, prompt_ms, ttft_ms, measured_input=None):
+        def bounded(value):
+            return (value if isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and math.isfinite(value) and 0 <= value <= 10**12 else None)
+        if not self.terminal:
+            self.data.update(prompt_processing_ms=bounded(prompt_ms),
+                             time_to_first_token_ms=bounded(ttft_ms),
+                             measured_input_tokens=(measured_input if type(measured_input) is int
+                                                    and 0 <= measured_input <= 10**12 else None))
+            self.emit()
+
     def request_start(self, native_count=None, estimate=None, capacity=None):
         try:
             if self.terminal:
                 return
             previous_stage = self.data["stage"]
             self.request_end()
-            self.data.update(generation_speed=None, speed_source=None)
+            self.data.update(generation_speed=None, speed_source=None, cached_input_tokens=None,
+                             new_input_tokens=None, cache_hit_percent=None,
+                              prompt_processing_ms=None, time_to_first_token_ms=None, measured_input_tokens=None)
             kind = self.next_kind or (self.data["request_kind"] if previous_stage == "waiting_prompt" else None)
             self.active = {"characters": 0, "tokens": None, "sample": None, "phase": None,
                            "reported_sample": None,

@@ -84,10 +84,12 @@ See
 
 `max_iterations` defaults to 18. If exhausted, the engine requests one final
 tools-off answer; a truncated final answer is marked `[max iterations reached]`.
-Generate's `session` output is a JSON transcript of the full uncompacted request
-conversation, system/current-run messages, assistant turns, calls, and results.
-It is not a raw on-disk session export. Direct mode returns analogous history
-and current-turn messages without fabricated tool calls.
+Generate's `session` output is a versioned canonical session envelope, populated
+even with memory off. `entry.messages` preserves retained user/assistant turns and
+completed tool exchanges, not request-only system/reference/repair messages.
+Connect it to another Generate's `session` input to continue the conversation;
+do not feed it back as prompt text. The previous JSON-array output consumers
+must migrate to `entry.messages`. See [session format and conflicts](context-and-memory.md#snapshots-conflicts-and-output-format).
 
 Example prompts:
 
@@ -226,10 +228,9 @@ matches are hints, not proof.
 
 Automatic context changes the outbound system prefix and may affect provider
 prefix/KV reuse. On the tested ComfyUI host graph data is unavailable during
-node fingerprinting: opting into either workflow feature makes the affected
-Generate execution with the relevant configuration non-reusable, even with a
-fixed seed. This does
-not disable all ComfyUI caching; disabled settings preserve normal behavior.
+node fingerprinting. Generate now conservatively re-executes with all settings,
+including fixed seeds, because session consumers of a disconnected root cannot
+be identified reliably there. Other ComfyUI nodes retain their normal caching.
 Transient automatic context is not saved in history. Inspection exchanges
 are saved when memory is enabled and can be sent on later turns; disabling
 inspection prevents new calls but does not erase old results. Use a fresh

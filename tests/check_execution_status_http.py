@@ -160,7 +160,7 @@ async def check(base, artifact):
                     transcript = outputs["4"]["llm_text_preview"][0]["text"]
                     stats = outputs["5"]["llm_text_preview"][0]["text"]
                     assert json.loads(answer)["answer"].startswith("synthetic answer")
-                    assert "synthetic" in reasoning and isinstance(json.loads(transcript), list)
+                    assert "synthetic" in reasoning and isinstance(json.loads(transcript)["entry"]["messages"], list)
                     assert "TPS:" in stats and "Steps:" in stats
                 report["scenarios"].append({
                     "case": case, "agent": agent, "cancel": cancel, "events": len(events),
@@ -170,12 +170,12 @@ async def check(base, artifact):
                 return prompt, pid
 
             fixed, previous = await run("success")
-            cached = await a.submit(fixed)
-            await a.wait(cached)
-            assert not a.status(cached), "cached execution fabricated live generation"
-            assert any(e["type"] == "execution_cached" and e["data"].get("prompt_id") == cached
-                       for e in a.events)
-            report["cached"] = True
+            repeated = await a.submit(fixed)
+            await a.wait(repeated)
+            fresh = a.status(repeated)
+            assert fresh and fresh[-1]["data"]["stage"] == "completed"
+            assert fresh[-1]["data"]["execution_id"] != a.status(previous)[-1]["data"]["execution_id"]
+            report["fixed_seed_fresh_session"] = True
             await run("missing_usage")
             await run("repair")
             await run("success", agent=True)
@@ -228,7 +228,7 @@ async def check(base, artifact):
                 "request_kinds": sorted({e["data"].get("request_kind") or "" for e in compaction_events})}
     artifact.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({"passed": len(report["scenarios"]), "cross_client": True,
-                      "cached": True, "headless": True, "artifact": str(artifact)}))
+                      "fixed_seed_fresh_session": True, "headless": True, "artifact": str(artifact)}))
 
 
 if __name__ == "__main__":

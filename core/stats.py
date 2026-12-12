@@ -1,5 +1,6 @@
 """Run-level statistics from provider usage and local timing."""
 import time
+import math
 
 from .context import effective_capacity, estimate_request, usage_anchor
 from . import execution_events
@@ -97,6 +98,16 @@ class RunStats:
                     raw[key] = value
             request["raw_usage"] = raw
             request["usage"] = normalize_usage(raw)
+            usage = request["usage"] or {}
+            details = usage.get("prompt_tokens_details") or {}
+            cached = _number(details.get("cached_tokens")) if isinstance(details, dict) else None
+            _, inclusive, _, approximate, compatible = _input_accounting(request)
+            # Cache writes still require evaluation. "Input" in the legacy
+            # breakdown excludes writes, but newly evaluated input must not.
+            new = (inclusive - cached if compatible and not approximate
+                   and cached is not None and cached <= inclusive else None)
+            execution_events.call("cache_usage", cached if compatible else None, new,
+                                  inclusive if compatible else None)
         if isinstance(chunk.get("timings"), dict):
             request["timings"] = chunk["timings"]
         choices = chunk.get("choices") or []
@@ -129,6 +140,16 @@ class RunStats:
 
     def finish(self, request):
         request["end"] = time.monotonic()
+        prompt_ms = (request.get("timings") or {}).get("prompt_ms")
+        prompt_ms = (prompt_ms if isinstance(prompt_ms, (int, float)) and not isinstance(prompt_ms, bool)
+                     and math.isfinite(prompt_ms) and 0 <= prompt_ms <= 10**12 else None)
+        first = request.get("first")
+        ttft = (1000 * (first - request["start"]) if first is not None else None)
+        raw = request.get("raw_usage") or {}
+        measured = _number(raw.get("prompt_tokens"))
+        _, inclusive, _, approximate, compatible = _input_accounting(request)
+        measured = (measured if compatible and not approximate and measured == inclusive else None)
+        execution_events.call("cache_timing", prompt_ms, ttft, measured)
 
     def last_anchor(self):
         for request in reversed(self.requests):

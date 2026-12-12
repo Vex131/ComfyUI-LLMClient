@@ -51,6 +51,36 @@ storing keys, and do not run untrusted workflows on such a host.
 
 ## Tool authorization and untrusted content
 
+Generate session transport is a signed, versioned canonical snapshot, not an
+arbitrary transcript import. The backend rejects malformed, oversized, edited,
+unsupported or restart-invalidated envelopes rather than starting a fresh chat.
+A valid persistent envelope authorizes continuation of its exact owner/session
+identity and expected revision; changing an identifier or provenance invalidates
+authentication. Keep session output private: it contains retained conversation
+data and is a continuation capability. This is not authentication for ComfyUI's
+otherwise unauthenticated API.
+
+No provider configuration, API keys, vault values, clients, tool registries or
+authorization objects are transported. Current-node permissions govern every
+tool invocation; historical tool calls and policy messages grant no authority.
+Only retained conversation content may include user-supplied secrets or paths.
+Direct attachments, repair requests and temporary workflow context do not become
+retained merely because a session is connected. Session files remain
+**unencrypted**, including retained images and reasoning. Memory-off nodes do not
+write their turns, but later answers may disclose information from those turns.
+Only an entirely temporary prefix is saved at its first explicit promotion.
+
+Live continuation descriptors are authenticated with the same envelope and
+bounded by an allowlisted schema. Provider/authentication scope and request
+representation are represented by process-local keyed digests, not credentials,
+URLs containing secrets, physical tensors or restorable provider handles.
+Descriptors stay out of durable memory. A structural match grants neither tool
+authority nor guaranteed cache residency. Unknown engines do not receive invented
+continuation parameters. No current adapter promises atomic fail-on-cache-miss,
+cache preservation across unloading, or safe arbitrary provider/model migration.
+Changed system instructions retain their authority even when that loses cache
+reuse; they are never silently demoted to ordinary user content.
+
 Generate without **LLM Agent Config** uses direct generation: it does not enter
 the tool registry, advertise tools, or receive current tool grants. Connecting
 Agent Config enables the existing agent engine and its configured tool loop;

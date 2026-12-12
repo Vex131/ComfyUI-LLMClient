@@ -70,6 +70,78 @@ tokenization or absence of silent context shifting.
 
 ## Opt-in installed-host fixtures
 
+### Session inheritance
+
+Portable regressions include `tests/test_session_examples.py` and the session
+inheritance/transport cases in `tests/test_generate.py`; frontend session lifecycle
+coverage is in `tests/test_generate_ui.cjs`. Run the complete suites above after
+integration, not only transport helpers.
+
+Correction coverage adds `tests/test_session_promotion.py` for empty/nonempty
+promotion, receiving-request compatibility and API-only fallback identity, plus
+`tests/test_continuation.py` for bounded authenticated live metadata, structural
+compatibility, strict rejection, lifecycle invalidation and truthful accounting.
+`tests/test_context_boundary.py` also runs a real fixture compactor through
+empty-target promotion without redundant summary generation. Deterministic
+fixtures do not demonstrate physical provider KV reuse.
+
+After full regression and independent review, obtain the user's explicit ComfyUI
+restart confirmation. Verify the loaded `LLMGenerate` schema includes
+`cache_policy`, fetch current frontend assets and check actual browser behavior.
+An old process serving new files from disk is not proof of loaded backend changes.
+Do not restart the user's server automatically.
+
+The opt-in real-provider comparison runs only after that gate:
+
+```text
+python tests/qualify_session_continuity.py --host http://127.0.0.1:8189 --provider PROVIDER_URL --model MODEL_ID
+```
+
+It compares native successive requests with a memory-off connected pair, using
+provider-reported cached input rather than TTFT alone. Approximate target sizes
+default to 4K and 16K; actual reported counts determine the eligible-prefix reuse
+ratio. It refuses a busy ComfyUI queue and never unloads or clears provider
+caches. Credentials use the existing resolver, not command-line keys. Results
+are written to `artifacts/session-continuity-live.json`; missing metrics remain
+unverified. It is not a controlled 2% throughput-overhead certification.
+
+Use the existing isolated HTTP host for native executor/API acceptance:
+
+```text
+C:\Users\ahmed\ComfyUI\venv\Scripts\python.exe tests/run_workflow_http.py --comfy-root C:\Users\ahmed\ComfyUI --port 8199
+python tests/check_session_http.py --base http://127.0.0.1:8199
+python tests/benchmark_session_transport.py
+```
+
+The opt-in check covers native STRING registration, the four memory combinations,
+longer mixed chains, per-node direct/agent modes, fixed-seed repeated execution
+and 1/5/10/20 text/multimodal persistent/temporary checkpoints. Its primary flow
+uses typed extraction and `SessionFixtureImage`, a test-only node producing actual
+deterministic tensor pixels dependent on both prompts, followed by image review
+and correction. It loads no diffusion weights and contacts only the loopback
+fixture provider. It is not real-provider or visual-quality certification.
+
+`/acceptance/sessions` exists only in that fixture and inspects its fresh temporary
+user directory. Never add it to production routes. The check writes
+`artifacts/session-host.json`. Queue timing includes the mock provider and host;
+`artifacts/session-transport-performance.json` separately profiles synthetic
+pack/unpack wall time, CPU and traced allocations, not provider prompt processing.
+Run browser checks with Playwright MCP/Chrome against this isolated instance and
+stop only the fixture process you started.
+
+The resource continuation case opt-ins to `/acceptance/resource-fixture` and
+exercises the real **LLM Unload** and **Free ComfyUI Models** nodes between
+generations. The loopback lifecycle provider records generation → unload →
+generation; ComfyUI runs CPU-only without resident weights. This proves session
+independence from resource-node execution, not real GPU reclamation.
+
+Latest session-inheritance qualification (2026-12-12): **648 Python tests run,
+647 passed, one opt-in skip; 91 frontend tests passed**. Python compile checks,
+16 frontend source syntax checks and whitespace checks passed. Installed session
+acceptance completed **102 queues / 248 synthetic generation requests**, including
+three expected rejection queues. See `session-inheritance-report.md` for exact
+scope, browser observations, measurements, review and unverified environments.
+
 ### Text Preview acceptance
 
 The Text Preview-specific opt-in checks use an isolated disposable ComfyUI
@@ -136,7 +208,7 @@ overflow. Preserve evidence only when it contains synthetic/sanitized values.
 
 ## Live execution-status qualification
 
-Current full regressions: **604 Python tests run, 603 passed, one opt-in skip**;
+At the earlier execution-status qualification: **604 Python tests run, 603 passed, one opt-in skip**;
 **77 frontend tests passed**. Python `compileall` and all **16 frontend source
 syntax checks** passed. The original installed-host fixture was missing existing
 required `reasoning_effort` and `image_labels` fields; only those fixture defaults

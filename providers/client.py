@@ -4,6 +4,7 @@ Engine-specific protocol and state live in focused modules. The facade retains
 historical callable names and shared cache identities for existing callers.
 """
 import json
+import time
 from contextlib import AsyncExitStack, asynccontextmanager
 import aiohttp
 
@@ -25,10 +26,10 @@ from .adapters.vllm import _vllm_sleep_levels, _sleeping, ensure_vllm_awake
 from .lifecycle import UNLOAD_TIMEOUT, POLL_INTERVAL
 try:
     from ..core.context import validate_request, effective_capacity
-    from ..core import execution_events
+    from ..core import execution_events, continuation
 except ImportError:
     from core.context import validate_request, effective_capacity
-    from core import execution_events
+    from core import execution_events, continuation
 
 
 def validate_request_size(payload):
@@ -47,8 +48,11 @@ async def count_chat(session, base_url, api_key, payload):
 
 
 async def unload_command(session, base_url: str, api_key: str, profile: str, mode: str, model_id: str) -> str:
-    return await lifecycle.unload_command(session, base_url, api_key, profile, mode, model_id,
-                                          poll_interval=POLL_INTERVAL)
+    try:
+        return await lifecycle.unload_command(session, base_url, api_key, profile, mode, model_id,
+                                              poll_interval=POLL_INTERVAL)
+    finally:
+        _native_instances.pop(_instance_key(base_url, api_key), None)
 
 
 @asynccontextmanager
@@ -87,6 +91,12 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
                 capacity = effective_capacity(context_target, provider_capacity)
                 execution_events.call("request_start", result, estimate, capacity)
                 stack.callback(execution_events.call, "request_end")
+                instance = _native_instances.get(_instance_key(base_url, api_key))
+                epoch = (instance.get("generation") if instance and
+                         instance.get("expires", 0) > time.monotonic() else None)
+                scope = continuation.observe(url, api_key, body, epoch)
+                if scope is not None:
+                    execution_events.call("cache_status", scope.status, scope.reason)
                 resp = await stack.enter_async_context(
                     session.post(url, json=body, headers=_headers(api_key), allow_redirects=False))
             except (aiohttp.ClientConnectorCertificateError, aiohttp.ClientConnectorSSLError):

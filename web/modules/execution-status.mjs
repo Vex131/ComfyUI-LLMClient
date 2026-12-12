@@ -16,6 +16,39 @@ const generating = new Set(["reasoning", "response", "tool_call"]);
 const reading = new Set(["waiting_prompt", "prefill"]);
 const integers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const decimals = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+const cacheStatuses = new Set(["available", "reused", "partial", "miss", "invalidated",
+    "restored", "unavailable", "unknown", "unverified", "disabled"]);
+
+function cacheText(e) {
+    if (e.cache_status == null) return "";
+    let status = cacheStatuses.has(e.cache_status) ? e.cache_status : "unknown";
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+    const cached = count(e.cached_input_tokens), fresh = count(e.new_input_tokens);
+    const percent = typeof e.cache_hit_percent === "number" && Number.isFinite(e.cache_hit_percent) &&
+        e.cache_hit_percent >= 0 && e.cache_hit_percent <= 100 ? e.cache_hit_percent : null;
+    const malformed = (e.cached_input_tokens != null && cached == null) ||
+        (e.new_input_tokens != null && fresh == null) || (e.cache_hit_percent != null && percent == null);
+    const contradictory = malformed || (cached != null && percent != null &&
+        ((cached === 0 && percent > 0) || (cached > 0 && percent === 0))) ||
+        (fresh != null && percent === 100 && fresh > 0);
+    const measuredReuse = !contradictory && (cached > 0 || percent > 0);
+    const measuredMiss = !contradictory && (cached === 0 || percent === 0);
+    const measuredPartial = measuredReuse && (fresh > 0 || (percent > 0 && percent < 100)) &&
+        !(fresh === 0 || percent === 100);
+    if ((status === "reused" && !measuredReuse) ||
+        (status === "partial" && !measuredPartial) || (status === "miss" && !measuredMiss))
+        status = "unverified";
+    const parts = [`Cache: ${status}`];
+    if (status !== "unknown" && status !== "unverified") {
+        if (cached != null) parts.push(`${integers.format(cached)} cached`);
+        if (fresh != null) parts.push(`${integers.format(fresh)} new`);
+        if (percent != null) parts.push(`${decimals.format(percent)}% hit`);
+    }
+    const reason = typeof e.cache_reason === "string" && e.cache_reason.length <= 240
+        ? e.cache_reason.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim() : "";
+    if (reason) parts.push(reason);
+    return parts.join(" · ");
+}
 
 export function statusText(state, now) {
     const e = state.event;
@@ -135,6 +168,13 @@ export function drawStatus(ctx, state, width, y, now) {
         x += ctx.measureText(value).width + 5;
         ctx.font = unitFont; ctx.fillStyle = muted; ctx.fillText(unit, x, y + 98);
     };
+    const cache = cacheText(e);
+    const cacheLabel = cache.split(" · ")[0];
+    const fitCache = space => {
+        const fitted = ellipsis(ctx, cache, space);
+        return fitted.length < cacheLabel.length ? cacheLabel : fitted;
+    };
+    let cacheOnContext = false;
     if (hasContext) {
         const ratio = capacity == null ? null : e.context_tokens / capacity;
         const accent = ratio > 0.9 ? "#e05b55" : ratio >= 0.75 ? "#d69a24" : foreground;
@@ -142,7 +182,17 @@ export function drawStatus(ctx, state, width, y, now) {
             e.context_label === "last_known" ? "last known context" : "context tokens";
         ctx.font = unitFont; ctx.fillStyle = muted;
         ctx.fillText(ellipsis(ctx, name, available), left, y + 46);
-        if (ratio != null) {
+        const nameWidth = ctx.measureText(name).width;
+        const cacheSpace = available - nameWidth - 12;
+        ctx.font = "10px sans-serif";
+        if (cache && ctx.measureText(cacheLabel).width <= cacheSpace) {
+            ctx.textAlign = "right";
+            ctx.fillText(fitCache(cacheSpace), right, y + 46);
+            ctx.textAlign = "left";
+            cacheOnContext = true;
+        }
+        ctx.font = unitFont;
+        if (ratio != null && !cacheOnContext) {
             const percentage = `${e.context_count_source === "estimated" ? "~" : ""}${decimals.format(ratio * 100)}%`;
             if (ctx.measureText(name).width + ctx.measureText(percentage).width + 12 <= available) {
                 ctx.textAlign = "right"; ctx.fillStyle = accent;
@@ -168,12 +218,19 @@ export function drawStatus(ctx, state, width, y, now) {
     }
     const countWidth = metricWidth(count);
     if (count && countWidth <= available) metric(count, left);
-    if (speed && metricWidth(speed) + countWidth + 20 <= available)
+    const space = available - (count && countWidth <= available ? countWidth + 20 : 0);
+    ctx.font = "10px sans-serif";
+    const showCache = cache && !cacheOnContext && ctx.measureText(cacheLabel).width <= space;
+    if (showCache) {
+        ctx.fillStyle = muted; ctx.textAlign = "right";
+        ctx.fillText(fitCache(space), right, y + 98);
+        ctx.textAlign = "left";
+    } else if (speed && metricWidth(speed) + countWidth + 20 <= available)
         metric(speed, right - metricWidth(speed));
     else if (!speed && detail) {
         ctx.font = "12px sans-serif"; ctx.fillStyle = muted;
-        const space = available - countWidth - (count ? 20 : 0);
-        if (ctx.measureText(detail).width <= space) {
+        const detailSpace = available - countWidth - (count ? 20 : 0);
+        if (ctx.measureText(detail).width <= detailSpace) {
             ctx.textAlign = "right"; ctx.fillText(detail, right, y + 98);
         }
     }
@@ -187,9 +244,18 @@ export function register(context) {
     const startInterval = context.setInterval || globalThis.setInterval;
     const stopInterval = context.clearInterval || globalThis.clearInterval;
     const states = new WeakMap(), nodes = new Set(), routes = new Map(), captures = new WeakMap(), versions = new WeakMap();
-    const attached = new WeakSet();
+    const attached = new WeakSet(), laidOut = new WeakMap();
     let pending = 0, buffered = [], order = 0, timer = null, installed = false, original, wrapper, originalGraphToPrompt, graphWrapper;
-    const redraw = () => app.canvas?.setDirty?.(true, false);
+    const redraw = () => {
+        for (const node of nodes) {
+            const visible = states.has(node);
+            if (laidOut.get(node) !== visible) {
+                laidOut.set(node, visible);
+                node.arrange?.();
+            }
+        }
+        app.canvas?.setDirty?.(true, false);
+    };
     const live = (node, graph) => nodes.has(node) && node.graph === graph &&
         (graph?._nodes ? graph._nodes.includes(node) : graph?.getNodeById?.(node.id) === node);
     function updateTimer() {
@@ -414,6 +480,19 @@ export function register(context) {
             }
             const nativeSize = geometry?.get;
             if (!nativeSize) return;
+            // The canvas allocates flex widgets using renderingSize. Reserve the
+            // projected footer during its layout pass only, not in computeSize
+            // or serialized geometry, so multiline widgets cannot consume it.
+            let arranging = false;
+            const arrangeWidgets = node._arrangeWidgets;
+            if (typeof arrangeWidgets === "function") {
+                node._arrangeWidgets = function (...args) {
+                    const previous = arranging;
+                    arranging = true;
+                    try { return arrangeWidgets.apply(this, args); }
+                    finally { arranging = previous; }
+                };
+            }
             const projected = [0, 0];
             Object.defineProperty(node, "renderingSize", {
                 configurable: true,
@@ -433,7 +512,7 @@ export function register(context) {
                 type: "llm_execution_status",
                 serialize: false,
                 options: { serialize: false },
-                computeSize(width) { return [width || 0, -4]; },
+                computeSize(width) { return [width || 0, arranging && states.has(node) ? statusHeight - 4 : -4]; },
                 draw(ctx, owner, width, y) {
                     if (!ctx || owner.flags?.collapsed) return;
                     drawStatus(ctx, states.get(node), Math.max(0, width || 0),

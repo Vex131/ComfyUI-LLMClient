@@ -67,6 +67,62 @@ without separate how-to documents.
 
 ## Execution status boundary
 
+### Canonical session boundary
+
+`nodes/generate.py` always executes against an entry with the existing memory
+meaning, even when persistence is disabled. `core/session_transport.py` owns the
+versioned allowlisted entry envelope and process-local authentication. Transport
+provenance is separate from saved canonical data and tracks persistent revision,
+initial temporary promotion and explicitly omitted post-identity turns. There is
+no alternate conversation node, active client state or unbounded snapshot registry.
+
+`core/memory.py` retains async lock/atomic replacement/deletion semantics and checks
+expected revisions before persistent continuation. Generation appends only after
+successful validation; the node publishes a session output only after its commit
+succeeds. Persistent storage appends eligible turn deltas, never blindly replaces
+saved messages with execution-local history. Context metadata is excluded when
+it would reference omitted history. Direct/agent request projection does not
+rewrite canonical tool history.
+
+`web/modules/sessions.mjs` owns pending graph hints and bounded confirmed runtime
+metadata, separately from the serialized local selector. Session data is never
+included in execution-status events. Saved workflows gain the optional input
+without shifting existing links. Generate fingerprints conservatively invalidate:
+the installed host supplies no complete graph or linked output values at that
+boundary. Other node caches and provider prompt caches are unaffected.
+
+### Live inference-prefix boundary
+
+`core/continuation.py` provides an execution-local compatibility descriptor inside
+the existing signed envelope, not a second session store. The shared provider
+transport observes the final outbound representation after compatibility
+transformations. Descriptors use process-keyed scope/configuration/prefix digests
+and bounded counts; they never contain credentials, raw KV, connections or another
+copy of image history. Durable memory excludes the live descriptor.
+
+Empty-target temporary promotion preserves context metadata before the ordinary
+receiving-request validator. Nonempty merges invalidate context reuse
+conservatively. Active provider continuity is independent of session naming and
+persistence, while omitted temporary turns still prevent corresponding metadata
+from being persisted.
+
+Structural compatibility is advisory, not token identity or resident-cache proof.
+Observed provider discovery epochs and unload invalidation can reject stale
+descriptors, but do not make an external restart or eviction race impossible.
+No adapter currently implements an atomic cache-required continuation contract;
+`cache_policy=require` therefore rejects, rather than silently dispatching a full
+prefill. `prefer` uses supported automatic prefix caching and reports measured
+cache accounting separately; `disabled` omits explicit tracking.
+
+System authority and current tool grants take priority over cache reuse. Changed
+leading instructions, tool/JSON/reasoning representation, repairs, finalization,
+compaction and multimodal projection are checked at the provider-facing boundary.
+The implementation does not inject undocumented continuation fields, allocate
+shared mutable slots, clear unrelated caches or park/restore raw inference state.
+Current resource adapters do not promise cache-preserving unload. See
+`session-continuity-correction-report.md` for capability references and measured
+qualification; generic OpenAI compatibility is not evidence of KV continuity.
+
 `core/execution_events.py` owns Generate's execution-scoped metadata reporter,
 versioned snapshots, routing, throttling and bounded delivery. The Generate
 entry point owns its lifecycle through configuration, generation and memory

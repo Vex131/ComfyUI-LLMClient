@@ -55,7 +55,8 @@ encoders differ, so this is not an exact multimodal count.
 
 The normal statistics display contains `Context`, `Steps`, `Input`, `Output`,
 `Reasoning`, `Cache Read`, `Cache Rate`, `Total`, a blank line,
-`TPS`, `PP`, `TTFT` and `Run Time`. It has no provenance/detail lines.
+`TPS`, `PP`, `TTFT` and `Run Time`. Generate also reports cache-continuation
+status separately from the token-accounting lines.
 Generate direct and agent paths omit the `Cache Write` line only from this display; cache-write
 values remain in normalized provider usage and machine-readable statistics,
 with cumulative token accounting and cache-rate calculations unchanged.
@@ -140,9 +141,168 @@ planning ceiling, not a guarantee that provider output fits.
 
 ## Compaction and saved sessions
 
+### Connecting Generate sessions
+
+Connect one Generate node's **session** output (slot 2, STRING) to another's
+optional **session** input. This transfers canonical retained conversation state,
+not prompt text. The receiving node adds its own prompt and successful answer.
+Its own system instructions, model, output format, tools and permissions remain
+authoritative. Historical completed tools are not executed again. Agent history
+is preserved canonically, with request-only projection for direct providers.
+
+**Session connections control continuity; memory controls persistence.**
+
+| First memory | Second memory | Result |
+| --- | --- | --- |
+| OFF | OFF | One temporary conversation; no session files are read or written. |
+| ON | OFF | Both turns appear in the output; only the first is saved. |
+| OFF | ON | The second node promotes the temporary history and saves both turns. |
+| ON | ON | Both turns append to the first node's persistent identity. |
+
+The first memory-enabled node establishes persistence using its local selector,
+unless an established identity arrives through the socket. Inherited persistent
+identity overrides local selection, including across owners; it is authenticated
+by the backend rather than inferred from graph display. Local selection is kept
+for disconnecting. A temporary input with memory enabled can choose a promotion
+target. Existing saved history is retained first, followed by inherited temporary
+turns and the current turn; turn identifiers, not text, prevent duplicate imports.
+
+In **ON → OFF → ON**, all three turns reach the last provider, but only the
+first and third turns are saved. A later memory toggle never retroactively saves
+an OFF turn made after identity was established. An entirely temporary prefix
+is the explicit exception at its first promotion. A saved assistant answer may
+still refer to information from an omitted temporary turn.
+
+Inherited persistent selectors show the timestamp name and are read-only even
+with memory off. Before execution, graph-derived names are marked pending rather
+than confirmed. Memory remains independently configurable. Disconnect restores
+the receiving node's independent local selector. Temporary sessions show a compact
+indication; enabling memory permits promotion through the existing selector.
+Reroutes can expose the upstream hint through multiple levels. An opaque STRING
+source stays **pending**: a memory-enabled receiver keeps an editable **fallback**
+promotion target, not a claimed inherited identity. Its independent selection is
+never replaced by graph hints. API execution with no local selection creates a
+fresh target when persistence is first needed; malformed nonempty selections
+still fail validation. Authenticated persistent runtime identity takes precedence.
+
+An empty-target promotion preserves inherited context checkpoints, measured
+anchors and compatibility signatures before normal receiving-request validation.
+An incompatible model, instructions, mode, structured-output or context policy
+still invalidates metadata. A nonempty target retains its canonical history and
+conservatively invalidates metadata for the combined history.
+
+### Snapshots, conflicts and output format
+
+Each consumer receives an independent snapshot. Temporary branches are isolated.
+Persistent consumers validate the inherited saved revision under the existing
+session lock **before inference**. The first successful branch can commit; another
+branch based on the old revision fails clearly. There is no automatic fork or
+history merge. Re-run the upstream chain against current saved history; deleted
+sessions cannot be recreated from old snapshots. Earlier successful commits
+survive a later node's failure.
+
+The session STRING is now a **version 1 object envelope**, with canonical `entry`
+and separate authenticated `provenance` and `signature` fields, rather than the
+old JSON request-message array. `entry.messages` contains retained history;
+`entry.runs` contains retained run metadata. Context checkpoints, measured anchors,
+creation metadata and compatibility signatures travel when applicable.
+The envelope is an opaque capability: do not edit it, concatenate it into a
+prompt, or serialize it into workflow widgets. Legacy arrays are rejected with
+instructions to re-run an upstream Generate node. Consumers that previously read
+the array must read `entry.messages`; those messages intentionally exclude active
+system instructions and request-only references. For the final answer alone,
+continue using `output`. Socket type, names, order and existing connections remain
+unchanged. Existing saved files require no destructive migration.
+
+Authentication uses a process-local signing key, not a session registry or
+credential-store key. A server restart invalidates exported runtime envelopes:
+re-run the upstream Generate node. Persistent saved sessions remain usable through
+the normal selector after restart. Possession of a valid envelope grants
+continuation of that exact persistent identity, not arbitrary owner access.
+
+Generate deliberately re-executes even with a fixed seed. The supported host
+fingerprinting lifecycle does not provide full graph/linked values, so it cannot
+reliably identify disconnected roots that feed session consumers. Reusing a root's
+cached snapshot risks stale revisions or repeated promotion. This conservative
+policy applies only to Generate, not other nodes or provider prompt/KV caching.
+Each queued run starts a fresh temporary root or loads current selected memory;
+node-output caches do not replay persistence.
+
+Context planning includes inherited history actually sent, including temporary
+history with memory off. Statistics describe only the current node's inference,
+not upstream generation totals. Compatibility checks still govern checkpoints
+and anchors. Metadata derived from omitted temporary turns is not saved as if it
+described the shorter on-disk conversation. Compaction changes the request view,
+not canonical history. Direct file attachments, workflow context, repairs and
+rejected outputs remain request-only under the existing retention policies.
+
+### Active provider-cache continuity
+
+**Conversation continuity does not automatically guarantee physical inference-state
+continuity.** Canonical history, persistent files, compaction checkpoints, measured
+usage anchors and resident provider KV state serve different purposes.
+
+The existing signed session carries a bounded live request-boundary descriptor
+when a safe candidate is available. It contains opaque compatibility digests, not
+KV tensors, credentials, a duplicate transcript or a provider connection. Live
+descriptors are not written to durable memory. Promotion or a persistent session
+name does not itself change the inference prefix.
+
+Generate's advanced `cache_policy` has three values:
+
+* **prefer** (default): preserve the actual compatible outbound prefix and use
+  ordinary provider automatic caching. Report compatibility and measured cache
+  results separately; eviction and external workloads remain possible.
+* **require**: reject before generation unless an implemented provider contract
+  offers an atomic cache-required operation. No current adapter has a verified
+  such guarantee, so this option currently rejects rather than risking full prefill.
+* **disabled**: do not manage explicit live continuation descriptors. Canonical
+  inheritance remains; the provider may still automatically reuse prefixes.
+
+Request comparison covers the actual outbound message representation and
+prefix-affecting configuration, including tools, reasoning and structured output.
+Structural matching is **not** proof of token identity or physical cache residency.
+Temperature, seed and output length alone do not establish a different KV prefix.
+Only understood provider-reported cache counts confirm measured reuse. Missing
+metrics remain unknown; expert-cache hits are never substituted for prompt-cache
+hits. Context utilization still includes cached history, and downstream statistics
+never import upstream execution totals.
+
+Use a stable system prefix, tool representation and JSON guidance across stages
+where the application permits it. The image-review recipe deliberately defines
+all stages in one shared system instruction and requests a stage in each new user
+message. This is not equivalent to changing a system role. If a receiving node
+requires different leading system instructions, those instructions remain
+authoritative and the changed prefix is reported as incompatible. The extension
+does not silently downgrade system instructions to user text or retain obsolete
+upstream authority. No provider-independent later-system/developer transition is
+assumed.
+
+Direct/Agent transitions retain canonical conversation and current tool
+authorization. Added/removed schemas, projected tool history, reasoning conversion,
+repair requests, finalization and compaction can make the provider representation
+incompatible. Rejected answers and request-only instructions are not retained
+merely to chase cache hits. A new compacted request establishes a new boundary;
+compaction is not suppressed to retain cache.
+
+Temporary branches remain independent snapshots. Automatic prefix caches do not
+grant exclusive residency; another request may evict or advance an engine's
+resident state. No mutable provider slot/handle is shared or reserved by this
+implementation. Persistent branches retain revision-conflict checks.
+
+A session link can bypass Unload and image/resource nodes; normal data links must
+still establish the intended execution order. The current adapters do not safely
+park/restore physical KV state across unloading. Unload invalidates observed live
+state, while preserving canonical data and requested resource reclamation.
+External provider restarts or same-name weight/template changes may not be
+observable before dispatch; best-effort status is not a guarantee against them.
+No cache-miss retry, server restart, global cache clear or slot-save operation is
+automatically introduced. See the correction report for provider-version evidence
+and the exact live qualification status.
+
 ### Session operations and commit semantics
 
-Enable **memory** on Generate to persist/continue a conversation. The session
+Without a connected session, enable **memory** to persist/continue a conversation. The session
 menu can create a new empty session, select an existing saved session to continue,
 filter the list and delete a saved session after confirmation. A newly created
 session initially appears as **New Session** and receives a timestamp label after
@@ -245,11 +405,10 @@ compatible token accounting. A legacy combined policy signature can be
 invalidated once conservatively while raw transcript content is retained.
 
 On the current ComfyUI executor, graph data is unavailable during input
-fingerprinting. Opting in to automatic workflow context through Context
-Management or inspection through Agent Config disables cached output reuse for those
-executions. This is not a global fixed-seed cache disable. Without workflow
-options, normal cache behavior remains; a changed system prefix may still affect
-provider-side prompt/KV cache. The targeted Windows Python 3.13.7
+fingerprinting. Generate conservatively disables node-output reuse for session
+correctness, with or without workflow features and even with fixed seeds; other
+nodes remain cacheable. A changed system prefix may still affect provider-side
+prompt/KV cache. The targeted Windows Python 3.13.7
 gh-160429 transport-cleanup backport is an independent host compatibility
 measure, not a context-token guarantee.
 

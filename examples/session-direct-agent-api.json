@@ -1,0 +1,10 @@
+{
+  "prompt": {
+    "1": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "REPLACE_WITH_YOUR_LLM_ID"}},
+    "2": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "system_prompt": "Write a concise story idea.", "prompt": "A lighthouse in a storm.", "reasoning_effort": "default", "image_labels": true, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+    "3": {"class_type": "LLMAgentConfig", "inputs": {"assets_tool": false, "web_tool": false, "inspect_workflow_tool": true, "allow_local_web": false, "tool_registration": "dynamic", "tool_mode": "auto", "max_iterations": 4}},
+    "4": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "agent_config": ["3", 0], "session": ["2", 2], "system_prompt": "Develop the earlier idea. Inspect this workflow if useful.", "prompt": "Suggest a composition for the scene.", "reasoning_effort": "default", "image_labels": true, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+    "5": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "session": ["4", 2], "system_prompt": "Summarize the conversation without invoking tools.", "prompt": "Give the final visual scene prompt.", "reasoning_effort": "default", "image_labels": true, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+    "6": {"class_type": "LLMTextPreview", "inputs": {"text": ["5", 0]}}
+  }
+}

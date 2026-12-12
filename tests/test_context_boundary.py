@@ -1,14 +1,16 @@
 """Final native-count enforcement and runtime-capacity integration."""
 import copy
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import client, context
+from providers import client, context, memory
 from tests.test_timeouts import load_nodes
 from tests.test_agent import delta_response, sse_body, tool_call_chunks
 from providers.stats import RunStats
@@ -119,6 +121,92 @@ class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("FILE" * 100, json.dumps(final))
         self.assertEqual(final["max_tokens"], 100)
         self.assertIsNotNone(entry["context_checkpoint"])
+
+    async def test_generate_temporary_inheritance_compacts_and_reuses_compatible_checkpoint(self):
+        node = load_nodes()["generate"].LLMGenerate
+        model = {"base_url": self.base, "model": "m"}
+        management = {"auto_compaction": True, "max_context": 1000, "keep_recent_tokens": 0}
+        original = context.Compactor
+        checkpoints = []
+        def compactor(config, sampling, checkpoint, anchor, model_key):
+            checkpoints.append((copy.deepcopy(checkpoint), copy.deepcopy(anchor)))
+            return original(config, sampling, checkpoint, anchor, model_key)
+        self.usage = {"prompt_tokens": 123, "completion_tokens": 8}
+        with patch.object(client, "resolve_key", return_value=""), \
+             patch.object(context, "Compactor", side_effect=compactor):
+            first = await node.execute(model, prompt="OLD " * 40, context_management=management)
+            second = await node.execute(model, prompt="ACTIVE", context_management=management, session=first[2])
+            second_entry = json.loads(second[2])["entry"]
+            self.assertTrue(second_entry["context_checkpoint"])
+            self.assertTrue(any("Summarize the earlier conversation" in json.dumps(request)
+                                for request in self.generations))
+            third = await node.execute(model, prompt="NEXT", context_management=management, session=second[2])
+            self.assertEqual(checkpoints[2][0], second_entry["context_checkpoint"])
+            self.assertEqual(checkpoints[2][1], second_entry["context_usage_anchor"])
+            self.assertEqual([m["content"] for m in json.loads(third[2])["entry"]["messages"]
+                              if m["role"] == "user"], ["OLD " * 40, "ACTIVE", "NEXT"])
+            self.assertIn("Total:      131", first[3])
+            self.assertIn("Total:      131", third[3])
+
+    async def test_generate_incompatible_settings_invalidate_and_transient_compaction_not_saved(self):
+        node = load_nodes()["generate"].LLMGenerate
+        model = {"base_url": self.base, "model": "m"}
+        management = {"auto_compaction": True, "max_context": 1000, "keep_recent_tokens": 0}
+        original = context.Compactor
+        checkpoints = []
+        def compactor(config, sampling, checkpoint, anchor, model_key):
+            checkpoints.append((copy.deepcopy(checkpoint), copy.deepcopy(anchor)))
+            return original(config, sampling, checkpoint, anchor, model_key)
+        self.usage = {"prompt_tokens": 123, "completion_tokens": 8}
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(context, "Compactor", side_effect=compactor):
+            identifier = memory.new_session()
+            first = await node.execute(model, prompt="OLD " * 40, context_management=management,
+                                       memory=True, sessions=identifier)
+            second = await node.execute(model, prompt="ACTIVE", context_management=management, session=first[2])
+            self.assertTrue(json.loads(second[2])["entry"]["context_checkpoint"])
+            self.tokens = lambda _: 100
+            client._native_results.clear()
+            third = await node.execute(model, prompt="NEXT", system_prompt="changed",
+                                       context_management=management, memory=True, session=second[2])
+            self.assertEqual(checkpoints[2], (None, None))
+            stored = json.loads(memory._session_path("generate", identifier).read_text(encoding="utf-8"))
+            self.assertNotIn("context_checkpoint", stored)
+            self.assertNotIn("context_usage_anchor", stored)
+            self.assertEqual([m["content"] for m in stored["messages"] if m["role"] == "user"],
+                             ["OLD " * 40, "NEXT"])
+            self.assertEqual([m["content"] for m in json.loads(third[2])["entry"]["messages"]
+                               if m["role"] == "user"], ["OLD " * 40, "ACTIVE", "NEXT"])
+
+    async def test_empty_promotion_reuses_real_compactor_checkpoint_without_extra_summary(self):
+        node = load_nodes()["generate"].LLMGenerate
+        model = {"base_url": self.base, "model": "m"}
+        management = {"auto_compaction": True, "max_context": 1000, "keep_recent_tokens": 0}
+        original = context.Compactor
+        checkpoints = []
+
+        def compactor(config, sampling, checkpoint, anchor, model_key):
+            checkpoints.append((copy.deepcopy(checkpoint), copy.deepcopy(anchor)))
+            return original(config, sampling, checkpoint, anchor, model_key)
+
+        self.usage = {"prompt_tokens": 123, "completion_tokens": 8}
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(client, "resolve_key", return_value=""), \
+             patch.object(context, "Compactor", side_effect=compactor):
+            first = await node.execute(model, prompt="OLD " * 40, context_management=management)
+            second = await node.execute(model, prompt="ACTIVE", context_management=management, session=first[2])
+            inherited = json.loads(second[2])["entry"]
+            summaries = sum("Summarize the earlier conversation" in json.dumps(p) for p in self.generations)
+            third = await node.execute(model, prompt="NEXT", context_management=management,
+                                       memory=True, sessions=memory.new_session(), session=second[2])
+            self.assertEqual(checkpoints[-1], (inherited["context_checkpoint"],
+                                               inherited["context_usage_anchor"]))
+            self.assertEqual(sum("Summarize the earlier conversation" in json.dumps(p)
+                                 for p in self.generations), summaries)
+            self.assertEqual(len(json.loads(third[2])["entry"]["messages"]), 6)
 
     async def test_explicit_target_controls_planning_and_physical_limit_still_applies(self):
         client._native_instances[client._instance_key(self.base, "")]["context"] = 3000

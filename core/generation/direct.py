@@ -18,7 +18,7 @@ from . import preparation
 async def run(model, system_prompt, prompt, image, model_config, vision,
                    reasoning_effort, seed, entry, context_management=None, run_stats=None,
                    workflow_context="disabled", target_model="", files=None, schema=None,
-                   json_enforcement="auto", json_retries=1, hidden=None):
+                   json_enforcement="auto", json_retries=1, hidden=None, session_output=False):
     prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
                                        entry, run_stats, hidden, workflow_context, direct=True)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
@@ -202,6 +202,6 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     final_message = {"role": "assistant", "content": text}
     if reasoning:
         final_message["reasoning_content"] = reasoning
-    transcript = list(messages) + [final_message]
-    return io.NodeOutput(text, reasoning, json.dumps(transcript, indent=2, ensure_ascii=False),
+    transcript = "" if session_output else json.dumps(list(messages) + [final_message], indent=2, ensure_ascii=False)
+    return io.NodeOutput(text, reasoning, transcript,
                          run_stats.render())

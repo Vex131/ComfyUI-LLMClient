@@ -38,7 +38,8 @@ DEFAULT_AGENT_CONFIG = {
 
 
 async def run(model, prompt, agent_config, model_config, reasoning_effort,
-                   seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None):
+                   seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
+                   session_output=False):
     cfg = dict(DEFAULT_AGENT_CONFIG)
     if agent_config:
         cfg.update(agent_config)
@@ -293,6 +294,6 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     return io.NodeOutput(
         result["final"],
         result["reasoning"],
-        json.dumps(result["messages"], indent=2, ensure_ascii=False),
+        "" if session_output else json.dumps(result["messages"], indent=2, ensure_ascii=False),
         run_stats.render(),
     )

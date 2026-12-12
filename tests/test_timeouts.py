@@ -14,7 +14,7 @@ from aiohttp.test_utils import TestServer
 
 from providers import agent, client, context, memory, rag, stats, workflow_context
 from core.agent import policy
-from core import execution_events
+from core import execution_events, session_transport, continuation
 import tools
 from services import images, structured_output
 
@@ -24,7 +24,7 @@ def load_nodes():
         return SimpleNamespace(name=name, **kwargs)
 
     io = SimpleNamespace(
-        ComfyNode=object, NodeOutput=lambda *values: values,
+        ComfyNode=object, NodeOutput=lambda *values, **kwargs: values,
         Schema=lambda **kwargs: SimpleNamespace(**kwargs),
         Float=SimpleNamespace(Input=field), Int=SimpleNamespace(Input=field),
         String=SimpleNamespace(Input=field, Output=field),
@@ -51,6 +51,8 @@ def load_nodes():
     modules["timeout_test.core"].stats = stats
     modules["timeout_test.core"].execution_events = execution_events
     modules["timeout_test.core"].memory = memory
+    modules["timeout_test.core"].session_transport = session_transport
+    modules["timeout_test.core"].continuation = continuation
     modules["timeout_test.core.workflow"].context = workflow_context
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
     modules["timeout_test.services"].documents = rag

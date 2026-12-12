@@ -1,5 +1,6 @@
 """Persistent conversations; session IDs are scoped to a node owner."""
 import json
+import hashlib
 import math
 import os
 import re
@@ -13,6 +14,7 @@ from filelock import AsyncFileLock
 
 _IDENTIFIER = re.compile(r"^[0-9a-f]{32}:[0-9a-f]{32}$")
 MAX_SESSION_BYTES = 128 * 1024 * 1024
+_NO_REVISION_CHECK = object()
 
 
 def _check_size(path):
@@ -23,6 +25,14 @@ def _check_size(path):
 def _valid_timestamp(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) \
         and 0 < value < 253402300800
+
+
+def entry_digest(entry):
+    digest = hashlib.sha256()
+    for chunk in json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                                  allow_nan=False).iterencode(entry):
+        digest.update(chunk.encode("utf-8"))
+    return digest.hexdigest()
 
 
 def session_directory():
@@ -105,12 +115,14 @@ def fingerprint(memory=False, seed=-1):
 
 
 @asynccontextmanager
-async def conversation(kind, identifier):
+async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, expected_digest=None):
     path = _session_path(kind, identifier)
     path.parent.mkdir(parents=True, exist_ok=True)
     async with AsyncFileLock(str(path) + ".lock", timeout=300):
         if path.with_suffix(".deleted").exists():
             raise ValueError("This session was deleted. Select or create a different session.")
+        if expected_revision is not _NO_REVISION_CHECK and not path.exists():
+            raise ValueError("This inherited session no longer exists. Re-run the upstream Generate node.")
         if path.exists():
             _check_size(path)
             with path.open("r", encoding="utf-8") as handle:
@@ -121,6 +133,10 @@ async def conversation(kind, identifier):
                 entry["created_at"] = path.stat().st_ctime
         else:
             entry = {"created_at": time.time(), "messages": []}
+        if expected_revision is not _NO_REVISION_CHECK and entry.get("_session_revision") != expected_revision:
+            raise ValueError("This inherited session is stale. Re-run the upstream Generate node.")
+        if expected_digest is not None and entry_digest(entry) != expected_digest:
+            raise ValueError("This inherited session is stale. Re-run the upstream Generate node.")
         yield entry
         # Stream the size calculation so an oversized image history is not copied
         # into another complete in-memory JSON string before it is rejected.

@@ -176,6 +176,8 @@ export function register({ app, registerFeature = extension => app.registerExten
                         node.addInput?.(alias, "STRING", { label: name });
                     }
                 }
+                if (!node.inputs?.some(input => input.name === "session"))
+                    node.addInput?.("session", "STRING");
             };
             arrange();
             ensurePromptSockets();
