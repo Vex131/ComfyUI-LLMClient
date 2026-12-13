@@ -158,7 +158,7 @@ export function register({ app, registerFeature = extension => app.registerExten
             if (node.comfyClass !== "LLMGenerate") return;
             const arrange = () => {
                 const widgets = node.widgets || [];
-                const ordered = [...order, "session_menu", "live_stats", "console_logs"].map(name => getWidget(node, name)).filter(Boolean);
+                const ordered = [...order, "session_menu", "live_stats"].map(name => getWidget(node, name)).filter(Boolean);
                 const slots = widgets.flatMap((widget, i) => ordered.includes(widget) ? [i] : []);
                 slots.forEach((slot, i) => { widgets[slot] = ordered[i]; });
             };
@@ -180,14 +180,39 @@ export function register({ app, registerFeature = extension => app.registerExten
                 }
                 if (!node.inputs?.some(input => input.name === "session"))
                     node.addInput?.("session", "STRING");
+                if (!node.inputs?.some(input => input.name === "debug"))
+                    node.addInput?.("debug", "LLM_DEBUG_CONFIG");
+            };
+            const restoreInputOrder = info => {
+                const saved = info?.inputs, current = node.inputs;
+                if (!Array.isArray(saved) || !Array.isArray(current) || !saved.length ||
+                    !current.some(input => input.name === "debug")) return;
+                const same = (a, b) => (a?.name === b?.name && a?.widget?.name === b?.widget?.name) ||
+                    (["system_prompt", "prompt"].includes(b?.widget?.name) &&
+                        a?.name === `${b.widget.name}_input` &&
+                        !saved.some(input => input.name === a.name));
+                if (saved.every((input, i) => same(current[i], input))) return;
+                // Native schemas may already contain the newly appended debug
+                // socket before a legacy workflow's widget-backed input slots
+                // are restored. Reconstruct the saved prefix first: graph links
+                // refer to these exact indices, including unlinked widget slots.
+                const remaining = [...current];
+                const ordered = saved.map(input => {
+                    const index = remaining.findIndex(candidate => same(candidate, input));
+                    const target = index < 0 ? { ...input, widget: input.widget && { ...input.widget } } :
+                        remaining.splice(index, 1)[0];
+                    target.link = input.link;
+                    return target;
+                });
+                current.splice(0, current.length, ...ordered, ...remaining);
             };
             arrange();
             ensurePromptSockets();
             const ordered = order.map(name => getWidget(node, name)).filter(Boolean);
             const defaults = Object.fromEntries(ordered.map(w => [w.name, w.value]));
-            const controls = ["live_stats", "console_logs"];
+            const controls = ["live_stats"];
             const controlDefaults = Object.fromEntries(controls.map(name => [name, getWidget(node, name)?.value ?? true]));
-            for (const [name, label] of [["live_stats", "Live stats"], ["console_logs", "Logs"]]) {
+            for (const [name, label] of [["live_stats", "Live stats"]]) {
                 const field = getWidget(node, name);
                 if (field) {
                     field.label = label;
@@ -199,6 +224,8 @@ export function register({ app, registerFeature = extension => app.registerExten
                 info.widgets_values_named = { ...info.widgets_values_named,
                     ...Object.fromEntries([...order, ...controls].map(name => [name, getWidget(node, name)?.value])
                         .filter(([, value]) => value !== undefined)) };
+                delete info.widgets_values_named.console_logs;
+                delete info.widgets_values_named.cache_policy;
             } });
             const labels = getWidget(node, "image_labels");
             const labelType = labels?.type, labelSize = labels?.computeSize;
@@ -223,9 +250,15 @@ export function register({ app, registerFeature = extension => app.registerExten
             hookNode(node, "onConfigure", { after(info) {
                 const version = info?.properties?.[marker];
                 let positional = Array.isArray(info?.widgets_values) ? [...info.widgets_values] : [];
-                if (version === 3 && controls.every(name => getWidget(node, name)) &&
-                    positional.length >= 2 && positional.slice(-2).every(value => typeof value === "boolean"))
+                let oldLive;
+                if (version === 3 && positional.length >= 2 &&
+                    positional.slice(-2).every(value => typeof value === "boolean")) {
+                    oldLive = positional.at(-2);
                     positional = positional.slice(0, -2);
+                } else if (version === 4 && typeof positional.at(-1) === "boolean") {
+                    oldLive = positional.at(-1);
+                    positional = positional.slice(0, -1);
+                }
                 const names = oldOrder;
                 const named = { ...(!Array.isArray(info?.widgets_values) ? info?.widgets_values : {}),
                     ...info?.widgets_values_named };
@@ -233,7 +266,7 @@ export function register({ app, registerFeature = extension => app.registerExten
                     .map(i => i.widget.name));
                 const ambiguous = linked.size > 0;
                 let restored = {};
-                if ((version === 2 || version === 3) && positional.length) {
+                if ((version === 2 || version === 3 || version === 4) && positional.length) {
                     // Hosts have saved both layout orders, with either all widgets
                     // or linked converted widgets omitted. Try complete shapes and
                     // validate types before choosing; a text value at any one index
@@ -278,18 +311,16 @@ export function register({ app, registerFeature = extension => app.registerExten
                         const field = getWidget(node, name);
                         if (field) field.value = restored[name] ?? fallback;
                     }
-                } else if (version !== 2 && version !== 3 && (!ambiguous || positional.length === names.length)) {
+                } else if (version !== 2 && version !== 3 && version !== 4 && (!ambiguous || positional.length === names.length)) {
                     restored = Object.fromEntries(names.slice(0, positional.length).map((name, i) => [name, positional[i]]));
                 }
                 const values = { ...restored, ...named };
                 for (const name of controls) {
                     const field = getWidget(node, name);
-                    if (field && version !== 3)
-                        field.value = typeof named[name] === "boolean" ? named[name] : controlDefaults[name];
-                    else if (field && Object.hasOwn(named, name) && typeof named[name] === "boolean")
-                        field.value = named[name];
+                    if (field) field.value = typeof named[name] === "boolean" ? named[name] :
+                        typeof oldLive === "boolean" ? oldLive : controlDefaults[name];
                 }
-                if (version !== 2 && version !== 3 && (positional.length || Object.keys(named).length)) {
+                if (version !== 2 && version !== 3 && version !== 4 && (positional.length || Object.keys(named).length)) {
                     // Preserve the original representation when converted widgets make positional data ambiguous.
                     node.properties ||= {};
                     if (ambiguous && positional.length !== names.length)
@@ -324,7 +355,8 @@ export function register({ app, registerFeature = extension => app.registerExten
                     }
                 }
                 node.properties ||= {};
-                node.properties[marker] = 3;
+                node.properties[marker] = 4;
+                restoreInputOrder(info);
                 ensurePromptSockets();
                 arrange();
                 refreshLabels();
@@ -332,7 +364,7 @@ export function register({ app, registerFeature = extension => app.registerExten
                 node._llmRefreshJsonControls?.();
             } });
             node.properties ||= {};
-            node.properties[marker] = 3;
+            node.properties[marker] = 4;
             refreshLabels();
             attachPromptAutoGrow(node, getWidget, setTimeout);
         },

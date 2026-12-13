@@ -37,10 +37,11 @@ class MonitoringOptionsTests(unittest.IsolatedAsyncioTestCase):
                  patch.object(client, "resolve_key", return_value=""), \
                  patch.object(client, "ensure_vllm_awake", new_callable=AsyncMock), \
                  patch.object(client, "count_chat", new_callable=AsyncMock, return_value=None):
+                debug_node = load_nodes()["debug_config"].LLMDebugConfig
                 for live, logs in ((True, True), (True, False), (False, True), (False, False)):
                     outputs.append(await node.execute(model, prompt="hi", output_format="json",
                                                       json_enforcement="local", live_stats=live,
-                                                      console_logs=logs))
+                                                      debug=debug_node.execute(console_logs=logs)[0]))
         self.assertEqual(len(posts), 8)
         self.assertTrue(all(posts[index:index + 2] == posts[:2] for index in (2, 4, 6)))
         self.assertTrue(all(output[0] == '{"ok":true}' for output in outputs))
@@ -53,10 +54,11 @@ class MonitoringOptionsTests(unittest.IsolatedAsyncioTestCase):
         nodes = load_nodes()
         node = nodes["generate"].LLMGenerate
         fields = {field.name: field for field in node.define_schema().inputs}
-        for name in ("live_stats", "console_logs"):
-            self.assertTrue(fields[name].default)
-            self.assertTrue(fields[name].socketless)
-            self.assertTrue(fields[name].optional)
+        self.assertTrue(fields["live_stats"].default)
+        self.assertTrue(fields["live_stats"].socketless)
+        self.assertTrue(fields["live_stats"].optional)
+        self.assertNotIn("console_logs", fields)
+        self.assertTrue(fields["debug"].optional)
         sent, seen = [], []
         barrier = asyncio.Event()
 
@@ -79,6 +81,8 @@ class MonitoringOptionsTests(unittest.IsolatedAsyncioTestCase):
         def output(*values, **kwargs):
             return SimpleNamespace(result=values, ui=kwargs["ui"])
 
+        debug_configs = [nodes["debug_config"].LLMDebugConfig.execute(console_logs=value)[0]
+                         for value in (True, False)]
         host = SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send)
         with patch.object(events, "_owner", return_value=(host, "sid", "p", "n")), \
              patch.object(nodes["chat"], "run", side_effect=fake_run), \
@@ -86,7 +90,7 @@ class MonitoringOptionsTests(unittest.IsolatedAsyncioTestCase):
              patch.object(events, "StreamingTokenEstimator", wraps=events.StreamingTokenEstimator) as estimator:
             outputs = await asyncio.gather(*(node.execute(
                 {"base_url": "http://localhost", "model": "m"}, prompt=str(index),
-                live_stats=live, console_logs=logs)
+                live_stats=live, debug=debug_configs[0 if logs else 1])
                 for index, (live, logs) in enumerate(((True, True), (True, False),
                                                        (False, True), (False, False)))))
             for _ in range(5):

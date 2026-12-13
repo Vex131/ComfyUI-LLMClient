@@ -58,6 +58,7 @@
           "4",
           0
         ],
+        "debug": ["7", 0],
         "system_prompt": "",
         "prompt": "Inspect this workflow when relevant and explain the connected LLM configuration.",
         "output_format": "text",
@@ -69,6 +70,18 @@
         "sessions": "",
         "reasoning_effort": "medium",
         "image_labels": true
+      }
+    },
+    "7": {
+      "class_type": "LLMDebugConfig",
+      "inputs": {
+        "console_logs": true,
+        "log_level": "INFO",
+        "request_diagnostics": false,
+        "cache_diagnostics": false,
+        "performance_profiling": false,
+        "effective_prompt_trace": false,
+        "live_stats_interval": 1.0
       }
     },
     "6": {

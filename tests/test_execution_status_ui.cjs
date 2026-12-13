@@ -12,6 +12,55 @@ function canvas(text = [], boxes = [], fills = []) {
             align: this.textAlign }); } };
 }
 
+test("agent iteration does not leak right alignment into cache labels", () => {
+    const text = [];
+    drawStatus(canvas(text), { running: true, received: 0, event: {
+        stage: "tool", elapsed_ms: 0, iteration: 1, max_iterations: 3,
+        cache_status: "available",
+    } }, 400, 0, 0);
+    assert.equal(text.find(item => item.text === "Cached input")?.align, "left");
+});
+
+test("compact canvas sections isolate state for all execution phases and widths", () => {
+    for (const stage of ["reasoning", "response", "tool_call", "tool", "compacting",
+        "finalizing", "cancelled", "failed"]) for (const width of [180, 280, 460]) {
+        const text = [], ctx = canvas(text), stack = [];
+        Object.assign(ctx, { textAlign: "right", textBaseline: "middle", globalAlpha: 0.4,
+            font: "italic 20px serif", fillStyle: "red", strokeStyle: "blue" });
+        const keys = ["textAlign", "textBaseline", "globalAlpha", "font", "fillStyle", "strokeStyle"];
+        ctx.save = () => stack.push(Object.fromEntries(keys.map(key => [key, ctx[key]])));
+        ctx.restore = () => Object.assign(ctx, stack.pop());
+        const before = Object.fromEntries(keys.map(key => [key, ctx[key]]));
+        const done = ["cancelled", "failed"].includes(stage);
+        drawStatus(ctx, { running: !done, terminal: done, received: 0, event: {
+            stage, elapsed_ms: 2000, context_tokens: 1000, context_capacity: 2000,
+            context_count_source: "reported", context_label: "context",
+            cached_input_tokens: 80, new_input_tokens: 20, request_index: 2,
+            generated_tokens: 30, token_count_source: "reported", iteration: 1, max_iterations: 4,
+        } }, width, 0, 0);
+        assert.equal(stack.length, 0);
+        assert.deepEqual(Object.fromEntries(keys.map(key => [key, ctx[key]])), before);
+        const columns = text.filter(item => item.y === 46);
+        assert.equal(columns.length, 3);
+        assert.ok(columns.every(item => item.align === "left"));
+        assert.ok(columns[0].x < columns[1].x && columns[1].x < columns[2].x);
+        assert.ok(text.some(item => item.text.includes("Request 2")));
+        assert.ok(text.every(item => item.x >= 14 && item.x <= width - 14));
+    }
+});
+
+test("narrow nodes retain large generated counts using compact units", () => {
+    const text = [];
+    drawStatus(canvas(text), { running: true, received: 0, event: {
+        stage: "response", elapsed_ms: 2000, generated_tokens: 123456789,
+        token_count_source: "reported", context_tokens: 10,
+        context_count_source: "reported", context_label: "context",
+        cached_input_tokens: 5, new_input_tokens: 5,
+    } }, 180, 0, 0);
+    assert.ok(text.some(item => item.text === "~123.5M" && item.y === 118));
+    assert.ok(text.some(item => item.text === "gen tok" && item.y === 118));
+});
+
 function fixture() {
     const listeners = new Map(), requests = [], intervals = new Set();
     let clock = 1000, feature, redraws = 0;
@@ -64,7 +113,27 @@ function fixture() {
         tick: ms => { clock += ms; }, get redraws() { return redraws; }, original };
 }
 
-test("compact backend terminal snapshots display without intermediate metrics", async () => {
+test("interval metadata keeps speed stable between slower refreshes and expires stale measurements", () => {
+    for (const interval of [0.1, 0.5, 1, 2, 5, 10]) {
+        const state = { running: true, received: 0, event: {
+            stage: "response", elapsed_ms: 0, generation_speed: 42,
+            speed_source: "estimated", live_stats_interval: interval,
+        } };
+        assert.equal(statusText(state, interval * 1000)[4], "~42 tok/s");
+        assert.equal(statusText(state, interval * 1000 + 1001)[4], "");
+        for (const stage of ["waiting_prompt", "tool", "compacting", "failed", "cancelled"])
+            assert.equal(statusText({ ...state, event: { ...state.event, stage } }, 0)[4], "");
+        assert.equal(statusText({ ...state, unavailable: true }, 0)[4], "");
+    }
+    for (const interval of [undefined, null, true, "5", NaN, Infinity, 0, 10.1]) {
+        assert.equal(statusText({ running: true, received: 0, event: {
+            stage: "response", elapsed_ms: 0, generation_speed: 42,
+            live_stats_interval: interval,
+        } }, 1001)[4], "");
+    }
+});
+
+test("backend terminal snapshots stay hidden while live stats is off", async () => {
     for (const stage of ["completed", "failed", "cancelled"]) {
         const f = fixture(), a = f.makeGraph(node => node.widgets.push({ name: "live_stats", value: false }));
         f.app.graph = a.graph;
@@ -75,11 +144,12 @@ test("compact backend terminal snapshots display without intermediate metrics", 
         f.emit("llmclient-execution", { version: 1, prompt_id: "compact", node_id: "7",
             execution_id: "compact-execution", sequence: 1, stage, execution_started_ms: 1,
             elapsed_ms: 20, live_stats: false, console_logs: false });
-        const text = [];
-        a.node.widgets.find(w => w.name === "llm_execution_status").draw(canvas(text), a.node, 300, 200);
-        assert.ok(text.some(item => item.text.includes("Live stats off")), stage);
+        const text = [], boxes = [];
+        a.node.widgets.find(w => w.name === "llm_execution_status").draw(canvas(text, boxes), a.node, 300, 200);
+        assert.equal(text.length, 0, stage);
+        assert.deepEqual(boxes, [], stage);
+        assert.deepEqual(a.node.renderingSize, [300, 200], stage);
         assert.equal(f.intervals.size, 0);
-        assert.ok(!text.some(item => /tok\/s|generated tokens/.test(item.text)));
     }
 });
 
@@ -92,6 +162,55 @@ test("idle and locally disabled controls retain their final divider", () => {
     a.node.widgets.find(w => w.name === "llm_execution_status").draw(ctx, a.node, 280, 200);
     assert.deepEqual(lines, [[14, 198], [266, 198]]);
     assert.deepEqual(a.node.size, [300, 200]);
+});
+
+test("live stats off hides idle, active, completion, cancellation and failure with zero reserved height", async () => {
+    const f = fixture(), a = f.makeGraph(node => node.widgets.push({ name: "live_stats", value: false }));
+    f.app.graph = a.graph;
+    const status = a.node.widgets.find(w => w.name === "llm_execution_status");
+    const live = a.node.widgets.find(w => w.name === "live_stats");
+    assert.ok(live, "the Live stats switch remains visible");
+    assert.equal(status.serialize, false);
+    const drawn = () => {
+        const text = [], boxes = [];
+        status.draw(canvas(text, boxes), a.node, 300, 200);
+        return { text, boxes };
+    };
+    // Idle: divider only, no reserved status height.
+    assert.deepEqual(status.computeSize(300), [300, -4]);
+    assert.deepEqual(a.node.renderingSize, [300, 200]);
+    assert.equal(drawn().text.length, 0);
+    const p = f.submit(); f.requests[0].resolve({ prompt_id: "hidden" }); await p;
+    // Active direct generation.
+    f.emit("llmclient-execution", f.event("hidden", 1, "response", { generated_characters: null }));
+    assert.equal(drawn().text.length, 0);
+    // Active agent generation with tools and iterations.
+    f.emit("llmclient-execution", f.event("hidden", 2, "tool",
+        { tool_name: "search", iteration: 1, max_iterations: 3, tool_call_id: "t1" }));
+    assert.equal(f.intervals.size, 0, "no monitoring work while hidden");
+    assert.equal(drawn().text.length, 0);
+    // Cancellation through the native lifecycle event.
+    f.emit("execution_interrupted", { prompt_id: "hidden" });
+    assert.equal(drawn().text.length, 0);
+    // Failure and completion snapshots cannot restore the hidden area.
+    f.emit("llmclient-execution", f.event("hidden", 3, "failed"));
+    f.emit("llmclient-execution", f.event("hidden", 4, "completed", { live_stats: false }));
+    f.emit("execution_error", { prompt_id: "hidden" });
+    assert.equal(drawn().text.length, 0);
+    assert.deepEqual(drawn().boxes, []);
+    assert.deepEqual(a.node.renderingSize, [300, 200]);
+    assert.deepEqual(status.computeSize(300), [300, -4]);
+    // Re-enabling presents no stale measurements: the area stays hidden until
+    // the next live execution emits fresh events.
+    live.value = true;
+    assert.equal(drawn().text.length, 0);
+    assert.deepEqual(a.node.renderingSize, [300, 200]);
+    const q = f.submit(); f.requests[1].resolve({ prompt_id: "fresh" }); await q;
+    f.emit("llmclient-execution", f.event("fresh", 1, "response", { generated_characters: null }));
+    assert.equal(f.intervals.size, 1);
+    assert.match(drawn().text.find(t => t.y === 228)?.text ?? "", /Generating response/);
+    assert.deepEqual(a.node.renderingSize, [300, 310]);
+    a.node.onRemoved();
 });
 
 test("native configure before graph attachment never arranges a detached node", () => {
@@ -115,7 +234,7 @@ test("transient clipboard clones do not own global subscriptions", () => {
 });
 
 test("near-boundary cache rounding never invents a full hit or miss", () => {
-    for (const [cached, fresh, expected] of [[13543, 5, ">99.9% hit"], [1, 99999, "<0.1% hit"]]) {
+    for (const [cached, fresh, expected] of [[13543, 5, "Cache hit: >99.9%"], [1, 99999, "Cache hit: <0.1%"]]) {
         const text = [];
         drawStatus(canvas(text), { terminal: true, running: false, received: 0, event: {
             stage: "completed", elapsed_ms: 1, cache_status: "unavailable",
@@ -568,9 +687,9 @@ test("context display distinguishes provenance, capacity, thresholds and compact
         return { text, fills };
     };
     let result = draw();
-    assert.ok(result.text.some(t => t.text === "context tokens"));
-    assert.ok(result.text.some(t => t.text === "~750,000 / 1,000,000"));
-    assert.ok(result.text.some(t => t.text === "~75%"));
+    assert.ok(result.text.some(t => t.text === "Context tokens"));
+    assert.ok(result.text.some(t => t.text === "~750,000"));
+    assert.ok(result.text.some(t => t.text === "~75% of 1,000,000"));
     assert.equal(result.fills[1].color, "#d69a24");
     assert.equal(result.fills[1].w, result.fills[0].w * 0.75);
     assert.ok(result.text.some(t => t.text === "1,234" && t.y === 98));
@@ -584,30 +703,30 @@ test("context display distinguishes provenance, capacity, thresholds and compact
     assert.equal(draw().fills[1].color, "#d69a24");
     state.event.context_tokens = 1200000;
     result = draw();
-    assert.ok(result.text.some(t => t.text === "~1,200,000 / 1,000,000"));
-    assert.ok(result.text.some(t => t.text === "~120%"));
+    assert.ok(result.text.some(t => t.text === "~1,200,000"));
+    assert.ok(result.text.some(t => t.text === "~120% of 1,000,000"));
     assert.equal(result.fills[1].color, "#e05b55");
     assert.equal(result.fills[1].w, result.fills[0].w);
     result = draw(240);
-    assert.ok(result.text.some(t => t.text === "~1.2M / 1M"));
+    assert.ok(result.text.some(t => t.text === "~1.2M"));
     state.event.context_tokens = 500000;
     state.event.context_count_source = "reported";
     state.event.context_label = "input";
     result = draw();
-    assert.ok(result.text.some(t => t.text === "input tokens"));
-    assert.ok(result.text.some(t => t.text === "500,000 / 1,000,000"));
-    assert.ok(result.text.some(t => t.text === "50%"));
-    assert.ok(!result.text.some(t => t.text === "~50%"));
+    assert.ok(result.text.some(t => t.text === "Input tokens"));
+    assert.ok(result.text.some(t => t.text === "500,000"));
+    assert.ok(result.text.some(t => t.text === "50% of 1,000,000"));
+    assert.ok(!result.text.some(t => t.text.startsWith("~50%")));
     assert.notEqual(result.fills[1].color, "#d69a24");
     state.event.context_label = "last_known";
     state.event.context_capacity = null;
     result = draw();
-    assert.ok(result.text.some(t => t.text === "last known context"));
+    assert.ok(result.text.some(t => t.text === "Last known context"));
     assert.ok(!result.text.some(t => t.text.includes("%")));
     assert.equal(result.fills.length, 0);
     state.event.context_tokens = null;
     result = draw();
-    assert.ok(!result.text.some(t => t.text === "last known context"));
+    assert.ok(!result.text.some(t => t.text === "Last known context"));
 });
 
 test("cache display validates status and measured evidence without claiming estimated reuse", () => {
@@ -622,31 +741,51 @@ test("cache display validates status and measured evidence without claiming esti
     };
     const texts = extra => render(extra).map(t => t.text);
     assert.ok(!texts({}).includes("Prompt cache"));
-    assert.equal(texts({ cache_status: "reused" }).filter(t => t === "?").length, 2);
+    assert.equal(texts({ cache_status: "reused" }).filter(t => t === "—").length, 2);
+    assert.ok(texts({ cache_status: "reused" }).includes("Cache hit: Pending"));
     const measured = texts({ cache_status: "invalidated", cached_input_tokens: 150,
         new_input_tokens: 50, cache_hit_percent: 75, request_index: 2 });
-    assert.ok(measured.includes("Prompt cache · request 2"));
+    assert.ok(measured.includes("Cache hit: 75% · Request 2"));
     assert.ok(measured.includes("Cached input") && measured.includes("New input"));
     assert.ok(measured.includes("150") && measured.includes("50"));
-    assert.ok(measured.includes("75% hit"));
-    assert.ok(measured.includes("Active continuation: invalidated"));
+    assert.ok(!measured.some(t => t.startsWith("Active continuation:")));
     for (const extra of [
         { cached_input_tokens: -1, cache_hit_percent: Infinity },
         { cached_input_tokens: 0, new_input_tokens: 200, cache_hit_percent: 50 },
         { cached_input_tokens: 150, new_input_tokens: 50, cache_hit_percent: 30 },
     ]) {
         const result = texts(extra);
-        assert.equal(result.filter(t => t === "?").length, 2);
-        assert.ok(!result.some(t => t.endsWith("% hit")));
+        assert.equal(result.filter(t => t === "—").length, 2);
+        assert.ok(result.includes("Cache hit: unknown"));
     }
-    assert.ok(texts({ cached_input_tokens: 1, new_input_tokens: 2, cache_hit_percent: 33.3 }).includes("33.3% hit"));
+    assert.ok(texts({ cached_input_tokens: 1, new_input_tokens: 2, cache_hit_percent: 33.3 }).includes("Cache hit: 33.3%"));
+    assert.ok(texts({ cache_status: "reused", cache_hit_percent: 100 }).includes("Cache hit: Pending"));
+    assert.ok(texts({ cached_input_tokens: 99999, new_input_tokens: 1, cache_hit_percent: 100 })
+        .includes("Cache hit: >99.9%"));
     const narrow = render({ cache_status: "reused", cached_input_tokens: 10 }, 180);
-    assert.ok(narrow.some(t => t.y === 46 && t.text === "context tokens"));
-    assert.ok(narrow.some(t => t.y === 130 && t.text.startsWith("Prompt cache")));
+    assert.ok(narrow.some(t => t.y === 46 && t.text.startsWith("Conte")));
+    assert.ok(narrow.some(t => t.y === 98 && t.text.startsWith("Cache hit")));
     assert.ok(narrow.every(t => t.x >= 14 && t.x <= 166));
 });
 
-test("cache block separates readable request counts and hit bar at standard and narrow widths", () => {
+test("terminal unavailable cache uses dashes while malformed active measurements stay unknown", () => {
+    const render = (stage, extra) => {
+        const text = [];
+        drawStatus(canvas(text), { running: stage === "response", terminal: stage !== "response",
+            received: 0, event: { stage, elapsed_ms: 0, cache_status: "unavailable", ...extra } }, 460, 0, 0);
+        return text.map(item => item.text);
+    };
+    for (const stage of ["completed", "failed", "cancelled"]) {
+        const result = render(stage, {});
+        assert.equal(result.filter(value => value === "—").length, 3);
+        assert.ok(result.includes("Cache hit: —"));
+    }
+    const malformed = render("response", { cached_input_tokens: -1, new_input_tokens: 3 });
+    assert.ok(malformed.includes("Cache hit: unknown"));
+    assert.ok(!malformed.some(value => value.includes("0%")));
+});
+
+test("compact columns show current counts and hit without cache bar or continuation", () => {
     for (const width of [280, 460]) {
         const text = [], fills = [], lines = [], ctx = canvas(text, [], fills);
         ctx.moveTo = (x, y) => lines.push(["move", x, y]);
@@ -658,18 +797,15 @@ test("cache block separates readable request counts and hit bar at standard and 
             cached_input_tokens: 13500, new_input_tokens: 54, cache_hit_percent: 99.6, request_index: 2,
         } }, width, 0, 0);
         const at = (name, y) => text.find(t => t.text === name && t.y === y);
-        assert.ok(at("Prompt cache", 130) || at("Prompt cache · request 2", 130));
-        assert.ok(at("99.6% hit", 130).font.includes("17px monospace"));
-        assert.ok(at("Cached input", 158) && at("New input", 158));
-        const cached = at("13,500", 178), fresh = at("54", 178);
-        assert.ok(cached.font.includes("17px monospace") && fresh.font.includes("17px monospace"));
-        assert.ok(cached.x < fresh.x);
-        assert.ok(text.some(t => t.text.startsWith("Active continuation: unavailable")));
-        assert.ok(lines.some(line => line[0] === "move" && line[2] === 110));
-        const track = fills.filter(fill => fill.y === 138);
-        assert.equal(track.length, 2);
-        assert.ok(Math.abs(track[1].w / track[0].w - 0.996) < 0.00001);
-        assert.ok(text.some(t => t.text === "500" && t.y === 98));
+        assert.ok(text.some(t => t.text.startsWith("Cache hit: 99.6%")));
+        assert.ok(text.filter(t => t.y === 46).length === 3);
+        const values = text.filter(t => t.y === 65);
+        assert.equal(values.length, 3);
+        assert.ok(values[0].x < values[1].x && values[1].x < values[2].x);
+        assert.ok(values.every(t => t.align === "left"));
+        assert.ok(!text.some(t => t.text.startsWith("Active continuation:")));
+        assert.equal(fills.filter(fill => fill.y === 138).length, 0);
+        assert.ok(text.some(t => t.text === "500" && t.y === 118));
         assert.ok(text.some(t => t.text === "tok/s"));
     }
     const text = [];
@@ -677,21 +813,20 @@ test("cache block separates readable request counts and hit bar at standard and 
         stage: "completed", elapsed_ms: 0, cached_input_tokens: 8000000000000000,
         new_input_tokens: 1000000000000000,
     } }, 280, 0, 0);
-    assert.ok(text.some(t => t.y === 178 && t.text.startsWith("~")));
-    assert.ok(!text.some(t => t.y === 178 && t.text.includes("…")));
+    assert.ok(text.some(t => t.y === 65 && t.text.startsWith("~")));
+    assert.ok(!text.some(t => t.y === 65 && t.text.includes("…")));
 });
 
-test("disabled terminal status is compact and never draws supplied metrics", () => {
+test("disabled terminal status draws nothing even when metrics are supplied", () => {
     const text = [], boxes = [], lines = [], ctx = canvas(text, boxes);
     ctx.moveTo = (x, y) => lines.push(["move", x, y]);
     drawStatus(ctx, { terminal: true, received: 0, event: {
         stage: "completed", elapsed_ms: 0, live_stats: false,
         cached_input_tokens: 10, new_input_tokens: 5, generated_tokens: 99, token_count_source: "reported",
     } }, 460, 0, 0);
-    assert.deepEqual(boxes[0], [0, 0, 460, 40]);
-    assert.ok(text.some(t => t.text === "Completed · Live stats off"));
-    assert.ok(!text.some(t => t.text === "99" || t.text === "Prompt cache"));
-    assert.ok(lines.some(line => line[2] === 39));
+    assert.deepEqual(boxes, []);
+    assert.equal(text.length, 0);
+    assert.equal(lines.length, 0);
 });
 
 test("cache events update the existing panel without geometry or timer growth", async () => {
@@ -709,17 +844,18 @@ test("cache events update the existing panel without geometry or timer growth", 
         context_tokens: 100, context_count_source: "reported", context_label: "input",
         cache_status: "reused", cached_input_tokens: 80,
     }));
-    assert.ok(draw().some(t => t.startsWith("Active continuation: reused")));
-    assert.ok(draw().includes("input tokens"));
+    assert.ok(draw().some(t => t.startsWith("Cache hit: Pending")));
+    assert.ok(draw().some(t => t.startsWith("Input")));
     assert.equal(f.intervals.size, 1);
-    assert.deepEqual(a.node.renderingSize, [300, 410]);
+    assert.deepEqual(a.node.renderingSize, [300, 330]);
     f.emit("llmclient-execution", f.event("cache-panel", 2, "prefill", {
         context_tokens: 90, context_count_source: "reported", context_label: "input",
-        cache_status: "invalidated", cache_reason: "prefix changed",
+        cache_status: "invalidated", cache_reason: "prefix changed", request_index: 2,
     }));
-    assert.ok(draw().some(t => t.startsWith("Active continuation: invalidated")));
+    assert.ok(draw().some(t => t.startsWith("Cache hit: Pending")));
+    assert.ok(!draw().includes("80"));
     assert.equal(f.intervals.size, 1);
-    assert.deepEqual(a.node.renderingSize, [300, 410]);
+    assert.deepEqual(a.node.renderingSize, [300, 330]);
     assert.equal(JSON.stringify({ size: a.node.size, widgets: a.node.widgets, properties: a.node.properties }), before);
     a.node.onRemoved();
 });
@@ -750,13 +886,13 @@ test("context updates can decrease, reject stale events and survive terminal eve
     const context = { context_tokens: 900, context_count_source: "reported", context_capacity: 1000,
         context_label: "context" };
     f.emit("llmclient-execution", f.event("p", 1, "response", context));
-    assert.ok(texts().includes("900 / 1,000"));
+    assert.ok(texts().includes("900"));
     assert.deepEqual(a.node.renderingSize, [300, 310]);
     f.emit("llmclient-execution", f.event("p", 2, "compacting", { ...context, context_tokens: 400 }));
     f.emit("llmclient-execution", f.event("p", 1, "response", context));
-    assert.ok(texts().includes("400 / 1,000"));
+    assert.ok(texts().includes("400"));
     f.emit("llmclient-execution", f.event("p", 3, "completed", { context_tokens: null }));
-    assert.ok(texts().includes("400 / 1,000"));
+    assert.ok(texts().includes("400"));
     assert.deepEqual(a.node.renderingSize, [300, 310]);
     a.node.onRemoved();
 });
@@ -793,7 +929,7 @@ test("removal and reattachment reuse a single widget, geometry getter and lifecy
     a.node.onRemoved();
 });
 
-test("local live toggle suppresses intermediate updates; terminal reports queued setting", async () => {
+test("live toggle hides the whole status area and only live executions render", async () => {
     const f = fixture(), a = f.makeGraph(node => node.widgets.push({ name: "live_stats", value: false }));
     f.app.graph = a.graph;
     const p = f.submit(); f.requests[0].resolve({ prompt_id: "off" }); await p;
@@ -802,11 +938,15 @@ test("local live toggle suppresses intermediate updates; terminal reports queued
     assert.equal(f.redraws, redraws);
     assert.equal(f.intervals.size, 0);
     assert.equal(f.draw(a.node)[0], undefined);
+    // Terminal events must not restore the hidden area, with or without the
+    // queued live-off flag, and neither may the native lifecycle fallback.
     f.emit("llmclient-execution", f.event("off", 2, "completed", { live_stats: false,
         generated_characters: null }));
-    assert.match(f.draw(a.node)[0], /Live stats off/);
-    assert.equal(f.draw(a.node)[3], "");
-    assert.equal(f.intervals.size, 0);
+    f.emit("llmclient-execution", f.event("off", 3, "completed", { generated_characters: null }));
+    f.emit("execution_success", { prompt_id: "off" });
+    assert.equal(f.redraws, redraws);
+    assert.equal(f.draw(a.node)[0], undefined);
+    assert.deepEqual(a.node.renderingSize, [300, 200]);
     const control = a.node.widgets.find(w => w.name === "live_stats");
     control.value = true;
     const q = f.submit(); f.requests[1].resolve({ prompt_id: "on" }); await q;
@@ -814,11 +954,14 @@ test("local live toggle suppresses intermediate updates; terminal reports queued
     assert.equal(f.intervals.size, 1);
     control.value = false; control.callback();
     assert.equal(f.intervals.size, 0);
+    assert.deepEqual(a.node.renderingSize, [300, 200]);
     const after = f.redraws;
     f.emit("llmclient-execution", f.event("on", 2, "response"));
     assert.equal(f.redraws, after);
+    assert.equal(f.draw(a.node)[0], undefined);
     f.emit("llmclient-execution", f.event("on", 3, "completed", { live_stats: true }));
-    assert.doesNotMatch(f.draw(a.node)[0], /Live stats off/);
+    assert.equal(f.draw(a.node)[0], undefined);
+    assert.deepEqual(a.node.renderingSize, [300, 200]);
     a.node.onRemoved();
 });
 
@@ -833,8 +976,8 @@ test("native controls remain below runtime status and keep their hit rows and se
                     this.callback?.(this.value);
                     return true;
                 } });
-            node.widgets = [{ name: "body", value: "draft", computeSize: () => [0, 146] },
-                control("live_stats"), control("console_logs")];
+            node.widgets = [{ name: "body", value: "draft", computeSize: () => [0, 170] },
+                control("live_stats")];
             node._arrangeWidgets = function () {
                 let y = 2;
                 for (const widget of this.widgets) {
@@ -848,48 +991,39 @@ test("native controls remain below runtime status and keep their hit rows and se
         f.app.graph = a.graph;
         const node = a.node, status = node.widgets.find(w => w.name === "llm_execution_status");
         const live = node.widgets.find(w => w.name === "live_stats");
-        const logs = node.widgets.find(w => w.name === "console_logs");
         const serialized = () => JSON.stringify({ size: node.size, properties: node.properties,
             widgets_values: node.widgets.filter(w => w.serialize !== false).map(w => w.value) });
         node.arrange();
         assert.ok(status.y <= live.y);
-        assert.equal(live.y + 24, logs.y);
         const baseline = serialized();
         const submit = f.submit(); f.requests[0].resolve({ prompt_id: "bottom" }); await submit;
         f.emit("llmclient-execution", f.event("bottom", 1, "response", {
             cache_status: "partial", cached_input_tokens: 3, new_input_tokens: 1, cache_hit_percent: 75,
         }));
-        assert.equal(status.computedHeight, 210);
+        assert.equal(status.computedHeight, 130);
         assert.equal(status.y + status.computedHeight, live.y);
-        assert.equal(live.y + 24, logs.y);
-        assert.equal(node.renderingSize[1], 410);
+        assert.equal(node.renderingSize[1], 330);
         const boxes = [];
         status.draw(canvas([], boxes), node, width, status.y);
-        assert.deepEqual(boxes[0], [0, status.y, width, 210]);
+        assert.deepEqual(boxes[0], [0, status.y, width, 130]);
         assert.equal(serialized(), baseline);
-        assert.equal(logs.mouse({}, [10, logs.y + 2]), true);
-        assert.equal(logs.value, false);
         assert.equal(live.mouse({}, [10, live.y + 2]), true);
         assert.equal(live.value, false);
         assert.equal(f.intervals.size, 0);
         assert.equal(node.renderingSize[1], 200);
-        assert.equal(live.y + 24, logs.y);
         const prompt = { workflow: { id: a.graph.id, nodes: [{ id: 7 }] },
             output: { 7: { class_type: "LLMGenerate",
-                inputs: { live_stats: live.value, console_logs: logs.value } } } };
+                inputs: { live_stats: live.value } } } };
         const queued = f.api.queuePrompt(0, prompt);
-        assert.deepEqual(f.requests[1].args[1].output[7].inputs, { live_stats: false, console_logs: false });
+        assert.deepEqual(f.requests[1].args[1].output[7].inputs, { live_stats: false });
         f.requests[1].resolve({ prompt_id: "off-bottom" }); await queued;
         f.emit("llmclient-execution", f.event("off-bottom", 1, "completed", {
             live_stats: false, generated_characters: null,
         }));
-        assert.equal(status.computedHeight, 40);
-        assert.equal(node.renderingSize[1], 240);
+        assert.equal(status.computedHeight, 0);
+        assert.equal(node.renderingSize[1], 200);
         assert.equal(status.y + status.computedHeight, live.y);
-        assert.equal(live.y + 24, logs.y);
         assert.deepEqual(node.size, [width, 200]);
-        assert.equal(logs.mouse({}, [10, logs.y + 2]), true);
-        assert.equal(logs.value, true);
         node.onRemoved();
     }
 });

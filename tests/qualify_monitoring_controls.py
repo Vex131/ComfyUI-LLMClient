@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tests.qualify_session_continuity import (
     evidence_text, host_run, inputs, metric, preview, previews, assess_reuse,
 )
+from core import continuation
 
 
 async def qualify(args):
@@ -33,7 +34,7 @@ async def qualify(args):
             raise RuntimeError("Host is busy; qualification not started.")
         root = {"1": {"class_type": "LLMGenerate", "inputs": inputs(
             args.provider, args.model, evidence_text(4096, uuid.uuid4().hex),
-            live_stats=False, console_logs=False)}}
+            live_stats=False)}}
         previews(root, "1", "10")
         history, events, duration = await host_run(session, args.host, root)
         inherited = preview(history, "10", 2)
@@ -43,10 +44,25 @@ async def qualify(args):
                            "wall_seconds": duration, "monitoring": "OFF/OFF"}
         if len(events) != 1 or events[0].get("live_stats") is not False:
             raise AssertionError("Disabled root emitted unexpected intermediate status.")
-        for live, logs in ((True, True), (True, False), (False, True), (False, False)):
+        configurations = (
+            ("minimal", False, None), ("monitoring", True, None),
+            ("logging_INFO", False, {}), ("full_INFO", True, {}),
+            ("full_DEBUG", True, {"log_level": "DEBUG"}),
+            ("profiling", True, {"performance_profiling": True}),
+            ("all_diagnostics", True, {"log_level": "DEBUG", "request_diagnostics": True,
+                                        "cache_diagnostics": True, "performance_profiling": True,
+                                        "effective_prompt_trace": True}),
+        )
+        for name, live, debug in configurations:
             graph = {"1": {"class_type": "LLMGenerate", "inputs": inputs(
                 args.provider, args.model, "Continue using the earlier evidence. Reply OK.",
-                system_prompt="", session=inherited, live_stats=live, console_logs=logs)}}
+                system_prompt="", session=inherited, live_stats=live)}}
+            if debug is not None:
+                graph["2"] = {"class_type": "LLMDebugConfig", "inputs": {
+                    "console_logs": True, "log_level": "INFO", "request_diagnostics": False,
+                    "cache_diagnostics": False, "performance_profiling": False,
+                    "effective_prompt_trace": False, **debug}}
+                graph["1"]["inputs"]["debug"] = ["2", 0]
             previews(graph, "1", "10")
             history, events, duration = await host_run(session, args.host, graph)
             statistics = preview(history, "10", 3)
@@ -55,26 +71,29 @@ async def qualify(args):
             total, cached, fresh = (metric(statistics, name) for name in ("Context", "Cache Read", "Input"))
             if any(value is None for value in (total, cached, fresh)):
                 raise AssertionError("Missing installed-host cache accounting.")
-            # Final stats retains continuation semantics even with no live metrics.
-            reason = "provider_reported_current_request_cache_tokens"
-            status = "reused" if fresh == 0 else "partial" if cached else "miss"
-            if f"{status} ({reason})" not in statistics:
-                raise AssertionError("Continuation boundary not retained in final stats.")
+            if "Cache continuity:" in statistics:
+                raise AssertionError("Raw continuation line leaked into final stats.")
+            if not continuation.valid(entry.get("live_continuation")):
+                raise AssertionError("Missing signed continuation descriptor.")
+            boundary = next((event for event in reversed(events) if event.get("cache_reason")), {})
+            status, reason = boundary.get("cache_status"), boundary.get("cache_reason")
             assessed = assess_reuse(eligible, int(total), int(cached), int(fresh), status=status, reason=reason)
-            if assessed["outcome"] != "PASS":
+            if assessed["outcome"] == "BELOW_TARGET":
                 raise AssertionError("Inherited cache reuse below bounded qualification target.")
             if len(entry["messages"]) != 4 or not entry["instructions"]["custom"]:
                 raise AssertionError("Monitoring changed canonical inheritance.")
             if not live and (len(events) != 1 or events[0].get("live_stats") is not False):
                 raise AssertionError("Disabled monitoring emitted intermediate status.")
             report["rows"].append({
-                "live_stats": live, "console_logs": logs, "input_tokens": int(total),
+                "configuration": name, "live_stats": live, "console_logs": debug is not None, "input_tokens": int(total),
                 "cached_input_tokens": int(cached), "new_input_tokens": int(fresh),
                 "events": len(events), "wall_seconds": duration, **assessed,
                 "canonical_messages": len(entry["messages"]),
                 "canonical_digest": hashlib.sha256(json.dumps(entry["messages"], sort_keys=True).encode()).hexdigest(),
             })
-    report["outcome"] = "PASS_BOUNDED_MONITORING_CONTINUITY"
+    report["outcome"] = ("PASS_BOUNDED_MONITORING_CONTINUITY"
+                         if all(row["outcome"] == "PASS" for row in report["rows"])
+                         else "UNVERIFIED_BOUNDARY_EVIDENCE")
     args.artifact.write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
     return report

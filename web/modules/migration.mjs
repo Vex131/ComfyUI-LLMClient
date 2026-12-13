@@ -10,6 +10,80 @@ export function register(context) {
 registerFeature({
     name: "LLMClient.WorkflowMigration",
     nodeCreated(node) {
+        if (node.comfyClass === "LLMDebugConfig") {
+            // Defaults originate in the backend schema; append-only widget order
+            // preserves the original six positional values.
+            const defaults = Object.fromEntries((node.widgets || []).map(w => [w.name, w.value]));
+            // console_logs is the master switch: the backend ignores every other
+            // diagnostic field while it is OFF, so those rows hide with it and
+            // reserve no space. The appended live_stats_interval is independent
+            // (it follows Generate's Live stats) and always stays visible.
+            const enabled = getWidget(node, "console_logs");
+            const fields = ["log_level", "request_diagnostics", "cache_diagnostics",
+                "performance_profiling", "effective_prompt_trace"]
+                .map(name => getWidget(node, name)).filter(Boolean)
+                .map(widget => ({ widget, type: widget.type, size: widget.computeSize,
+                    display: widget.element?.style.display }));
+            const refresh = (resize = false) => {
+                if (!enabled) return;
+                let delta = 0;
+                for (const field of fields) {
+                    const { widget } = field;
+                    if (widget.type?.startsWith("converted-widget")) continue;
+                    const linked = node.inputs?.some(input =>
+                        (input.widget?.name || input.name) === widget.name && input.link != null);
+                    const visible = !!enabled.value && !linked;
+                    if ((widget.type !== "hidden") !== visible)
+                        delta += (visible ? 1 : -1) * ((field.size?.call(widget, node.size?.[0])?.[1] ?? 20) + 4);
+                    widget.type = visible ? field.type : "hidden";
+                    widget.hidden = !visible;
+                    (widget.options ||= {}).hidden = !visible;
+                    widget.computeSize = visible ? field.size : () => [0, -4];
+                    if (widget.element) widget.element.style.display = visible ? field.display : "none";
+                }
+                if (resize && delta && node.size && node.setSize) node.setSize([node.size[0], node.size[1] + delta]);
+                node.setDirtyCanvas?.(true, true);
+            };
+            if (enabled) {
+                const callback = enabled.callback;
+                enabled.callback = function (...args) {
+                    const result = callback?.apply(this, args);
+                    refresh(true);
+                    return result;
+                };
+            }
+            const connections = node.onConnectionsChange;
+            node.onConnectionsChange = function (...args) {
+                const result = connections?.apply(this, args);
+                refresh(true);
+                return result;
+            };
+            const configured = node.onConfigure, serialized = node.onSerialize;
+            node.onConfigure = function (info, ...args) {
+                const result = configured?.call(this, info, ...args);
+                const positional = Array.isArray(info?.widgets_values) ? info.widgets_values : [];
+                const values = Object.fromEntries(Object.keys(defaults).flatMap((name, i) =>
+                    i < positional.length ? [[name, positional[i]]] : []));
+                Object.assign(values, !Array.isArray(info?.widgets_values) ? info?.widgets_values : {},
+                    info?.widgets_values_named);
+                for (const [name, fallback] of Object.entries(defaults)) {
+                    const widget = getWidget(node, name);
+                    if (widget) widget.value = values[name] ?? fallback;
+                }
+                // A saved workflow may carry console_logs OFF; the rows follow
+                // the restored value without losing the saved field values.
+                refresh(true);
+                return result;
+            };
+            node.onSerialize = function (info, ...args) {
+                const result = serialized?.call(this, info, ...args);
+                info.widgets_values_named = Object.fromEntries(Object.keys(defaults).map(name =>
+                    [name, getWidget(node, name)?.value]));
+                return result;
+            };
+            refresh();
+            return;
+        }
         if (node.comfyClass === "LLMTypedPatternExtract") {
             // Append only: old workflows keep their first four socket indices and links.
             const configured = node.onConfigure;

@@ -314,7 +314,7 @@ test("Generate restores explicit prompt sockets and keeps connected legacy slots
         setDirtyCanvas() {} };
     ext["LLMClient.ConnectedText"].nodeCreated(node);
     ext["LLMClient.GenerateLayout"].nodeCreated(node);
-    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null], ["session", null]]);
+    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null], ["session", null], ["debug", null]]);
     assert.equal(node.widgets[0].options.hidden, true);
     node.inputs[1].link = null; node.onConnectionsChange(1, 1, false);
     assert.equal(node.widgets[0].hidden, false);
@@ -322,7 +322,7 @@ test("Generate restores explicit prompt sockets and keeps connected legacy slots
     node.inputs[2].link = 42; node.onConnectionsChange(1, 2, true);
     assert.equal(node.widgets[1].hidden, true);
     node.onConfigure({ properties: { llmclient_generate_layout: 2 } });
-    assert.equal(node.inputs.length, 4);
+    assert.equal(node.inputs.length, 5);
     assert.equal(node.widgets[1].value, "user draft");
 });
 
@@ -515,7 +515,59 @@ test("Generate appends missing session socket without shifting restored links", 
     node.onConfigure({ properties: { llmclient_generate_layout: 2 } });
     assert.deepEqual(node.inputs.slice(0, 2).map(i => i.link), [7, 9]);
     assert.equal(node.inputs.filter(i => i.name === "session").length, 1);
-    assert.equal(node.inputs.at(-1).type, "STRING");
+    assert.equal(node.inputs.find(i => i.name === "session").type, "STRING");
+    assert.equal(node.inputs.at(-1).type, "LLM_DEBUG_CONFIG");
+});
+
+test("legacy saved widget input slots precede debug even if native schema inserted it earlier", () => {
+    const ext = extensions();
+    // Literal input slots from installed compact-debug-before-reproduction.json.
+    const savedInputs = [
+        { localized_name: "model", name: "model", type: "LLM_PROVIDER", link: null },
+        { localized_name: "model_config", name: "model_config", shape: 7, type: "LLM_MODEL_CONFIG", link: null },
+        { localized_name: "agent_config", name: "agent_config", shape: 7, type: "LLM_AGENT_CONFIG", link: null },
+        { localized_name: "context_management", name: "context_management", shape: 7, type: "LLM_CONTEXT_MANAGEMENT", link: null },
+        { localized_name: "image", name: "image", shape: 7, type: "IMAGE", link: null },
+        { localized_name: "files", name: "files", shape: 7, type: "LLM_DOCUMENTS", link: null },
+        { localized_name: "system_prompt", name: "system_prompt_input", shape: 7, type: "STRING", link: null },
+        { localized_name: "prompt", name: "prompt_input", shape: 7, type: "STRING", link: null },
+        { localized_name: "session", name: "session", shape: 7, type: "STRING", link: null },
+        { localized_name: "system_prompt", name: "system_prompt", type: "STRING", widget: { name: "system_prompt" }, link: null },
+        { localized_name: "prompt", name: "prompt", type: "STRING", widget: { name: "prompt" }, link: null },
+        { localized_name: "reasoning_effort", name: "reasoning_effort", type: "STRING", widget: { name: "reasoning_effort" }, link: null },
+        { localized_name: "seed", name: "seed", type: "INT", widget: { name: "seed" }, link: null },
+        { localized_name: "image_labels", name: "image_labels", type: "BOOLEAN", widget: { name: "image_labels" }, link: null },
+        { localized_name: "output_format", name: "output_format", type: "COMBO", widget: { name: "output_format" }, link: null },
+        { localized_name: "json_schema", name: "json_schema", type: "STRING", widget: { name: "json_schema" }, link: null },
+        { localized_name: "json_enforcement", name: "json_enforcement", type: "COMBO", widget: { name: "json_enforcement" }, link: null },
+        { localized_name: "json_retries", name: "json_retries", type: "INT", widget: { name: "json_retries" }, link: null },
+        { localized_name: "memory", name: "memory", type: "BOOLEAN", widget: { name: "memory" }, link: null },
+        { localized_name: "sessions", name: "sessions", type: "STRING", widget: { name: "sessions" }, link: null },
+        { localized_name: "live_stats", name: "live_stats", shape: 7, type: "BOOLEAN", widget: { name: "live_stats" }, link: null },
+        { localized_name: "console_logs", name: "console_logs", shape: 7, type: "BOOLEAN", widget: { name: "console_logs" }, link: null },
+    ];
+    // Exercise linked positions as well as the captured unlinked structure.
+    savedInputs[1].link = 41;
+    savedInputs[15].link = 77;
+    const canonical = savedInputs.slice(0, 9).map(input => input.name);
+    const node = { comfyClass: "LLMGenerate", properties: {}, widgets: [],
+        inputs: [...canonical.map(name => ({ name, link: null })), { name: "debug", type: "LLM_DEBUG_CONFIG", link: null }],
+        outputs: [{ name: "response", links: [92] }],
+        addInput(name, type) { this.inputs.push({ name, type, link: null }); }, setDirtyCanvas() {},
+        onConfigure(info) {
+            // Model a host that merges saved widget slots after current schema sockets.
+            for (const input of info.inputs) if (!this.inputs.some(item => item.name === input.name &&
+                item.widget?.name === input.widget?.name)) this.inputs.push(structuredClone(input));
+        } };
+    ext["LLMClient.GenerateLayout"].nodeCreated(node);
+    node.onConfigure({ properties: { llmclient_generate_layout: 3 }, inputs: savedInputs });
+    assert.deepEqual(node.inputs.slice(0, savedInputs.length).map(input => [input.name, input.link]),
+        savedInputs.map(input => [input.name, input.link]));
+    assert.equal(node.inputs.at(-1).name, "debug");
+    assert.deepEqual(node.outputs[0].links, [92]);
+    node.onConfigure({ properties: { llmclient_generate_layout: 4 }, inputs: structuredClone(node.inputs) });
+    assert.equal(node.inputs.filter(input => input.name === "debug").length, 1);
+    assert.equal(node.inputs.findIndex(input => input.link === 77), canonical.length + 6);
 });
 
 test("Generate orders image labels before memory and restores optional-last v2 values", () => {
@@ -682,7 +734,7 @@ test("full converted-widget positional placeholders do not shift following widge
     assert.equal(node.inputs[0].link, 42);
 });
 
-test("monitoring controls serialize by name and legacy v2 positional data cannot shift them", () => {
+test("live stats migrates old controls by name and position across native lifecycle copies", () => {
     const ext = extensions();
     const names = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
         "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
@@ -690,8 +742,7 @@ test("monitoring controls serialize by name and legacy v2 positional data cannot
     const values = ["sys", "draft", "high", 7, "fixed", false, "json", "schema", "local", 2, true, "saved"];
     const make = () => {
         const node = { comfyClass: "LLMGenerate", properties: {}, inputs: [],
-            widgets: [...names.map((n, i) => widget(n, defaults[i])), widget("live_stats", true),
-                widget("console_logs", true)], setDirtyCanvas() {} };
+            widgets: [...names.map((n, i) => widget(n, defaults[i])), widget("live_stats", true)], setDirtyCanvas() {} };
         ext["LLMClient.GenerateLayout"].nodeCreated(node);
         return node;
     };
@@ -700,21 +751,31 @@ test("monitoring controls serialize by name and legacy v2 positional data cannot
     raw.forEach((v, i) => { if (original.widgets[i]) original.widgets[i].value = v; });
     original.onConfigure({ properties: { llmclient_generate_layout: 2 }, widgets_values: raw });
     assert.equal(get(original, "live_stats").value, true);
-    assert.equal(get(original, "console_logs").value, true);
     assert.equal(get(original, "live_stats").options.off, "OFF");
-    assert.equal(get(original, "console_logs").options.on, "ON");
     get(original, "live_stats").value = false;
     const snapshot = { properties: structuredClone(original.properties),
         widgets_values: original.widgets.map(w => w.value) };
     original.onSerialize(snapshot);
     assert.equal(snapshot.widgets_values_named.live_stats, false);
-    for (const mode of ["reload", "duplicate", "paste", "undo"]) {
+    for (const mode of ["reload", "duplicate", "paste", "undo", "redo"]) {
         const copy = make();
         snapshot.widgets_values.forEach((value, i) => { copy.widgets[i].value = value; });
         copy.onConfigure(structuredClone(snapshot));
         assert.equal(get(copy, "live_stats").value, false, mode);
-        assert.equal(get(copy, "console_logs").value, true, mode);
+        assert.equal(get(copy, "console_logs"), undefined, mode);
         assert.deepEqual(names.map(name => get(copy, name).value), values, mode);
         assert.ok(!copy.inputs.some(input => ["live_stats", "console_logs"].includes(input.name)));
+    }
+    for (const named of [false, true]) {
+        const copy = make();
+        const old = [...values, false, true];
+        old.forEach((value, i) => { if (copy.widgets[i]) copy.widgets[i].value = value; });
+        copy.onConfigure({ properties: { llmclient_generate_layout: 3 }, widgets_values: old,
+            widgets_values_named: named ? { live_stats: true, console_logs: false } : {} });
+        assert.equal(get(copy, "live_stats").value, named);
+        assert.deepEqual(names.map(name => get(copy, name).value), values);
+        const saved = { widgets_values_named: { console_logs: true } };
+        copy.onSerialize(saved);
+        assert.equal(Object.hasOwn(saved.widgets_values_named, "console_logs"), false);
     }
 });

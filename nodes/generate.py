@@ -10,6 +10,7 @@ from .config import LLMModelConfigType
 from .context import LLMContextManagementType
 from .provider import LLMProviderType
 from .rag import LLMDocumentsType
+from .debug_config import LLMDebugConfigType, resolve_debug
 
 
 class LLMGenerate(io.ComfyNode):
@@ -45,7 +46,7 @@ class LLMGenerate(io.ComfyNode):
                 io.Boolean.Input("memory", default=False),
                 io.String.Input("sessions", default="", advanced=True),
                 io.Boolean.Input("live_stats", default=True, optional=True, socketless=True),
-                io.Boolean.Input("console_logs", default=True, optional=True, socketless=True),
+                LLMDebugConfigType.Input("debug", optional=True),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[io.String.Output("output"), io.String.Output("reasoning"),
@@ -59,12 +60,15 @@ class LLMGenerate(io.ComfyNode):
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
                       system_prompt_input=None, prompt_input=None, session=None,
-                      live_stats=True, console_logs=True, **legacy):
-        if set(legacy) - {"cache_policy"}:
-            raise TypeError("Unexpected Generate inputs: " + ", ".join(sorted(set(legacy) - {"cache_policy"})))
+                      live_stats=True, debug=None, **legacy):
+        if set(legacy) - {"cache_policy", "console_logs"}:
+            raise TypeError("Unexpected Generate inputs: " + ", ".join(sorted(set(legacy) - {"cache_policy", "console_logs"})))
+        debug = resolve_debug(debug)
+        console_logs = bool(debug and debug["console_logs"])
         inherited = session is not None
         if inherited:
-            inherited_entry, provenance = session_transport.unpack(session)
+            with execution_events.profile("session_unpack"):
+                inherited_entry, provenance = session_transport.unpack(session)
         else:
             inherited_entry, provenance = session_transport.empty(), {
                 "persistent": False, "turns": [], "omitted": False}
@@ -84,7 +88,13 @@ class LLMGenerate(io.ComfyNode):
             instruction_outcome = "unchanged" if system_prompt == prior_custom else "replaced"
         else:
             instruction_outcome = "established" if system_prompt else "empty"
-        instruction_metadata = instructions.build(system_prompt)
+        with execution_events.profile("instructions"):
+            instruction_metadata = instructions.build(system_prompt)
+        reporter = execution_events.current()
+        if reporter:
+            reporter.output_format = output_format
+        if reporter and reporter.console_logs and reporter.debug_config and reporter.debug_config["effective_prompt_trace"]:
+            reporter.trace_components = instruction_metadata
         sampling, management = preparation.settings(model_config, context_management)
         schema = structured_output.settings(output_format, json_schema, json_enforcement, json_retries)
         reasoning = (reasoning_effort or "").strip() or "default"
@@ -164,9 +174,7 @@ class LLMGenerate(io.ComfyNode):
             if live:
                 entry["live_continuation"] = live
             values = result.result if hasattr(result, "result") else result
-            status_line = ("\nCache continuity: {} ({})".format(scope.status, scope.reason)
-                           if scope.request_count else "")
-            result = (values[0], values[1], values[2], values[3] + status_line)
+            result = (values[0], values[1], values[2], values[3])
             execution_events.call("cache_status", scope.status, scope.reason)
             return result, {
                 "id": session_transport.turn_id(),
@@ -226,7 +234,8 @@ class LLMGenerate(io.ComfyNode):
                 provenance = {"persistent": True, "identifier": identifier, "revision": revision,
                               "digest": session_transport.memory.entry_digest(stored),
                               "turns": [], "omitted": bool(provenance.get("omitted"))}
-                encoded = session_transport.pack(entry, provenance)
+                with execution_events.profile("session_pack"):
+                    encoded = session_transport.pack(entry, provenance)
             execution_events.call("memory_committed")
         else:
             entry = inherited_entry
@@ -235,7 +244,8 @@ class LLMGenerate(io.ComfyNode):
                 provenance["omitted"] = True
             else:
                 provenance.setdefault("turns", []).append(turn)
-            encoded = session_transport.pack(entry, provenance)
+            with execution_events.profile("session_pack"):
+                encoded = session_transport.pack(entry, provenance)
         values = result.result if hasattr(result, "result") else result
         ui = {"llm_session": [{"version": 1,
                                "persistent": provenance.get("persistent") is True,

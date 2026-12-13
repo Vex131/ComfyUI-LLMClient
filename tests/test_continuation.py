@@ -15,6 +15,17 @@ from tests.test_timeouts import load_nodes
 
 
 class ContinuationTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.cache_events = []
+        original = execution_events.call
+        def capture(method, *args, **kwargs):
+            if method == "cache_status":
+                self.cache_events.append(args)
+            return original(method, *args, **kwargs)
+        patcher = patch.object(execution_events, "call", side_effect=capture)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     async def test_generate_inherits_bounded_advisory_boundary_and_ignores_legacy_policy(self):
         nodes = load_nodes()
         node = nodes["generate"].LLMGenerate
@@ -34,16 +45,17 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
             first = await node.execute(model, system_prompt="system", prompt="first")
             second = await node.execute(model, system_prompt="system", prompt="next", session=first[2],
                                         model_config={"temperature": 0.7})
-            self.assertIn("unverified (structural_prefix_matches_eviction_unknown)", second[3])
+            self.assertEqual(self.cache_events[-1], ("unverified", "structural_prefix_matches_eviction_unknown"))
+            self.assertNotIn("Cache continuity:", second[3])
             branch = await node.execute(model, system_prompt="different", prompt="next", session=first[2])
-            self.assertIn("invalidated (custom_system_prompt_changed)", branch[3])
+            self.assertEqual(self.cache_events[-1], ("invalidated", "custom_system_prompt_changed"))
             live = json.loads(first[2])["entry"]["live_continuation"]
             self.assertTrue(continuation.valid(live))
             self.assertNotIn("secret-key", json.dumps(live))
             self.assertNotIn("first", json.dumps(live))
             self.assertLess(len(json.dumps(live)), 1024)
             inherited = await node.execute(model, prompt="next", session=first[2], cache_policy="require")
-            self.assertIn("unverified (structural_prefix_matches_eviction_unknown)", inherited[3])
+            self.assertEqual(self.cache_events[-1], ("unverified", "structural_prefix_matches_eviction_unknown"))
             self.assertEqual(json.loads(inherited[2])["entry"]["instructions"]["custom"], "system")
 
     def test_configuration_epoch_and_multirequest_are_conservative(self):
@@ -138,7 +150,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(nodes["agent"], "run", side_effect=agent):
             output = await node.execute(model, prompt="test", agent_config={})
             self.assertNotIn("live_continuation", json.loads(output[2])["entry"])
-            self.assertIn("agent_boundary_unverified", output[3])
+            self.assertEqual(self.cache_events[-1], ("unavailable", "agent_boundary_unverified"))
         async def failed(*args, **kwargs):
             continuation.observe("url", "key", {"messages": [{"role": "user", "content": "secret"}]}, 1)
             raise RuntimeError("interrupted")
@@ -156,7 +168,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(nodes["chat"], "run", side_effect=compacted):
             output = await node.execute(model)
             self.assertNotIn("live_continuation", json.loads(output[2])["entry"])
-            self.assertIn("multiple_request_boundary", output[3])
+            self.assertEqual(self.cache_events[-1], ("unavailable", "multiple_request_boundary"))
 
     def test_session_rejects_malformed_live_fields(self):
         entry = session_transport.empty()
@@ -212,7 +224,8 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                         second = await nodes["generate"].LLMGenerate.execute(
                             model, prompt="second", session=first[2], memory=True,
                             model_config={"temperature": .3})
-                        self.assertIn("partial (provider_reported_current_request_cache_tokens)", second[3])
+                        self.assertNotIn("Cache continuity:", second[3])
+                        self.assertEqual(self.cache_events[-1], ("partial", "provider_reported_current_request_cache_tokens"))
                         self.assertEqual((reporter.data["cache_status"], reporter.data["cached_input_tokens"],
                                           reporter.data["new_input_tokens"]), ("partial", 4, 6))
                     finally:
@@ -224,7 +237,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                         cache_tokens["value"] = cached
                         branch = await nodes["generate"].LLMGenerate.execute(
                             model, system_prompt="rules", prompt="branch", session=first[2])
-                        self.assertIn(expected + " (provider_reported_current_request_cache_tokens)", branch[3])
+                        self.assertEqual(self.cache_events[-1], (expected, "provider_reported_current_request_cache_tokens"))
                     cache_tokens["value"] = 4
                     await client.unload_command(None, base, "key", "strata", "release_all", "m")
                     self.assertNotIn(key, client._native_instances)
@@ -238,7 +251,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                                           ("invalidated", "provider_lifecycle_changed", 4, 6))
                     finally:
                         execution_events._current.reset(token)
-                    self.assertIn("invalidated (provider_lifecycle_changed)", third[3])
+                    self.assertNotIn("Cache continuity:", third[3])
                     self.assertIn("Cache Read: 4", third[3])
             finally:
                 client._native_instances.pop(key, None)
@@ -307,7 +320,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                 output = await nodes["generate"].LLMGenerate.execute(
                     model, prompt="make JSON", output_format="json", json_enforcement="local", json_retries=1)
                 self.assertEqual(len(calls), 2)
-                self.assertIn("multiple_request_boundary", output[3])
+                self.assertEqual(self.cache_events[-1], ("unavailable", "multiple_request_boundary"))
                 self.assertNotIn("live_continuation", json.loads(output[2])["entry"])
                 self.assertEqual(json.loads(output[2])["entry"]["messages"][-1]["content"], '{"ok":true}')
                 metadata = json.loads(output[2])["entry"]["instructions"]
@@ -372,4 +385,4 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(json.loads(unchanged[2])["entry"]["instructions"], meta)
                 second = await nodes["generate"].LLMGenerate.execute(
                     model, session=first[2], agent_config=dict(cfg, web_tool=False))
-                self.assertIn("invalidated (agent_configuration_changed)", second[3])
+                self.assertEqual(self.cache_events[-1], ("invalidated", "agent_configuration_changed"))

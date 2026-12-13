@@ -60,7 +60,7 @@ test("Generate current example named values survive host ordering and reopen", (
         assert.deepEqual(node.widgets.find(w => w.name === name).value, value);
     // Monitoring preferences add a version-3 named layout without changing
     // legacy inference values from this version-2 example.
-    assert.equal(node.properties.llmclient_generate_layout, 3);
+    assert.equal(node.properties.llmclient_generate_layout, 4);
 });
 
 test("JSON controls do not apply to Agent Config or retired nodes", () => {

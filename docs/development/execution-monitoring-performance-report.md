@@ -4,6 +4,11 @@ Date: 2026-12-13. **Implementation verified; live performance qualification
 is observational, not a ≤2% certification.** No ComfyUI/provider restart, cache clearing,
 model configuration change, staging or commit is performed automatically.
 
+This is historical qualification of the approximately 250 ms implementation.
+Current console configuration lives in LLM Debug Config and periodic metrics
+default to one second; see the
+[interval and retry update](live-stats-interval-and-retry-report.md).
+
 ## 1. Executive summary
 
 The existing Generate/session architecture is retained. Monitoring preferences

@@ -3,6 +3,7 @@
 Engine-specific protocol and state live in focused modules. The facade retains
 historical callable names and shared cache identities for existing callers.
 """
+import asyncio
 import json
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -63,19 +64,25 @@ async def stream_post(session, url, api_key, payload, request_usage=False, on_re
                                 context_target) as resp:
             yield resp
     except TimeoutError:
+        execution_events.request_failed("timeout")
         raise TimeoutError(
             "LLM provider request timed out. Check the server or increase timeout_seconds "
             "in LLM Model Config.") from None
+    except BaseException as exc:
+        execution_events.request_failed("cancelled" if isinstance(exc, asyncio.CancelledError) else "failed")
+        raise
 
 
 @asynccontextmanager
 async def _stream_post(session, url, api_key, payload, request_usage=False, on_request=None, on_count=None,
                        context_target=None):
     body = dict(payload, stream=True)
+    purpose = execution_events.take_request_purpose()
     if request_usage:
         body["stream_options"] = {"include_usage": True}
     for _ in range(4):
-        validate_request_size(body)
+        with execution_events.profile("request_size_validation_serialization"):
+            validate_request_size(body)
         validate_image_limit(url.removesuffix("/chat/completions"), body)
         estimate = on_request(body) if on_request else None
         base_url = url.removesuffix("/chat/completions")
@@ -89,9 +96,12 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
         async with AsyncExitStack() as stack:
             try:
                 capacity = effective_capacity(context_target, provider_capacity)
-                execution_events.call("request_start", result, estimate, capacity)
-                stack.callback(execution_events.call, "request_end")
                 instance = _native_instances.get(_instance_key(base_url, api_key))
+                adapter = (instance.get("profile", "generic") if instance and
+                           instance.get("expires", 0) > time.monotonic() else "generic")
+                execution_events.prepare_request(body, api_key, adapter, purpose)
+                execution_events.call("request_start", result, estimate, capacity, purpose)
+                stack.callback(execution_events.call, "request_end")
                 epoch = (instance.get("generation") if instance and
                          instance.get("expires", 0) > time.monotonic() else None)
                 scope = continuation.observe(url, api_key, body, epoch)
@@ -109,6 +119,7 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
             if resp.status not in (400, 422):
                 yield resp
                 return
+            execution_events.request_rejected(resp.status)
             error = await resp.text()
             if _context_overflow(resp.status, error):
                 raise provider_http_error(resp.status, error)
@@ -154,6 +165,10 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
                 # Closing the response drops the connection so the provider
                 # aborts generation instead of decoding to the end of context.
                 resp.close()
+                if request is not None:
+                    request["outcome"] = "cancelled"
+                else:
+                    execution_events.request_failed("cancelled")
                 break
             line = raw_line.decode("utf-8", errors="replace").strip()
             if not line.startswith("data:"):

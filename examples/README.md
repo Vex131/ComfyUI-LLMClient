@@ -15,6 +15,7 @@ examples contain `nodes` and `links`. They do not include credentials.
 | Chained Generate nodes | [API](generate-chain-api.json) |
 | Shared connected system prompt | [API](generate-shared-system-api.json) |
 | All configuration nodes | [API](generate-all-configs-api.json) |
+| One Debug Config shared by independent Generate nodes | [API](generate-shared-debug-api.json) |
 | Direct files without Agent Config | [Node editor](llm-chat-files-starter.json) |
 | Direct files with Agent Config | [Node editor](llm-agent-files-starter.json) |
 | Pattern extraction into downstream prompts | [Node editor](prompt-connections.json) |
@@ -69,3 +70,11 @@ The image example requires two uploaded images and a vision-capable model. RAG
 requires a local embedding model; it does not automatically download one.
 Workflow-inspection examples with diffusion nodes are partial workflows: choose
 your own models and connections. Inspecting a graph does not load its weights.
+
+The shared-debug example connects one optional **LLM Debug Config** to two
+independent Generate nodes. It enables routine INFO logs only; advanced diagnostics
+remain OFF. Removing either debug connection disables that node's routine logging.
+Sharing the config does not connect session histories or change provider requests.
+Old workflows that used Generate's Logs switch must connect Debug Config to
+restore routine logging. Effective prompt tracing is opt-in and can disclose
+confidential system instruction content in local logs.

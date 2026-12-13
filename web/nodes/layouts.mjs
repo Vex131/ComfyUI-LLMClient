@@ -7,6 +7,7 @@ export const NODE_FEATURES = Object.freeze(Object.fromEntries(Object.entries({
     LLMProvider: [connected, "Provider"],
     LLMModelConfig: [connected, "ModelConfigLayout"],
     LLMContextManagement: [connected, migration],
+    LLMDebugConfig: [connected, migration],
     LLMAgentConfig: [connected, migration, "AgentWebAccess"],
     LLMLoadDocuments: [connected, migration, "LoadDocuments"],
     LLMRagConfig: [connected, "RagConfig"],

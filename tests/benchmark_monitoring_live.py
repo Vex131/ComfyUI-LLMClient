@@ -23,7 +23,10 @@ from providers import client
 
 CONFIGS = (("minimal", False, False, logging.INFO), ("live", True, False, logging.INFO),
            ("logs_INFO", False, True, logging.INFO), ("full_INFO", True, True, logging.INFO),
-           ("logs_DEBUG", False, True, logging.DEBUG), ("full_DEBUG", True, True, logging.DEBUG))
+            ("logs_DEBUG", False, True, logging.DEBUG), ("full_DEBUG", True, True, logging.DEBUG))
+INTERVAL_CONFIGS = (("minimal", False, False, logging.INFO, None),
+                    ("interval_0.25", True, False, logging.INFO, 0.25),
+                    ("interval_1.0", True, False, logging.INFO, 1.0))
 TARGETS = (4096, 16384, 32768, 65536, 100000, 128000)
 OUTPUTS = (256, 512, 2048, 4096)
 
@@ -144,10 +147,14 @@ class Sink:
     def __init__(self):
         self.loop = asyncio.get_running_loop()
         self.count = 0
+        self.measurements = []
         self.terminal = asyncio.Event()
 
     async def send_json(self, event, data, sid):
         self.count += 1
+        if len(self.measurements) < 10000:
+            self.measurements.append((data.get("elapsed_ms"), data.get("stage"),
+                                      data.get("request_index")))
         if data.get("stage") in ("completed", "failed", "cancelled"):
             self.terminal.set()
 
@@ -176,10 +183,15 @@ class TimedHandler(logging.Handler):
 
 
 async def trial(session, args, key, model, payload, config, handler):
-    name, live, logs, level = config
+    name, live, logs, level = config[:4]
     events._log.setLevel(level)
     sink = Sink()
     reporter = events.Reporter(sink, "local", "benchmark", "benchmark", live_stats=live, console_logs=logs)
+    if len(config) == 5 and config[4] is not None:
+        reporter.configure({"console_logs": logs, "log_level": "INFO",
+                            "request_diagnostics": False, "cache_diagnostics": False,
+                            "performance_profiling": False, "effective_prompt_trace": False,
+                            "live_stats_interval": config[4]})
     token = events._current.set(reporter)
     original = events.call
     handler_cpu = handler_wall = calls = chunks = 0
@@ -214,7 +226,9 @@ async def trial(session, args, key, model, payload, config, handler):
                     process_cpu_ms=(time.process_time_ns() - cpu) / 1e6, reporter_handler_cpu_ms=handler_cpu / 1e6,
                     reporter_handler_wall_ms=handler_wall / 1e6, streaming_chunks=chunks,
                     payload_digest=digest(json.dumps(payload, sort_keys=True)),
-                   event_calls=calls, events_delivered=sink.count, log_count=handler.count - before[0],
+                    event_calls=calls, events_delivered=sink.count,
+                    live_stats_interval=reporter.live_stats_interval,
+                    status_timestamps=sink.measurements, log_count=handler.count - before[0],
                    debug_log_count=handler.debug - before[1], log_format_ms=(handler.format_ns - before[2]) / 1e6,
                    log_io_ms=(handler.io_ns - before[3]) / 1e6)
         return row
@@ -224,6 +238,7 @@ async def trial(session, args, key, model, payload, config, handler):
 
 
 async def benchmark(args):
+    configurations = INTERVAL_CONFIGS if getattr(args, "interval_comparison", False) else CONFIGS
     report = {"kind": "live provider observation; local async sink, not browser or host",
                 "trials": [], "outcome": "INCONCLUSIVE",
               "limitations": ["Target sizes are character-based estimates, actual usage is provider-reported.",
@@ -268,7 +283,7 @@ async def benchmark(args):
             # Warm the engine without touching any measured independent prefix.
             warm_payload = client.build_chat_payload(model, [{"role": "user", "content": "Reply READY."}],
                 {"max_output_tokens": 16, "reasoning_effort": "none", "temperature": 0}, 7)
-            report["engine_warmup"] = await trial(session, args, key, model, warm_payload, CONFIGS[0], handler)
+            report["engine_warmup"] = await trial(session, args, key, model, warm_payload, configurations[0], handler)
             save()
             for target in args.targets:
                 for output_limit in args.outputs:
@@ -277,9 +292,9 @@ async def benchmark(args):
                         # Distinct prefixes per mode would defeat paired workload identity.
                         payload, calibrated_count = await calibrated_payload(
                             session, args, key, model, target, output_limit)
-                        order = list(CONFIGS[block % len(CONFIGS):] + CONFIGS[:block % len(CONFIGS)])
+                        order = list(configurations[block % len(configurations):] + configurations[:block % len(configurations)])
                         for phase in ("cold_initial", "warm_repeat"):
-                            for config in (CONFIGS[:1] if phase == "cold_initial" else order):
+                            for config in (configurations[:1] if phase == "cold_initial" else order):
                                 try:
                                     async with session.get(args.host.rstrip("/") + "/queue") as response:
                                         response.raise_for_status()
@@ -335,6 +350,8 @@ async def benchmark(args):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="http://127.0.0.1:8189")
+    parser.add_argument("--interval-comparison", action="store_true",
+                        help="Focused OFF/0.25s/1.0s comparison of the current gated reporter; observational.")
     parser.add_argument("--provider", required=True)
     parser.add_argument("--approved-max-context", required=True, type=int)
     parser.add_argument("--resources-confirmed", action="store_true")

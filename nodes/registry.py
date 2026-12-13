@@ -10,6 +10,7 @@ from .provider import LLMProvider
 from .rag import LoadDocuments, LLMRagConfig
 from .unload import LLMUnload
 from .text_preview import LLMTextPreview
+from .debug_config import LLMDebugConfig
 
 
 NODE_CLASSES = (
@@ -25,6 +26,7 @@ NODE_CLASSES = (
     LLMUnload,
     ComfyFreeModels,
     LLMTextPreview,
+    LLMDebugConfig,
 )
 
 

@@ -83,11 +83,13 @@ class RunStats:
         return request
 
     def update_payload(self, request, payload):
-        request["estimate"] = estimate_request(payload.get("messages", []), payload.get("tools"),
-                                               self.last_anchor(), self.model_key, payload.get("response_format"))
-        request["anchor"] = usage_anchor(payload.get("messages", []), payload.get("tools"),
-                                         self.model_key, 0, payload.get("response_format"))
+        with execution_events.profile("request_construction"):
+            request["estimate"] = estimate_request(payload.get("messages", []), payload.get("tools"),
+                                                   self.last_anchor(), self.model_key, payload.get("response_format"))
+            request["anchor"] = usage_anchor(payload.get("messages", []), payload.get("tools"),
+                                             self.model_key, 0, payload.get("response_format"))
 
+    @execution_events.profiled("stream_processing")
     def chunk(self, request, chunk):
         if isinstance(chunk.get("usage"), dict):
             raw = dict(request.get("raw_usage") or {})
@@ -145,6 +147,24 @@ class RunStats:
     def finish(self, request):
         request["end"] = time.monotonic()
         reporter = execution_events.current()
+        if reporter:
+            try:
+                reporter.request_finished(request)
+                if reporter.profiler and isinstance(request.get("timings"), dict):
+                    reporter.profiler.provider_timings(request["timings"])
+                config = getattr(reporter, "debug_config", None)
+                if reporter.console_logs and config and config["cache_diagnostics"]:
+                    usage = request.get("usage") or {}
+                    details = usage.get("prompt_tokens_details")
+                    cached = _number(details.get("cached_tokens")) if isinstance(details, dict) else None
+                    _, inclusive, _, approximate, compatible = _input_accounting(request)
+                    if compatible and not approximate and cached is not None and cached <= inclusive:
+                        reporter.log(20, "Provider cache measurement | cached %s | new %s | request input %s",
+                                     cached, inclusive - cached, inclusive)
+                    else:
+                        reporter.log(20, "Provider cache measurement unavailable or incompatible")
+            except Exception:
+                pass
         if not reporter or not getattr(reporter, "live_stats", True):
             return
         prompt_ms = (request.get("timings") or {}).get("prompt_ms")

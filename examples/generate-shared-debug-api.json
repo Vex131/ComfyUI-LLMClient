@@ -1,0 +1,69 @@
+{
+  "prompt": {
+    "1": {
+      "class_type": "LLMProvider",
+      "inputs": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "REPLACE_WITH_YOUR_LLM_ID"
+      }
+    },
+    "2": {
+      "class_type": "LLMDebugConfig",
+      "inputs": {
+        "console_logs": true,
+        "log_level": "INFO",
+        "request_diagnostics": false,
+        "cache_diagnostics": false,
+        "performance_profiling": false,
+        "effective_prompt_trace": false,
+        "live_stats_interval": 1.0
+      }
+    },
+    "3": {
+      "class_type": "LLMGenerate",
+      "inputs": {
+        "model": ["1", 0],
+        "debug": ["2", 0],
+        "system_prompt": "Answer concisely.",
+        "prompt": "Name one benefit of local inference.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "image_labels": true,
+        "live_stats": true
+      }
+    },
+    "4": {
+      "class_type": "LLMGenerate",
+      "inputs": {
+        "model": ["1", 0],
+        "debug": ["2", 0],
+        "system_prompt": "Answer concisely.",
+        "prompt": "Name one limitation of local inference.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "image_labels": true,
+        "live_stats": true
+      }
+    },
+    "5": {
+      "class_type": "LLMTextPreview",
+      "inputs": {"text": ["3", 0]}
+    },
+    "6": {
+      "class_type": "LLMTextPreview",
+      "inputs": {"text": ["4", 0]}
+    }
+  }
+}

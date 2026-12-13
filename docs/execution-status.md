@@ -2,7 +2,8 @@
 
 LLM Generate automatically shows a compact runtime status footer in supported
 ComfyUI frontends. It supplements the normal active-node/workflow lifecycle.
-There are no new nodes or cache-management switches. It does **not** send
+Advanced diagnostics use the optional LLM Debug Config node, not cache-management
+switches. The footer does **not** send
 response or reasoning text to the browser. LLM Text Preview remains unchanged
 and final-result-only.
 
@@ -12,9 +13,10 @@ without changing saved geometry. Unavailable metrics are omitted.
 
 ## ComfyUI console
 
-Generate also writes concise lifecycle logs through the host's existing Python
-logging configuration. The per-node **Logs** control suppresses routine extension
-inference messages without changing global logging or other nodes. INFO covers start, node/execution
+Routine inference logging is OFF without a connected **LLM Debug Config**.
+Connecting its default configuration enables concise lifecycle logs through the
+existing Python logging architecture without changing global logging or other
+nodes. INFO covers start, node/execution
 identity, mode/model/provider identity, session inheritance, instruction handling,
 first token, completed compaction/tools, completion and durable memory commits.
 The final summary uses the same accounting as node statistics, labels estimates,
@@ -28,11 +30,71 @@ DEBUG progress uses existing streaming updates at most once every ten seconds;
 short runs need no periodic log. Genuine failures use ERROR and interruption
 uses INFO.
 
-Logs contain neither system/user prompts, responses, reasoning contents, images,
+Ordinary logs contain neither system/user prompts, responses, reasoning contents, images,
 file contents, complete tool payloads nor signed sessions. Provider endpoints are
 reduced to hostnames, labels are bounded, and raw provider errors are not printed.
 Tool logs contain only the registered name, outcome and duration. These console
 logs complement, rather than replace or redesign, the existing live footer.
+
+### Debug configuration
+
+Connect **LLM Debug Config** (`LLMDebugConfig`, output `debug` of type
+`LLM_DEBUG_CONFIG`) to Generate's optional `debug` input. Its defaults enable
+routine console logs at INFO; all four advanced categories default OFF.
+Without a connection, all optional diagnostic collection and emission are OFF.
+Errors and critical security/data-integrity warnings remain enabled.
+
+- **Console logs** is the master control. When OFF, advanced switches do not
+  collect expensive data solely for suppressed console output. The node also
+  hides the dependent rows (log level, request/cache diagnostics, performance
+  profiling, effective prompt trace) and reserves no space for them; their saved
+  values persist and the rows return when the switch is enabled again. The live
+  stats interval is independent and remains visible.
+- **Log level** selects INFO or DEBUG for this execution, not other Generate
+  nodes or the host logger. DEBUG adds bounded progress (at most once per ten
+  seconds per execution), never a log for every token/chunk.
+  Opted-in DEBUG records bypass logger/handler level thresholds without changing
+  them. Existing handler filters still apply and may suppress records; there is
+  no INFO fallback for arbitrary host filters.
+- **Request diagnostics** reports request index/purpose, adapter/model, streaming,
+  safe sampling metadata, output limit, message/tool/image counts, structured
+  enforcement, outcome, duration and usage availability where available. It does
+  not dump bodies, tool arguments/results, image data or credential-bearing URLs.
+- **Cache diagnostics** explains structural compatibility, measured cached/new
+  input and unavailable continuity boundaries. Multiple requests prevent verification
+  of one completed boundary; this is **not proof of KV-cache loss**.
+- **Performance profiling** collects bounded aggregate timings and prints a
+  summary. It does not start a server/thread or retain per-chunk histories.
+- **Effective prompt trace** can print confidential system instructions to local
+  logs. Enable deliberately. It inspects the prepared outbound representation,
+  bounds/redacts content, marks truncation and avoids duplicate unchanged Agent
+  instructions. It excludes full user prompts, history, generated responses,
+  reasoning, raw tool payloads, documents and images. It does not write a separate
+  trace file or send instruction contents through frontend status events.
+- **Live stats interval** (`live_stats_interval`) sets periodic numerical refreshes
+  in seconds: default **1.0**, range **0.1–10.0**, step **0.1**. It works even with
+  console logs OFF. No Debug Config and older valid configs omitting the field
+  use the same one-second default. Live stats OFF ignores it and schedules no
+  periodic monitoring. Shorter intervals increase monitoring overhead; longer
+  intervals show less frequent numerical updates. Provider streaming frequency,
+  generation settings, session inheritance, memory and KV-cache continuity are
+  unchanged. Important phase/request/tool/terminal transitions remain immediate.
+
+Debug configuration is execution-local, reusable and independent of Live stats.
+It is not conversation state: downstream session inheritance does not inherit
+debug preferences. Sharing one config between Generate nodes shares neither
+history nor profiler state. Changing diagnostics must not alter request contents,
+sampling, authorization, persistent memory or cache compatibility.
+
+#### Profiling interpretation
+
+Client CPU, client elapsed, provider-reported timings and end-to-end duration
+are different measurements. Network waiting is not client computation. Nested
+or overlapping stage timings must not be summed as independent overhead.
+Browser rendering cost is not measured by the backend profile. A single profiled
+inference cannot establish causal throughput loss; profiling adds measurement
+overhead of its own. Disabled profiling avoids profiling-only timers, accumulators
+and serialization. See the implementation report for measured coverage and limits.
 
 ## Stages
 
@@ -92,8 +154,11 @@ monitoring connections are used.
   Locally measured speed is exposed-token **arrival throughput**, not an exact
   measurement of provider-internal decoding. Network buffering and short
   within-stream pauses cannot reliably be distinguished from decoding. A gap
-  over one second resets the sample; the browser clears a stale speed after one
-  second without updates. Idle time between requests is always excluded.
+   over one second resets the incremental arrival sample. The browser allows the
+   configured refresh interval plus a one-second delivery margin before expiring
+   a measurement (legacy events retain their one-second expiry). Non-generating
+   phases, request boundaries, disconnection and terminal states clear live speed.
+   Idle time between requests is always excluded.
 
 ### Continuous logical context
 
@@ -223,11 +288,21 @@ credentials, provider payloads and raw errors are never included.
 The request-purpose field retains compaction, finalization or repair context
 while the current streaming phase changes.
 
-Metric snapshots are throttled to about four per second. Meaningful stage
-transitions and terminal states may be immediate. Delivery retains one
+Periodic metric snapshots default to once per second, configurable through Debug
+Config. Avoidable display aggregation runs behind the refresh gate; essential
+incremental characters, estimator state and provider usage are retained on every
+stream update. Distinct stage transitions and terminal states update immediately.
+Forced updates refresh the snapshot and reset periodic scheduling. Delivery retains one
 coalesced latest snapshot plus at most one in-flight send; a slow frontend loses
 intermediate snapshots instead of creating an unbounded feature queue.
 Presentation errors must not interrupt inference.
+
+Compatibility retries retain the original logical request purpose for every
+transport attempt, including compaction, repair and finalization. Optional request
+diagnostics identify retry attempts without exposing rejected bodies. Compaction
+tokens, including retried compaction, do not trigger the ordinary first-generation
+token lifecycle log; that log remains once per execution. Per-request timing and
+final statistics retain their existing, distinct accounting scope.
 
 ## Persistence
 
@@ -236,17 +311,23 @@ saved node. Reloading returns the measurement display to idle.
 
 ### Monitoring preferences
 
-The native **Live stats** and **Logs** controls sit below the status divider.
-Both default to ON, including old workflows. Their Boolean API input names are
-`live_stats` and `console_logs`; they have no sockets. These are per-node
-monitoring preferences, not sampling, memory or cache configuration.
+The native **Live stats** control sits below the final status divider.
+It defaults ON, including old workflows; its Boolean API input is `live_stats`
+and has no socket. It is a per-node monitoring preference, not sampling,
+memory or cache configuration. Generate no longer has a Logs widget.
 
-| Live stats | Logs | Behavior |
+| Live stats | Debug Config console logs | Behavior |
 | --- | --- | --- |
 | ON | ON | Live canvas measurements and routine inference logs |
-| ON | OFF | Live canvas measurements, no routine inference logs |
-| OFF | ON | Console lifecycle/progress, no intermediate canvas measurements |
-| OFF | OFF | Minimal monitoring work; terminal status and final `stats` retained |
+| ON | Absent/OFF | Live canvas measurements, no routine inference logs |
+| OFF | ON | Console lifecycle/progress; the entire canvas status area stays hidden |
+| OFF | Absent/OFF | Minimal monitoring work; the entire canvas status area stays hidden, final `stats` retained |
+
+With Live stats OFF the optional execution-status area is hidden completely at
+every phase — before, during and after execution. Progress, context and cache
+statistics, speed, elapsed time and completion, cancellation or failure messages
+are not rendered, and the panel reserves zero height so the node shrinks to the
+Live stats switch and its divider. The switch and its divider remain visible.
 
 Preferences serialize by name alongside the existing workflow migration data.
 Save/reload, duplication and copy/paste preserve them; older positional layouts
@@ -260,25 +341,30 @@ an already-running backend has changed its captured preference.
 
 With Live stats OFF, intermediate snapshots, WebSocket updates, streaming token
 estimation and monitoring speed/context calculations are skipped. A lightweight
-targeted terminal event identifies completion, cancellation or failure with live
-monitoring disabled; no stale values or invented zero throughput are shown.
-With Logs OFF, routine inheritance/cache diagnostics, lifecycle summaries and
+targeted terminal event still identifies completion, cancellation or failure
+with live monitoring disabled for lifecycle correctness; the canvas does not
+render it, no stale values or invented zero throughput are shown, and turning
+the switch back ON never restores a previous execution's measurements.
+With Debug Config absent or its console logs OFF, routine inheritance/cache diagnostics, lifecycle summaries and
 periodic DEBUG messages are skipped, including their logging-only formatting and
 tool timing. Genuine execution errors remain visible. No global logger level,
 background logging thread or management channel is introduced.
 
-Both controls preserve provider usage, final `stats`, context enforcement,
+These settings preserve provider usage, final `stats`, context enforcement,
 structured-output validation, Agent permissions, signed session inheritance,
 persistent memory and automatic KV-cache continuity. Toggling them neither
 changes the provider request prefix nor clears a provider cache.
 
-### Prompt cache and continuation tracking
+### Compact context and request cache metrics
 
-The dedicated **Prompt cache** block shows measured cached input and newly
-evaluated input separately, with a hit percentage and static utilization bar
-when valid. Missing measurements say **unreported**, not zero. The existing
-logical context utilization bar, capacity, approximate `~` markers, generated
-counts and generation speed remain separate.
+Context tokens, cached input and newly evaluated input share a compact metrics
+section. A cache-hit row shows the percentage and identifies the request for
+multi-request executions. Missing measurements show a dash or **Pending**, never
+fabricated zeroes. There is no prompt-cache utilization bar or standalone cache
+diagnostics section. The logical context utilization bar remains when capacity
+is known, alongside approximate `~` markers, generated counts and speed.
+Pending-to-measured changes do not expand a separate section. Narrow nodes use
+concise labels and compact counts without forcing a wider node.
 
 Cache counts describe the **current request while active**, or the **most recent
 request** after it ends. A request number identifies multi-request executions.
@@ -286,12 +372,38 @@ They are not aggregate execution input or current context occupancy.
 Final `stats` may aggregate input across requests and therefore use a different
 denominator. Prompt-cache hit rate is never an MoE expert-cache hit rate.
 
-The separate continuation line describes the extension's structural boundary:
-compatible inheritance, measured compatible reuse, invalidation, or unavailable
-tracking (including multi-request/Agent boundaries). Provider cache measurements
-can exist while tracking is unavailable. Cached tokens alone do not establish a
-verified inherited prefix; eligible inherited-prefix reuse requires compatible
-session evidence and its own conservative denominator.
+Context occupancy and request input have different scopes: cached plus new input
+need not equal the displayed conversation context. Starting a request clears
+prior confirmed cache measurements until current usage arrives. Valid compatible
+counts determine the percentage; partial hits never round to 100% while new input
+is nonzero (near-total hits can show `>99.9%`). Malformed/contradictory measurements
+remain unknown, not a confirmed miss.
+
+Internal continuation status/reason lines are absent from the ordinary footer
+and final `stats`, even with Debug Config connected. Signed continuation metadata
+is retained. Detailed compatibility explanations belong to optional cache
+diagnostics. Cached tokens alone do not establish eligible inherited-prefix reuse:
+that needs compatible session evidence and its own conservative denominator.
+
+### Final stats and migration
+
+Final `stats` remain available independently of Live stats. Input, Output,
+Reasoning, Cache Read and Total retain their established aggregate execution
+accounting across completed requests, including compaction; Steps counts
+non-compaction requests. Context is the latest completed non-compaction request's
+input (or its existing native/estimated fallback), not cumulative input or
+input plus generated output. Cache Rate follows aggregate
+compatible cache accounting; it need not match the footer's latest-request rate.
+Generation/prompt speed, TTFT and duration retain their existing timing semantics.
+The removed `Cache continuity: ...` line was internal diagnostics, not cache usage.
+
+Existing workflows migrate named or supported positional widget saves, retaining
+Live stats and existing inference/session fields and links. Historical
+`cache_policy` values remain ignored. Legacy `console_logs` API fields are accepted
+only as obsolete data and cannot enable logging. Migration does not create Debug
+Config nodes: connect one explicitly to restore routine logging previously enabled
+by Generate's Logs switch. Reload, duplication and normal graph undo/redo preserve
+the Live stats preference.
 
 See the [testing guide](development/testing.md) and
 [monitoring performance report](development/execution-monitoring-performance-report.md)

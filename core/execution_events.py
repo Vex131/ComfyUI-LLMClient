@@ -9,12 +9,16 @@ import re
 import threading
 import time
 import uuid
+import contextlib
 from urllib.parse import urlsplit
 from .token_estimation import StreamingTokenEstimator
+from . import diagnostics
+from .monitoring import DEFAULT_LIVE_STATS_INTERVAL, MIN_LIVE_STATS_INTERVAL, MAX_LIVE_STATS_INTERVAL
 
 EVENT = "llmclient-execution"
 _current = contextvars.ContextVar("llmclient_execution_reporter", default=None)
 _log = logging.getLogger(__name__)
+_NO_PROFILE = contextlib.nullcontext()
 
 
 def _label(value, limit=96):
@@ -36,6 +40,66 @@ def _headless_identity(args):
 
 def current():
     return _current.get()
+
+
+def take_request_purpose():
+    reporter = current()
+    if reporter is None:
+        return "generation"
+    purpose = getattr(reporter, "next_kind", None) or "generation"
+    reporter.next_kind = None
+    return purpose
+
+
+def profile(name):
+    reporter = current()
+    profiler = getattr(reporter, "profiler", None) if reporter else None
+    return profiler.measure(name) if profiler else _NO_PROFILE
+
+
+def prepare_request(payload, api_key, adapter="generic", purpose=None):
+    reporter = current()
+    if (reporter and reporter.console_logs and reporter.debug_config and
+            (reporter.debug_config["request_diagnostics"] or reporter.debug_config["effective_prompt_trace"])):
+        try:
+            reporter.trace_secrets = (api_key,) if isinstance(api_key, str) and api_key else ()
+            reporter.prepare_request(payload, adapter, purpose)
+        except Exception:
+            pass
+
+
+def request_rejected(status):
+    try:
+        reporter = current()
+        if (reporter and reporter.console_logs and reporter.debug_config
+                and reporter.debug_config["request_diagnostics"]):
+            reporter.log(logging.INFO, "Request outcome rejected | HTTP %s", status)
+    except Exception:
+        pass
+
+
+def request_failed(outcome):
+    try:
+        reporter = current()
+        if (reporter and reporter.console_logs and reporter.debug_config
+                and reporter.debug_config["request_diagnostics"]):
+            reporter.log(logging.INFO, "Request outcome %s", outcome)
+    except Exception:
+        pass
+
+
+def profiled(name):
+    def decorate(func):
+        @functools.wraps(func)
+        def measured(*args, **kwargs):
+            reporter = current()
+            profiler = getattr(reporter, "profiler", None) if reporter else None
+            if not profiler:
+                return func(*args, **kwargs)
+            with profiler.measure(name):
+                return func(*args, **kwargs)
+        return measured
+    return decorate
 
 
 def stage(name, **fields):
@@ -83,6 +147,18 @@ def _owner():
 class Reporter:
     def __init__(self, server, sid, prompt_id, node_id, live_stats=True, console_logs=True):
         self.live_stats, self.console_logs = live_stats, console_logs
+        self.debug_config = None
+        self.live_stats_interval = DEFAULT_LIVE_STATS_INTERVAL
+        self.profiler = None
+        self.trace_components = {}
+        self.trace_sensitive = ()
+        self.trace_last = None
+        self.trace_revision = 0
+        self.trace_secrets = ()
+        self.trace_candidate = None
+        self.request_candidate = None
+        self.request_started = None
+        self.output_format = "text"
         self.server, self.sid = server, sid
         self.started = time.monotonic()
         self.last_emit = 0
@@ -120,13 +196,72 @@ class Reporter:
                          context_label=None, current_request_generated_tokens=None,
                          cache_status="unknown", cache_reason=None, cached_input_tokens=None,
                          new_input_tokens=None, cache_hit_percent=None,
-                          prompt_processing_ms=None, time_to_first_token_ms=None)
+                          prompt_processing_ms=None, time_to_first_token_ms=None,
+                          live_stats_interval=self.live_stats_interval)
 
+    @profiled("logging")
     def log(self, level, message, *args):
         if not self.console_logs and level < logging.ERROR:
             return
-        _log.log(level, "[LLMClient #%s %s] " + message,
-                 _label(self.data["node_id"], 32), self.data["execution_id"][:8], *args)
+        values = (_label(self.data["node_id"], 32), self.data["execution_id"][:8], *args)
+        text = "[LLMClient #%s %s] " + message
+        if level == logging.DEBUG and self.debug_config and self.debug_config["log_level"] == "DEBUG":
+            # Deliver this opted-in record through the existing handlers and
+            # their filters, bypassing only host logger/handler level thresholds.
+            record = _log.makeRecord(_log.name, level, __file__, 0, text, values, None)
+            logger = _log
+            while logger:
+                for handler in logger.handlers:
+                    handler.handle(record)
+                logger = logger.parent if logger.propagate else None
+        else:
+            _log.log(level, text, *values)
+
+    def configure(self, debug):
+        self.debug_config = debug
+        interval = debug.get("live_stats_interval") if isinstance(debug, dict) else None
+        if (isinstance(interval, (int, float)) and not isinstance(interval, bool)
+                and math.isfinite(interval) and MIN_LIVE_STATS_INTERVAL <= interval <= MAX_LIVE_STATS_INTERVAL):
+            self.live_stats_interval = float(interval)
+        else:
+            self.live_stats_interval = DEFAULT_LIVE_STATS_INTERVAL
+        self.data["live_stats_interval"] = self.live_stats_interval
+        if self.console_logs and debug and debug["performance_profiling"]:
+            self.profiler = diagnostics.Profiler()
+
+    def prepare_request(self, payload, adapter="generic", purpose=None):
+        config = self.debug_config
+        if not self.console_logs or not config:
+            return
+        if config["request_diagnostics"]:
+            self.request_candidate = diagnostics.request_metadata(payload)
+            model = payload.get("model")
+            if isinstance(model, str) and "://" not in model:
+                self.request_candidate["model"] = _label(diagnostics.redact(model, self.trace_secrets), 96)
+            self.request_candidate["adapter"] = adapter if adapter in ("generic", "llamacpp", "vllm", "strata", "openai") else "generic"
+            self.request_candidate["streaming"] = payload.get("stream") is True
+            self.request_candidate["structured_enforcement"] = (
+                "native" if self.request_candidate["structured"] else
+                "local_or_tool_protocol" if self.output_format == "json"
+                and (purpose or self.next_kind) != "compaction"
+                else "none")
+        if config["effective_prompt_trace"]:
+            self.trace_candidate = diagnostics.prompt_view(payload, self.trace_components,
+                                                           self.trace_secrets, self.trace_sensitive)
+
+    def request_finished(self, request):
+        if not (self.console_logs and self.debug_config and self.debug_config["request_diagnostics"]):
+            return
+        usage = request.get("usage")
+        outcome = "cancelled" if request.get("outcome") == "cancelled" else "completed"
+        self.log(logging.INFO, "Request outcome %s | usage %s", outcome,
+                 "available" if isinstance(usage, dict) and bool(usage) else "unavailable")
+
+    def profile_summary(self):
+        if self.profiler:
+            self.log(logging.INFO, "Client profile (nested stages overlap; thread CPU can include other coroutines; "
+                     "provider timings are provider-reported) | %s",
+                     self.profiler.summary())
 
     def generation_start(self, mode, model, provider, inherited, memory):
         if not self.console_logs:
@@ -183,7 +318,8 @@ class Reporter:
                  _label(name, 64), outcome, duration)
 
     def _progress(self):
-        if not self.console_logs or not _log.isEnabledFor(logging.DEBUG):
+        if not self.console_logs or not ((self.debug_config and self.debug_config["log_level"] == "DEBUG")
+                                         or (self.debug_config is None and _log.isEnabledFor(logging.DEBUG))):
             return
         now = time.monotonic()
         if now - self.log_progress_at >= 10:
@@ -192,6 +328,7 @@ class Reporter:
                      self.data["stage"], self.data["input_tokens"], self.data["input_token_source"],
                      self.data["generated_tokens"], self.data["token_count_source"], self.data["request_index"])
 
+    @profiled("live_dispatch")
     def emit(self, force=False):
         try:
             if self.terminal or self.server is None:
@@ -199,7 +336,7 @@ class Reporter:
             if not self.live_stats and self.data["stage"] not in ("completed", "failed", "cancelled"):
                 return
             now = time.monotonic()
-            if not force and now - self.last_emit < .25:
+            if not force and now - self.last_emit < self.live_stats_interval:
                 if not self.metric_scheduled:
                     self.metric_scheduled = True
                     self.server.loop.call_soon_threadsafe(self._defer_metric)
@@ -207,6 +344,10 @@ class Reporter:
             if force and self.metric_scheduled:
                 self.metric_scheduled = False
                 self.server.loop.call_soon_threadsafe(self._cancel_metric)
+            if self.live_stats and self.active and "estimator" in self.active:
+                self._metrics()
+                self._context()
+                self._display_speed(now)
             self.last_emit = now
             self.data["sequence"] += 1
             self.data["elapsed_ms"] = max(0, int((now - self.started) * 1000))
@@ -231,7 +372,7 @@ class Reporter:
         if self.terminal or not self.metric_scheduled or self.metric_timer is not None:
             return
         self.metric_timer = self.server.loop.call_later(
-            max(0, .25 - (time.monotonic() - self.last_emit)), self._flush_metric)
+            max(0, self.live_stats_interval - (time.monotonic() - self.last_emit)), self._flush_metric)
 
     def _flush_metric(self):
         self.metric_timer = None
@@ -274,9 +415,8 @@ class Reporter:
                 self.log_first = True
                 self.log(logging.INFO, "First token received | %.3fs", time.monotonic() - self.started)
             if name == "completed" and self.console_logs:
-                self.log(logging.INFO, "Completed | Duration %.3fs | %s | Continuation %s | Memory %s",
-                         time.monotonic() - self.started, self.log_summary or "Statistics unavailable",
-                         self.data["cache_status"], self.log_memory)
+                self.log(logging.INFO, "Completed | Duration %.3fs | %s | Memory %s",
+                         time.monotonic() - self.started, self.log_summary or "Statistics unavailable", self.log_memory)
             elif name in ("failed", "cancelled"):
                 self.log(logging.ERROR if name == "failed" else logging.INFO,
                          "Generation %s | Memory %s", name, self.log_memory)
@@ -287,6 +427,8 @@ class Reporter:
                     if self.active:
                         self.active["sample"] = None
                         self.active["reported_sample"] = None
+                        self.active["speed_pair"] = None
+                        self.active["last_content"] = None
                 if name != "prefill":
                     self.data["prefill_speed"] = None
                 self.emit(not _throttled)
@@ -352,6 +494,20 @@ class Reporter:
                                                self.data["input_token_source"]),
                          context_label="context" if output is not None else "input")
 
+    def _display_speed(self, now):
+        request = self.active
+        pair = request.get("speed_pair")
+        last = request.get("last_content")
+        if not pair or last is None or now - last > 1:
+            self.data.update(generation_speed=None, speed_source=None)
+            return
+        first, second = pair
+        if second[1] > first[1] and second[0] > first[0]:
+            self.data["generation_speed"] = round((second[1] - first[1]) / (second[0] - first[0]), 1)
+            self.data["speed_source"] = second[2]
+        else:
+            self.data.update(generation_speed=None, speed_source=None)
+
     def context_input(self, count, capacity=None):
         """Publish a primary compaction view without changing accounting."""
         if self.terminal or (self.active and self.active["kind"] != "compaction"):
@@ -377,6 +533,8 @@ class Reporter:
                                              "restored", "unavailable", "unknown", "unverified")
                 and isinstance(reason, str) and len(reason) <= 240):
             self.data.update(cache_status=status, cache_reason=reason)
+            cache_logging = self.console_logs and (self.debug_config is None or self.debug_config["cache_diagnostics"])
+            boundary = (status, reason)
             if self.console_logs and status == "invalidated" and not self.log_warning:
                 self.log_warning = True
                 # Only known codes are printable. Never log arbitrary provider strings.
@@ -398,14 +556,28 @@ class Reporter:
                 self.log(logging.WARNING, "%s. Cache reuse may be reduced; continuing generation; "
                          "context reprocessing may be required.",
                          reasons.get(reason, "Continuation representation changed"))
-            elif self.console_logs and status == "miss" and self.log_cache != "miss":
+            elif cache_logging and status == "miss" and self.log_cache != boundary:
                 self.log(logging.WARNING, "Provider reported zero cached input tokens; "
                          "this does not confirm cache eviction. No cache-miss retry.")
-            elif self.console_logs and status in ("partial", "reused") and self.log_cache != status:
+            elif cache_logging and status in ("partial", "reused") and self.log_cache != boundary:
                 self.log(logging.INFO, "Provider measured cache reuse | %s", status)
-            elif self.console_logs and status == "unavailable" and self.log_cache != status:
-                self.log(logging.INFO, "Previous inference cache could not be verified; continuing normally")
-            self.log_cache = status
+            elif cache_logging and status in ("unavailable", "unverified", "available", "restored") and self.log_cache != boundary:
+                explanations = {
+                    "no_prior_boundary": "No inherited completed inference boundary is available",
+                    "boundary_version_changed": "Inherited boundary uses a different representation version",
+                    "discovery_epoch_unknown": "Provider lifecycle evidence is unavailable",
+                    "discovery_epoch_changed_or_unknown": "Provider lifecycle evidence changed or is unavailable",
+                    "structural_prefix_matches_eviction_unknown":
+                        "Inherited prefix is structurally compatible; resident cache reuse is not yet measured",
+                    "multiple_request_boundary":
+                        "Multiple provider requests prevent verification of one completed inference boundary",
+                    "agent_boundary_unverified": "Agent inference boundary cannot be verified as one completed request",
+                    "provider_reported_current_request_cache_tokens":
+                        "Provider usage describes the current request, not guaranteed future cache residency",
+                }
+                self.log(logging.INFO, "%s. This is not evidence of physical cache loss.",
+                         explanations.get(reason, "Continuation evidence is unavailable"))
+            self.log_cache = boundary
             self.emit()
 
     def cache_usage(self, cached, new, total):
@@ -430,12 +602,25 @@ class Reporter:
                                                     and 0 <= measured_input <= 10**12 else None))
             self.emit()
 
-    def request_start(self, native_count=None, estimate=None, capacity=None):
+    def request_start(self, native_count=None, estimate=None, capacity=None, purpose=None):
         try:
             if self.terminal:
                 return
+            if self.trace_candidate:
+                view, self.trace_candidate = self.trace_candidate, None
+                if view[0] != self.trace_last:
+                    self.trace_last = view[0]
+                    self.trace_revision += 1
+                    self.log(logging.INFO, "Effective outbound system | representation %s | %s | %s",
+                             self.trace_revision, view[1], view[2])
+            if self.console_logs and self.debug_config and self.debug_config["request_diagnostics"]:
+                self.request_started = time.monotonic()
+                self.log(logging.INFO, "Request %s | purpose %s | metadata %s",
+                         self.data["request_index"] + 1, purpose or self.next_kind or "generation",
+                         self.request_candidate or "unavailable")
+                self.request_candidate = None
             if not self.live_stats:
-                self.active = {"kind": self.next_kind or "generation", "phase": None}
+                self.active = {"kind": purpose or self.next_kind or "generation", "phase": None}
                 self.data["request_index"] += 1
                 self.data["request_kind"] = self.active["kind"]
                 self.data.update(input_tokens=None, input_token_source=None, generated_tokens=None,
@@ -443,14 +628,13 @@ class Reporter:
                 self.next_kind = None
                 self.stage("waiting_prompt")
                 return
-            previous_stage = self.data["stage"]
             self.request_end()
             self.data.update(generation_speed=None, speed_source=None, cached_input_tokens=None,
                              new_input_tokens=None, cache_hit_percent=None,
                               prompt_processing_ms=None, time_to_first_token_ms=None, measured_input_tokens=None)
-            kind = self.next_kind or (self.data["request_kind"] if previous_stage == "waiting_prompt" else None)
+            kind = purpose or self.next_kind
             self.active = {"characters": 0, "tokens": None, "sample": None, "phase": None,
-                           "reported_sample": None,
+                           "reported_sample": None, "speed_pair": None, "last_content": None,
                            "estimator": StreamingTokenEstimator(), "reasoning_seen": False,
                            "anchor_units": 0, "anchor_characters": 0,
                            "zero_reasoning": False, "kind": kind or "generation", "capacity": capacity}
@@ -483,9 +667,14 @@ class Reporter:
         try:
             if self.terminal or not self.active:
                 return
+            if self.request_started is not None:
+                self.log(logging.INFO, "Request boundary ended | elapsed %.3fs | outcome pending",
+                         time.monotonic() - self.request_started)
+                self.request_started = None
             if not self.live_stats:
                 self.active = None
                 return
+            self._context()
             active, self.active = self.active, None
             self.completed_characters += active["characters"]
             value, source = self._contribution(active)
@@ -534,11 +723,6 @@ class Reporter:
                 self._progress()
                 return
             request = self.active
-            before = (self.data["generated_tokens"], self.data["input_tokens"],
-                       self.data["input_token_source"], self.data["generation_speed"],
-                       self.data["prefill_speed"], self.data["context_tokens"],
-                       self.data["context_count_source"], self.data["context_label"],
-                       self.data["token_count_source"])
             choices = chunk.get("choices") or []
             delta = (choices[0].get("delta") or {}) if choices else {}
             content = delta.get("content")
@@ -595,49 +779,44 @@ class Reporter:
                                                    and not isinstance(timings.get("predicted_n"), bool)
                                                    and timings.get("predicted_n") == 0 else None)
                     self.stage("prefill", _throttled=self.data["stage"] == "prefill")
-            self._metrics()
-            self._context()
             if request["phase"] in ("response", "tool_call") and next_stage == "reasoning":
                 next_stage = request["phase"]
-            previous_phase = request["phase"]
             if next_stage:
                 request["phase"] = next_stage
             else:
                 self.data.update(generation_speed=None, speed_source=None)
                 request["sample"] = None
                 request["reported_sample"] = None
-            if next_stage and self.data["stage"] != next_stage:
-                self.stage(next_stage, _throttled=previous_phase is not None)
-            value, contribution_source = self._contribution(request)
-            if next_stage and contribution_source in ("reported", "estimated"):
+                request["speed_pair"] = None
+                request["last_content"] = None
+            if next_stage:
                 now = time.monotonic()
                 source = "measured" if fresh else "estimated"
                 previous = request["reported_sample"] if fresh else request["sample"]
-                sample_tokens = value
+                last = request["last_content"]
+                if last is not None and now - last > 1:
+                    request["sample"] = request["reported_sample"] = None
+                    request["speed_pair"] = None
+                    previous = None
+                request["last_content"] = now
                 if previous and previous[2] != source:
                     previous = None
-                    self.data.update(generation_speed=None, speed_source=None)
-                if previous and now - previous[0] > 1:
-                    previous = None
-                    self.data.update(generation_speed=None, speed_source=None)
-                if previous and sample_tokens > previous[1] and now - previous[0] >= .25:
-                    self.data["generation_speed"] = round((sample_tokens - previous[1]) / (now - previous[0]), 1)
-                    self.data["speed_source"] = source
-                elif previous and now - previous[0] >= .25:
-                    self.data.update(generation_speed=None, speed_source=None)
+                    request["speed_pair"] = None
                 if previous is None or now - previous[0] >= .25:
-                    request["sample"] = (now, sample_tokens, source)
-                    if fresh:
-                        request["reported_sample"] = request["sample"]
-            elif next_stage:
-                request["sample"] = None
-                self.data.update(generation_speed=None, speed_source=None)
-            after = (self.data["generated_tokens"], self.data["input_tokens"],
-                      self.data["input_token_source"], self.data["generation_speed"],
-                      self.data["prefill_speed"], self.data["context_tokens"],
-                      self.data["context_count_source"], self.data["context_label"],
-                      self.data["token_count_source"])
-            if next_stage or after != before:
+                    value, contribution_source = self._contribution(request)
+                    if contribution_source in ("reported", "estimated"):
+                        sample = (now, value, source)
+                        if previous:
+                            request["speed_pair"] = (previous, sample)
+                        request["sample"] = sample
+                        if fresh:
+                            request["reported_sample"] = sample
+                    else:
+                        request["sample"] = request["reported_sample"] = None
+                        request["speed_pair"] = None
+            if next_stage and self.data["stage"] != next_stage:
+                self.stage(next_stage)
+            elif next_stage or fresh or prompt_tokens is not None or isinstance(progress, dict):
                 self.emit()
             self._progress()
         except Exception:
@@ -650,14 +829,20 @@ def tracked(func):
     async def wrapper(*args, **kwargs):
         if current() is not None:
             return await func(*args, **kwargs)
+        bound = signature.bind_partial(*args, **kwargs)
+        debug = (func.__globals__["resolve_debug"](bound.arguments.get("debug"))
+                 if "debug" in signature.parameters else None)
         token = None
         try:
-            bound = signature.bind_partial(*args, **kwargs)
             live_stats = bound.arguments.get("live_stats", True)
-            console_logs = bound.arguments.get("console_logs", True)
+            if "debug" in signature.parameters:
+                console_logs = bool(debug and debug["console_logs"])
+            else:
+                console_logs = bound.arguments.get("console_logs", True)
             owner = _owner()
             identity = owner if owner else (None, None, *_headless_identity(args))
             reporter = Reporter(*identity, live_stats=live_stats, console_logs=console_logs)
+            reporter.configure(debug)
             token = _current.set(reporter)
             if reporter:
                 reporter.emit(True)
@@ -690,7 +875,9 @@ def tracked(func):
             return result
         finally:
             try:
-                _current.reset(token)
+                reporter.profile_summary()
             except Exception:
                 pass
+            finally:
+                _current.reset(token)
     return wrapper

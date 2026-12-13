@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from filelock import AsyncFileLock
+from . import execution_events
 
 _IDENTIFIER = re.compile(r"^[0-9a-f]{32}:[0-9a-f]{32}$")
 MAX_SESSION_BYTES = 128 * 1024 * 1024
@@ -27,6 +28,7 @@ def _valid_timestamp(value):
         and 0 < value < 253402300800
 
 
+@execution_events.profiled("memory_digest_and_history")
 def entry_digest(entry):
     digest = hashlib.sha256()
     for chunk in json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"),
@@ -126,7 +128,8 @@ async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, e
         if path.exists():
             _check_size(path)
             with path.open("r", encoding="utf-8") as handle:
-                entry = json.load(handle)
+                with execution_events.profile("memory_json_load"):
+                    entry = json.load(handle)
             if not isinstance(entry, dict) or not isinstance(entry.get("messages"), list):
                 raise ValueError("Session file is invalid: {}".format(path))
             if not _valid_timestamp(entry.get("created_at")):
@@ -148,18 +151,21 @@ async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, e
         fd, temp_path = tempfile.mkstemp(prefix=".session-", suffix=".tmp", dir=path.parent)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(entry, handle, ensure_ascii=False)
-                handle.flush()
-                os.fsync(handle.fileno())
+                with execution_events.profile("memory_json_write_and_sync"):
+                    json.dump(entry, handle, ensure_ascii=False)
+                    handle.flush()
+                    os.fsync(handle.fileno())
             os.replace(temp_path, path)
         finally:
             if os.path.exists(temp_path):
                 os.unlink(temp_path)
 
 
+@execution_events.profiled("memory_digest_and_history")
 def messages(entry):
     return list(entry["messages"])
 
 
+@execution_events.profiled("memory_digest_and_history")
 def append(entry, turn):
     entry["messages"].extend(turn)

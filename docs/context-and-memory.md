@@ -1,11 +1,13 @@
 # Context and conversation memory
 
-Monitoring is independent of continuity: Generate's **Live stats** and **Logs**
-preferences do not change memory eligibility, signed session inheritance,
-effective instructions or automatic provider KV-cache tracking. With both OFF,
+Monitoring is independent of continuity: Generate's **Live stats** and optional
+**LLM Debug Config** do not change memory eligibility, signed session inheritance,
+effective instructions or automatic provider KV-cache tracking. With Live stats
+OFF and no Debug Config,
 normal context enforcement and final `stats` remain active. Prompt-cache counts
-describe the current/latest provider request, while continuation status describes
-the tracked inherited boundary; neither is the memory ON/OFF state. See
+describe the current/latest provider request; internal continuation diagnostics
+describe the tracked inherited boundary and are available only through optional
+cache diagnostics. Neither is the memory ON/OFF state. See
 `execution-status.md`.
 
 This guide describes context accounting, compaction and persisted conversations
@@ -319,9 +321,11 @@ No cache-miss retry, server restart, global cache clear or slot-save operation i
 automatically introduced. See the correction report for provider-version evidence
 and the exact live qualification status.
 
-Lifecycle logging uses INFO, known incompatibilities use WARNING, and DEBUG
+Optional Debug Config lifecycle logging uses INFO, known incompatibilities use WARNING, and DEBUG
 progress is rate-limited to at most once per ten seconds. Logs do not include
-prompts, credentials or raw session content.
+user prompts, credentials or raw session content. Explicit effective prompt
+tracing may expose confidential system instructions to local logs; it defaults
+OFF. Debug configuration is never inherited through session sockets.
 
 ### Session operations and commit semantics
 

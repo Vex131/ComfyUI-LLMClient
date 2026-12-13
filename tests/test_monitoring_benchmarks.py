@@ -1,5 +1,7 @@
 """Offline regression of benchmark data contracts; never calls a live provider."""
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,6 +11,32 @@ from tests.benchmark_monitoring_replay import CONFIGURATIONS, benchmark, stream_
 
 
 class ReplayInfrastructureTests(unittest.TestCase):
+    def test_interval_matrix_cli_exercises_actual_deferred_work(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "matrix.json"
+            result = subprocess.run(
+                [sys.executable, "-m", "tests.benchmark_monitoring_replay", "--interval-matrix",
+                 "--chunks", "300", "--repeats", "3", "--artifact", str(artifact)],
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(artifact.read_text(encoding="utf-8"))
+            self.assertEqual(report["outcome"], "VALID_ISOLATED_REPLAY", report["invalid_reasons"])
+            self.assertEqual(set(report["summary"]), {"0.25", "0.5", "1.0", "2.0", "5.0", "OFF"})
+            self.assertEqual(len(report["trials"]), 18)
+            self.assertEqual(len({row["final_stats_sha256"] for row in report["trials"]}), 1)
+            baseline = next(row for row in report["trials"] if row["configuration"] == "0.25")
+            slow = next(row for row in report["trials"] if row["configuration"] == "5.0")
+            off = next(row for row in report["trials"] if row["configuration"] == "OFF")
+            self.assertGreater(baseline["deferred_timers_fired"], 0)
+            self.assertGreater(baseline["periodic_events"], 0)
+            self.assertGreater(baseline["forced_events"], 0)
+            self.assertGreater(baseline["metrics_calls"], 0)
+            self.assertGreater(baseline["metrics_calls"], slow["metrics_calls"])
+            self.assertGreater(baseline["estimator_feed_calls"], 0)
+            self.assertEqual(off["estimator_feed_calls"], 0)
+            self.assertEqual(off["periodic_events"], 0)
+            self.assertEqual(off["events_emitted"], 1)
+
     def test_identical_fixture_and_boundaries(self):
         fixture = list(stream_fixture(1500))
         self.assertEqual(fixture, list(stream_fixture(1500)))
@@ -50,9 +78,19 @@ class ReplayRuntimeTests(unittest.IsolatedAsyncioTestCase):
             report = await benchmark(SimpleNamespace(chunks=1500, repeats=3, artifact=path))
             self.assertEqual(report["outcome"], "VALID_ISOLATED_REPLAY", report["invalid_reasons"])
             self.assertTrue(path.is_file())
-            self.assertEqual(len(report["trials"]), 18)
+            self.assertEqual(len(report["trials"]), 21)
+            self.assertEqual(len({row["fixture_sha256"] for row in report["trials"]}), 1)
+            self.assertEqual(len({row["final_stats_sha256"] for row in report["trials"]}), 1)
             for row in report["trials"]:
                 self.assertEqual(row["events_received"], row["events_emitted"])
+                self.assertEqual(row["diagnostic_private_leaks"], 0)
+                expected_traces = 2 if row["configuration"] == "all_diagnostics" else 0
+                self.assertEqual(row["instruction_traces"], expected_traces)
+                self.assertEqual(row["redacted_instruction_traces"], expected_traces)
+                if row["configuration"] in ("profiling", "all_diagnostics"):
+                    self.assertIn("stream_processing", row["profile"]["stages"])
+                else:
+                    self.assertIsNone(row["profile"])
                 if not row["live_stats"]:
                     self.assertEqual(row["events_emitted"], 1)
                 if not row["console_logs"]:

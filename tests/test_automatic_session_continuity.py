@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from core import continuation
+from core import continuation, execution_events
 from providers import client
 from tests.test_timeouts import load_nodes
 
@@ -16,6 +16,15 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.node = load_nodes()["generate"].LLMGenerate
         self.calls = []
+        self.statuses = []
+        original_call = execution_events.call
+        def capture(method, *args, **kwargs):
+            if method == "cache_status":
+                self.statuses.append(args)
+            return original_call(method, *args, **kwargs)
+        call_patcher = patch.object(execution_events, "call", side_effect=capture)
+        call_patcher.start()
+        self.addCleanup(call_patcher.stop)
         self.cached = 90
         async def respond(request):
             self.calls.append(await request.json())
@@ -59,7 +68,9 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(entry["instructions"], expected_entry["instructions"])
             self.assertEqual(entry["live_continuation"], expected_entry["live_continuation"])
             self.assertEqual(len(self.calls), before + 1)
-            self.assertIn("partial (provider_reported_current_request_cache_tokens)", output[3])
+            self.assertNotIn("Cache continuity:", output[3])
+            self.assertTrue(continuation.valid(entry["live_continuation"]))
+            self.assertEqual(self.statuses[-1], ("partial", "provider_reported_current_request_cache_tokens"))
             self.assertIn("Cache Read: 90", output[3])
 
     async def test_empty_identical_replacement_socket_precedence_and_chain(self):
@@ -86,10 +97,12 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
                 systems = [m for m in self.calls[-1]["messages"] if m["role"] == "system"]
                 self.assertEqual(systems, [{"role": "system", "content": custom}])
                 self.assertEqual(len(entry["messages"]), 2 * (index + 1))
+                self.assertNotIn("Cache continuity:", output[3])
+                self.assertTrue(continuation.valid(entry["live_continuation"]))
                 if index in (3, 5):
-                    self.assertIn("custom_system_prompt_changed", output[3])
+                    self.assertEqual(self.statuses[-1], ("invalidated", "custom_system_prompt_changed"))
                 elif index:
-                    self.assertIn("partial (provider_reported_current_request_cache_tokens)", output[3])
+                    self.assertEqual(self.statuses[-1], ("partial", "provider_reported_current_request_cache_tokens"))
                 session = output[2]
         self.assertEqual(len(self.calls), 8)  # exactly one inference per turn
 
@@ -104,7 +117,9 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.calls) - before, 1)
             self.assertEqual(self.calls[-1]["model"], "other")
             self.assertEqual(self.entry(output)["instructions"]["custom"], "rules")
-            self.assertIn("invalidated (model_identity_changed)", output[3])
+            self.assertNotIn("Cache continuity:", output[3])
+            self.assertTrue(continuation.valid(self.entry(output)["live_continuation"]))
+            self.assertEqual(self.statuses[-1], ("invalidated", "model_identity_changed"))
 
     async def test_current_modes_do_not_inherit_upstream_configuration(self):
         cfg = {"assets_tool": False, "web_tool": False, "inspect_workflow_tool": False,
@@ -129,11 +144,15 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.cached = 0
         before = len(self.calls)
         unknown = await self.node.execute(self.model, session=first[2])
-        self.assertIn("unavailable (discovery_epoch_unknown)", unknown[3])
+        self.assertNotIn("Cache continuity:", unknown[3])
+        self.assertTrue(continuation.valid(self.entry(unknown)["live_continuation"]))
+        self.assertEqual(self.statuses[-1], ("unavailable", "discovery_epoch_unknown"))
         self.assertEqual(len(self.calls), before + 1)
         client._native_instances[key] = {"generation": 1, "expires": time.monotonic() + 300}
         missed = await self.node.execute(self.model, session=first[2])
-        self.assertIn("miss (provider_reported_current_request_cache_tokens)", missed[3])
+        self.assertNotIn("Cache continuity:", missed[3])
+        self.assertIn("Cache Read: 0", missed[3])
+        self.assertEqual(self.statuses[-1], ("miss", "provider_reported_current_request_cache_tokens"))
         self.assertEqual(len(self.calls), before + 2)
 
 

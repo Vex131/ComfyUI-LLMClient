@@ -287,8 +287,8 @@ async def qualify(args):
             assert [len(entry["messages"]) for entry in entries] == [2, 4, 6, 8]
             assert preview(history, "30", 0).strip() == "NEW"
             assert preview(history, "40", 0).strip() == "NEW"
-            assert "custom_system_prompt_changed" in preview(history, "30", 3)
             terminal = {event["node_id"]: event for event in events if event["stage"] == "completed"}
+            assert terminal["3"].get("cache_reason") == "custom_system_prompt_changed"
             report["scenarios"].append({
                 "kind": "long_context_explicit_instruction_replacement",
                 "elapsed_seconds": elapsed, "canonical_message_counts": [2, 4, 6, 8],

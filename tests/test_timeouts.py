@@ -50,6 +50,8 @@ def load_nodes():
     modules["timeout_test.core"].context = context
     modules["timeout_test.core"].stats = stats
     modules["timeout_test.core"].execution_events = execution_events
+    from core import monitoring
+    modules["timeout_test.core.monitoring"] = monitoring
     modules["timeout_test.core"].memory = memory
     modules["timeout_test.core"].session_transport = session_transport
     modules["timeout_test.core"].continuation = continuation
@@ -84,6 +86,7 @@ def load_nodes():
     with patch.dict(sys.modules, modules):
         loaded = {}
         targets = [("config", "nodes", "config"), ("context", "nodes", "context"),
+                   ("debug_config", "nodes", "debug_config"),
                    ("preparation", "core.generation", "preparation"),
                    ("chat", "core.generation", "direct"), ("agent", "core.generation", "agent"),
                    ("generate", "nodes", "generate")]

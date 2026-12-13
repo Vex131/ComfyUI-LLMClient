@@ -19,16 +19,22 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                    reasoning_effort, seed, entry, context_management=None, run_stats=None,
                    workflow_context="disabled", target_model="", files=None, schema=None,
                    json_enforcement="auto", json_retries=1, hidden=None, session_output=False):
-    prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
-                                       entry, run_stats, hidden, workflow_context, direct=True)
+    with execution_events.profile("context_preparation"):
+        prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
+                                           entry, run_stats, hidden, workflow_context, direct=True)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     original_system_prompt = system_prompt
     schema_signature = hashlib.sha256(schema.schema_text.encode("utf-8")).hexdigest() if schema else None
     schema_checkpoint_compatible = not entry or entry.get("chat_schema_signature") == schema_signature
 
     messages = []
-    operational = instructions.suffix(system_prompt, schema.guidance() if schema else "")
-    instruction_metadata = instructions.build(system_prompt, operational)
+    with execution_events.profile("instructions"):
+        operational = instructions.suffix(system_prompt, schema.guidance() if schema else "")
+        instruction_metadata = instructions.build(system_prompt, operational)
+    reporter = execution_events.current()
+    if reporter and reporter.console_logs and reporter.debug_config and reporter.debug_config["effective_prompt_trace"]:
+        reporter.trace_components = instruction_metadata
+        reporter.trace_sensitive = (schema.schema_text,) if schema and schema.schema_text else ()
     system_prompt += operational
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
@@ -51,13 +57,17 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     context.validate_request(context.attach_files(execution_context.attach(mandatory), reference),
                              None, sampling, context_management, reference, history_compactable)
 
-    payload = client.build_chat_payload(model_id, execution_context.attach(messages), sampling, seed)
+    with execution_events.profile("request_construction"):
+        payload = client.build_chat_payload(model_id, execution_context.attach(messages), sampling, seed)
     if native_schema:
         payload["response_format"] = response_format
     def on_chunk(text_len):
         pass
 
     api_key = client.resolve_key(base_url)
+    reporter = execution_events.current()
+    if reporter and reporter.console_logs and reporter.debug_config and (reporter.debug_config["effective_prompt_trace"] or reporter.debug_config["request_diagnostics"]):
+        reporter.trace_secrets = (api_key,)
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
     async with aiohttp.ClientSession(timeout=timeout) as session:
         await client.ensure_vllm_awake(session, base_url, api_key)

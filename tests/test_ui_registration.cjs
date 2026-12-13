@@ -44,6 +44,23 @@ test("one explicit owner dispatches all node features once in historical order",
     assert.throws(() => registerNodeLayouts({ registerExtension() {} }, features.slice(1)), /catalog/);
 });
 
+test("production dispatcher installs Debug Config migration and schema-default restoration", () => {
+    const registered = [];
+    loadUI.registerFrontend({ app: { registerExtension: e => registered.push(e) }, api: {} });
+    const names = ["console_logs", "log_level", "request_diagnostics", "cache_diagnostics",
+        "performance_profiling", "effective_prompt_trace", "live_stats_interval"];
+    const defaults = [true, "INFO", false, false, false, false, 1];
+    const node = { comfyClass: "LLMDebugConfig",
+        widgets: names.map((name, i) => ({ name, value: defaults[i] })), inputs: [] };
+    registered.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
+    node.widgets.at(-1).value = 2;
+    node.onConfigure({ widgets_values: [false, "DEBUG", true, false, true, false] });
+    assert.deepEqual(node.widgets.map(w => w.value), [false, "DEBUG", true, false, true, false, 1]);
+    const info = {};
+    node.onSerialize(info);
+    assert.equal(info.widgets_values_named.live_stats_interval, 1);
+});
+
 test("composed hooks retain receiver, native result, before/after ordering and error propagation", () => {
     const calls = [];
     const node = { onConfigure(arg) { assert.equal(this, node); calls.push(`native ${arg}`); return 42; } };

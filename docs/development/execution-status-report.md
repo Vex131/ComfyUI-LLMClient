@@ -1,5 +1,9 @@
 # Live execution status — implementation and qualification report
 
+Historical qualification: fixed 250 ms timing and earlier layout descriptions
+below are superseded by the compact Debug Config update and the
+[one-second interval/retry update](live-stats-interval-and-retry-report.md).
+
 ## Continuous context enhancement — 2026-12-11
 
 This section supersedes earlier runtime geometry and qualification counts.

@@ -36,6 +36,102 @@ function fixture(name) {
 }
 function values(node) { return Object.fromEntries(node.widgets.map(w => [w.name, w.value])); }
 
+test("Debug Config append-only interval preserves legacy positional and named lifecycle saves", () => {
+    const names = ["console_logs", "log_level", "request_diagnostics", "cache_diagnostics",
+        "performance_profiling", "effective_prompt_trace", "live_stats_interval"];
+    const defaults = [true, "INFO", false, false, false, false, 1];
+    const create = () => {
+        const node = { comfyClass: "LLMDebugConfig",
+            widgets: names.map((name, i) => ({ name, value: defaults[i] })),
+            inputs: [{ name: "console_logs", link: 42 }], outputs: [{ name: "debug", type: "LLM_DEBUG_CONFIG" }] };
+        migration.nodeCreated(node);
+        return node;
+    };
+    const legacy = [false, "DEBUG", true, false, true, false], old = create();
+    load(old, { widgets_values: legacy });
+    assert.deepEqual(old.widgets.map(w => w.value), [...legacy, 1]);
+    // Reconfiguration on an existing node must reset a missing field to its
+    // schema default, not retain a previous workflow's custom value.
+    old.widgets.at(-1).value = 5;
+    load(old, { widgets_values: legacy });
+    assert.equal(old.widgets.at(-1).value, 1);
+    const custom = create();
+    load(custom, { widgets_values: [...legacy, 2], widgets_values_named: { live_stats_interval: 0.5 } });
+    assert.equal(custom.widgets.at(-1).value, 0.5);
+    const saved = { widgets_values: custom.widgets.map(w => w.value) };
+    custom.onSerialize(saved);
+    for (const operation of ["reload", "paste", "duplicate", "undo", "redo"]) {
+        const copy = create();
+        load(copy, structuredClone(saved));
+        assert.deepEqual(values(copy), values(custom), operation);
+        assert.deepEqual(copy.inputs, custom.inputs);
+        assert.deepEqual(copy.outputs, custom.outputs);
+    }
+    const named = create();
+    load(named, { widgets_values: { console_logs: false, live_stats_interval: 10 } });
+    assert.equal(values(named).console_logs, false);
+    assert.equal(values(named).live_stats_interval, 10);
+});
+
+test("Debug Config hides dependent diagnostics while console logs is off and restores them", () => {
+    const names = ["console_logs", "log_level", "request_diagnostics", "cache_diagnostics",
+        "performance_profiling", "effective_prompt_trace", "live_stats_interval"];
+    const defaults = [true, "INFO", false, false, false, false, 1];
+    const dependent = names.slice(1, 6);
+    const create = () => {
+        const node = { comfyClass: "LLMDebugConfig",
+            widgets: names.map((name, i) => ({ name, value: defaults[i],
+                type: name === "log_level" ? "combo" : "check",
+                element: { style: { display: "" } }, computeSize: () => [120, 20] })),
+            inputs: [], outputs: [{ name: "debug", type: "LLM_DEBUG_CONFIG" }],
+            size: [320, 240], setSize(size) { this.size = size; }, setDirtyCanvas() {} };
+        migration.nodeCreated(node);
+        return node;
+    };
+    const node = create();
+    const get = n => node.widgets.find(w => w.name === n);
+    assert.ok(dependent.every(name => get(name).type !== "hidden"), "console logs on keeps rows visible");
+    get("console_logs").value = false;
+    get("console_logs").callback();
+    for (const name of dependent) {
+        assert.equal(get(name).type, "hidden", name);
+        assert.equal(get(name).hidden, true, name);
+        assert.equal(get(name).options.hidden, true, name);
+        assert.equal(get(name).element.style.display, "none", name);
+        assert.deepEqual(get(name).computeSize(120), [0, -4], name);
+    }
+    assert.deepEqual(node.widgets.map(w => w.value), [false, "INFO", false, false, false, false, 1],
+        "hidden rows keep their values");
+    assert.notEqual(get("live_stats_interval").type, "hidden", "the interval is independent");
+    assert.equal(node.size[1], 240 - dependent.length * 24, "the node shrinks by the hidden rows");
+    get("console_logs").value = true;
+    get("console_logs").callback();
+    for (const name of dependent) {
+        assert.notEqual(get(name).type, "hidden", name);
+        assert.equal(get(name).element.style.display, "", name);
+    }
+    assert.equal(node.size[1], 240);
+    // A linked dependent row stays hidden even while console logs is on.
+    const linked = create();
+    linked.inputs.push({ name: "cache_diagnostics", widget: { name: "cache_diagnostics" }, link: 9 });
+    const getL = n => linked.widgets.find(w => w.name === n);
+    getL("console_logs").value = false; getL("console_logs").callback();
+    getL("console_logs").value = true; getL("console_logs").callback();
+    assert.equal(getL("cache_diagnostics").type, "hidden");
+    assert.notEqual(getL("request_diagnostics").type, "hidden");
+    // A saved workflow with console logs off loads hidden without losing values.
+    const loaded = create();
+    loaded.onConfigure({ widgets_values: [false, "DEBUG", true, true, true, true, 2] });
+    const getLoaded = n => loaded.widgets.find(w => w.name === n);
+    for (const name of dependent) assert.equal(getLoaded(name).type, "hidden", name);
+    assert.deepEqual(loaded.widgets.map(w => w.value), [false, "DEBUG", true, true, true, true, 2]);
+    assert.equal(loaded.size[1], 240 - dependent.length * 24);
+    const info = {};
+    loaded.onSerialize(info);
+    assert.equal(info.widgets_values_named.effective_prompt_trace, true,
+        "hidden rows still serialize their saved values");
+});
+
 test("Agent exposes only seven ordered tool controls, with local web following web", () => {
     const node = createAgent();
     assert.deepEqual(node.widgets.map(w => w.name), names);

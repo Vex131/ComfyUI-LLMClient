@@ -47,10 +47,14 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
 
     tool_enabled = wc.tool_enabled(cfg)
     include_context = wc.include_context(cfg.get("include_workflow_context"), cfg.get("workflow_context", "disabled"))
-    prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
-                                       entry, run_stats, hidden, include_context, tool_enabled)
+    with execution_events.profile("context_preparation"):
+        prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
+                                           entry, run_stats, hidden, include_context, tool_enabled)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     api_key = client.resolve_key(base_url)
+    reporter = execution_events.current()
+    if reporter and reporter.console_logs and reporter.debug_config and (reporter.debug_config["effective_prompt_trace"] or reporter.debug_config["request_diagnostics"]):
+        reporter.trace_secrets = (api_key,)
     history, history_compactable = prepared_run.history, prepared_run.history_compactable
     aware, historical = prepared_run.aware, prepared_run.historical
     inspection, automatic_context = prepared_run.inspection, prepared_run.automatic
@@ -120,7 +124,11 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             protocol = agent._react_messages(stable, schemas)[0]["content"][len(stable[0]["content"]):]
         return instructions.build(system, operational, protocol)
 
-    instruction_metadata = stable_instructions(bool(schemas and cfg["tool_mode"] == "json"))
+    with execution_events.profile("instructions"):
+        instruction_metadata = stable_instructions(bool(schemas and cfg["tool_mode"] == "json"))
+    if reporter and reporter.console_logs and reporter.debug_config and reporter.debug_config["effective_prompt_trace"]:
+        reporter.trace_components = instruction_metadata
+        reporter.trace_sensitive = (schema.schema_text,) if schema and schema.schema_text else ()
     authorization_signature = tool_registration.authorization_signature(
         allowed, cfg.get("allow_local_web") is True)
     previous_authorization = cfg.get("_previous_authorization_signature")

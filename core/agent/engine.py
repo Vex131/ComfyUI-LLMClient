@@ -70,6 +70,10 @@ async def chat_turn(session, base_url: str, api_key: str, payload: dict, on_chun
         async for raw_line in resp.content:
             if should_interrupt is not None and should_interrupt():
                 resp.close()
+                if request is not None:
+                    request["outcome"] = "cancelled"
+                else:
+                    execution_events.request_failed("cancelled")
                 break
             line = raw_line.decode("utf-8", errors="replace").strip()
             if not line.startswith("data:"):
@@ -268,7 +272,8 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             request_messages = _react_messages(request_messages, schemas)
         elif tool_mode == "json" or (tool_mode == "auto" and not schemas):
             request_messages = project_native_history(request_messages)
-        payload: dict = dict(build_chat_payload(model, request_messages, sampling or {}, seed))
+        with execution_events.profile("request_construction"):
+            payload: dict = dict(build_chat_payload(model, request_messages, sampling or {}, seed))
         if structured_schema and not schemas:
             if native:
                 payload["response_format"] = json_response_format(structured_schema)

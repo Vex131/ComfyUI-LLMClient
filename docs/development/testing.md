@@ -13,7 +13,7 @@ Monitoring isolation adds `tests/test_monitoring_options.py`,
 focused tests. The controlled replay command is:
 
 ```text
-python tests/benchmark_monitoring_replay.py --chunks 12000 --repeats 9 --artifact artifacts/monitoring-replay.json
+python tests/benchmark_monitoring_replay.py --chunks 12000 --repeats 9 --artifact artifacts/debug-config-monitoring-replay.json
 ```
 
 This is identical-stream reporting overhead with virtual timing and a real local
@@ -22,6 +22,30 @@ serialization/dispatch, bounded event/log counts and separate traced-memory
 trials. Browser processing must be measured in installed Chrome separately.
 Live benchmark runs require the restart gate and explicit resource/headroom
 approval; never infer a causal monitoring slowdown from different output digests.
+
+Debug Config coverage is in `tests/test_debug_config.py`, including validation,
+disabled collection, request payload invariance, execution-local logging, bounded
+profiling, retry-boundary tracing and redaction. The replay compares seven
+configurations: minimal, live-only, routine logging with live OFF/ON, DEBUG,
+profiling and all diagnostics. It is not a replacement for active Direct/Agent
+Chrome checks after a user-confirmed restart. Legacy widget/socket migration
+fixtures and explicit canvas state/cache-validation tests are in
+`tests/test_generate_ui.cjs` and `tests/test_execution_status_ui.cjs`.
+
+Interval and retry regressions additionally live in `tests/test_retry_diagnostics.py`,
+`tests/test_execution_events.py` and `tests/test_ui_registration.cjs`. The last
+test exercises production feature dispatch, not just isolated migration hooks.
+Controlled interval comparison:
+
+```text
+python -m tests.benchmark_monitoring_replay --interval-matrix --chunks 12000 --repeats 9 --artifact artifacts/monitoring-interval-matrix.json
+```
+
+It records actual display calculation/estimator counts, constructed forced versus
+periodic snapshots, coalesced delivery and deferred timer activity. Its 0.25-second
+setting is the current gated implementation at the former cadence, not an old-source
+CPU baseline. The live runner's opt-in `--interval-comparison` reduces its settings
+to OFF/0.25s/1s; all existing safety/restart gates still apply.
 
 Run from the repository root with the Python environment used for development:
 

@@ -28,7 +28,7 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers twelve public node classes; adding an importable class alone does not
+registers thirteen public node classes; adding an importable class alone does not
 register a node. `api/routes.py` owns the ten HTTP endpoints; root `routes.py`
 is a compatibility alias. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
@@ -145,6 +145,29 @@ node-instance routing. It keeps runtime data outside serialization and uses a
 shared event listener set and elapsed-time timer. No browser persistence or
 global serialization patch is introduced. See the
 [measurement and lifecycle contract](../execution-status.md).
+
+### Execution-local debugging
+
+`LLMDebugConfig` is a typed configuration producer, not an engine or global
+service. Generate's optional `debug` input is resolved before the tracking
+decorator initializes its reporter. The removed `console_logs` Generate field
+is accepted only as ignored legacy API data; explicit Debug Config is the sole
+source of optional logging preferences. No connection means routine logging OFF.
+
+Logging, bounded profiling and optional final-outbound system tracing belong to
+the current execution. Shared configs do not share mutable reporter state.
+They never enter canonical history, memory, continuation descriptors, compatibility
+hashes or provider payloads. Shared request-boundary instrumentation covers Direct,
+Agent, compaction, repair and finalization without another provider request.
+Live OFF plus no Debug Config retains the minimal monitoring path and terminal
+notification; correctness-critical accounting and persistence remain active.
+
+Frontend migration removes the old Logs widget without adding config nodes.
+Named preferences and validated legacy positional values preserve Live stats;
+the optional debug socket must not renumber existing linked inputs. The canvas
+renderer initializes section state explicitly and combines context/request cache
+metrics, retaining only the logical context-capacity bar. Internal continuation
+reasons remain available for diagnostics but not ordinary canvas or stats output.
 
 ## Workflow inspection boundary
 

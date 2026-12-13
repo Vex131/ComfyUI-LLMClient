@@ -1,6 +1,6 @@
 # ComfyUI-LLMClient
 
-Use a local or hosted OpenAI-compatible LLM from ComfyUI workflows. The extension registers twelve public nodes, with **Generate** as its single generation node. It supports direct generation, optional agent tools, images, files, retrieval, and saved conversations. It does not run the language model.
+Use a local or hosted OpenAI-compatible LLM from ComfyUI workflows. The extension registers thirteen public nodes, with **Generate** as its single generation node. It supports direct generation, optional agent tools, images, files, retrieval, saved conversations, and optional execution-local Debug Config. It does not run the language model.
 
 ## Install
 
@@ -47,6 +47,11 @@ Generate also has a compact, runtime-only [live status display](docs/execution-s
 stage, elapsed time, request/agent iteration, reported generated tokens (or a
 clearly identified character fallback), and measurable current generation speed.
 It does not stream answer or reasoning text; Text Preview remains final-only.
+Context and request-cache metrics share one section. **Live stats** is the only
+monitoring switch on Generate. Routine logs default OFF; connect optional
+**LLM Debug Config** for lifecycle logs, request/cache diagnostics, profiling or
+explicit system-instruction tracing. Tracing can disclose confidential instructions
+to local logs and defaults OFF. Debug settings do not travel through sessions.
 
 ## Files, images, and retrieval
 
@@ -98,6 +103,7 @@ API workflow recipes: [basic](examples/generate-basic-api.json),
 [chain](examples/generate-chain-api.json),
 [shared system prompt](examples/generate-shared-system-api.json),
 [all configs](examples/generate-all-configs-api.json),
+[shared debug config](examples/generate-shared-debug-api.json),
 [multiple images](examples/multiple-images-structured-api.json), and
 [workflow awareness](examples/workflow-context-api.json). Additional recipes
 cover image input, documents, RAG, and document-search setup. See

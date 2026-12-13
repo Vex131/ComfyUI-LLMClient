@@ -1,6 +1,6 @@
 # Node reference
 
-The registry in `nodes/registry.py` exposes exactly twelve public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
+The registry in `nodes/registry.py` exposes thirteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
 
 ## Provider and generation
 
@@ -14,7 +14,7 @@ ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `tem
 
 ### LLM Generate
 
-ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, and `session`. The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
+ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, `session`, and `debug` (`LLM_DEBUG_CONFIG`). The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
 
 The socket-only `session` input inherits canonical conversation state and identity
 from another Generate node. It is distinct from the local `sessions` selector.
@@ -40,13 +40,51 @@ Generate owns `reasoning_effort` (default `default`, which omits the request ove
 The automatic [live execution footer](execution-status.md) shows stages, total
 elapsed time, request/iteration information and generated usage. Provider-reported
 tokens are distinguished from partial measurement and character fallback; speed
-is shown only when measurable during generation. This adds no public inputs or
-configuration widgets. Status is runtime-only, does not stream generated text,
-and does not force cached nodes to execute.
+is shown only when measurable during generation. Context, cached input and new
+input share one compact section; only the context-capacity bar remains.
+**Live stats** defaults ON and is the sole monitoring switch on Generate. With
+Live stats OFF the optional status area is hidden entirely and reserves no
+space. Status is runtime-only and does not stream generated text. Final stats remain
+available with Live stats OFF. Routine console logs default OFF without Debug
+Config; the removed Logs widget is not a hidden logging control.
 
 JSON controls: `output_format` is `text` (default) or `json`; text ignores JSON settings. A nonempty schema is mandatory validation input in JSON mode; empty schema means strict JSON parsing without schema validation. `json_enforcement` is `auto` (default), `native`, or `local`; retries default to 1 (range 0–3). See [Structured output](structured-output.md).
 
 ## Configuration nodes
+
+### LLM Debug Config
+
+ID: `LLMDebugConfig`; display name **LLM Debug Config**; category **LLM Client**;
+output `debug` (`LLM_DEBUG_CONFIG`). Connect to Generate's optional `debug` input.
+One config can be shared by multiple Generate nodes without sharing conversations.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `console_logs` | true | Master control for optional console output and diagnostic collection |
+| `log_level` | INFO | Execution-local INFO or DEBUG verbosity |
+| `request_diagnostics` | false | Bounded request metadata, not request/response bodies |
+| `cache_diagnostics` | false | Detailed compatibility and measured-cache explanations |
+| `performance_profiling` | false | Bounded client timing aggregates and completion summary |
+| `effective_prompt_trace` | false | Actual outbound system instructions in local logs; **may disclose confidential instructions** |
+| `live_stats_interval` | 1.0 | Seconds between periodic live metrics; FLOAT, 0.1–10.0, step 0.1 |
+
+Advanced categories require `console_logs=true`; disabling it avoids collection
+performed solely for suppressed output. With `console_logs` OFF the node hides
+the dependent rows (`log_level`, `request_diagnostics`, `cache_diagnostics`,
+`performance_profiling`, `effective_prompt_trace`) and reserves no space for
+them; their saved values persist and the rows return when the switch is enabled
+again. `live_stats_interval` stays visible because it is independent of console
+logs. Errors and critical security/data-integrity warnings remain independent.
+Debug settings are not inherited through sessions, stored in memory, included in
+provider payloads or used for cache compatibility.
+See [diagnostics and privacy](execution-status.md#debug-configuration).
+
+The interval is independent of `console_logs` and applies only with Generate's
+existing Live stats switch ON. Without Debug Config, or with an older payload
+omitting the interval, it defaults to one second. Important state transitions
+remain immediate. Shorter intervals increase monitoring work; longer intervals
+reduce numerical refresh frequency, not provider streaming frequency or inference
+speed. The field is appended after existing widgets to preserve positional saves.
 
 ### LLM Context Management
 
@@ -88,4 +126,4 @@ ID: `LLMFreeComfyModels` (display name **Free ComfyUI Models**). Inputs: require
 
 ## Compatibility
 
-The former public Chat and Agent node workflows are manual replacements: there is no automatic graph transform and no retired public Chat/Agent node. Old Chat/Agent session files remain archived on disk but are not auto-imported, merged, or selectable in Generate. Back up/archive them before any manual transition; do not assume old workflows still execute unchanged. Configuration migration markers are Model 6, Agent 6, Context 2, Generate 2. Model v5 scalar reasoning effort and image labels are copied to old Generate nodes connected directly to that config. Removed image limits, resizing, and vision overrides are preserved as legacy metadata but no longer applied by Model Config; use upstream resize nodes where needed. Moved linked controls require manual reconnection, and old API prompts must use the new inputs. Ambiguous raw values and links are preserved for manual reconfiguration; positional values are never silently reinterpreted. Unrelated file and typed-extraction migrations remain preserved.
+The former public Chat and Agent node workflows are manual replacements: there is no automatic graph transform and no retired public Chat/Agent node. Old Chat/Agent session files remain archived on disk but are not auto-imported, merged, or selectable in Generate. Back up/archive them before any manual transition; do not assume old workflows still execute unchanged. Configuration migration markers are Model 6, Agent 6, Context 2, Generate 4. Generate v4 removes Logs while retaining Live stats and existing linked input positions. Model v5 scalar reasoning effort and image labels are copied to old Generate nodes connected directly to that config. Removed image limits, resizing, and vision overrides are preserved as legacy metadata but no longer applied by Model Config; use upstream resize nodes where needed. Moved linked controls require manual reconnection, and old API prompts must use the new inputs. Ambiguous raw values and links are preserved for manual reconfiguration; positional values are never silently reinterpreted. Unrelated file and typed-extraction migrations remain preserved.
