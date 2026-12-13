@@ -535,3 +535,186 @@ test("Generate orders image labels before memory and restores optional-last v2 v
     assert.equal(get("image_labels").hidden, true);
     assert.equal(get("image_labels").options.hidden, true);
 });
+
+test("removed cache policies do not shift Generate values, links or subsequent reloads", () => {
+    const ext = extensions();
+    const canonical = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
+        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+    const data = ["sys", "draft", "high", 77, "fixed", false, "json", "schema", "local", 2, true, "saved"];
+    const defaults = ["", "", "default", -1, "randomize", true, "text", "", "auto", 1, false, ""];
+    const make = () => {
+        const node = { comfyClass: "LLMGenerate", properties: {},
+            widgets: canonical.map((name, i) => widget(name, defaults[i])).concat({ name: "session_menu", value: "menu", serialize: false }),
+            inputs: [{ name: "image", link: 7 }, { name: "json_schema", widget: { name: "json_schema" }, link: 42 }],
+            setDirtyCanvas() {} };
+        ext["LLMClient.GenerateLayout"].nodeCreated(node);
+        return node;
+    };
+    const read = node => canonical.map(name => node.widgets.find(w => w.name === name).value);
+    for (const policy of ["prefer", "require", "disabled"]) for (const alternate of [false, true]) {
+        for (const converted of [false, true]) for (const named of [false, true]) {
+            const node = make();
+            let names = alternate ? [...canonical.filter(n => n !== "image_labels"), "image_labels"] : canonical;
+            if (converted) names = names.filter(n => n !== "json_schema");
+            const positional = names.map(n => data[canonical.indexOf(n)]);
+            const info = { properties: { llmclient_generate_layout: 2 }, inputs: structuredClone(node.inputs),
+                widgets_values: [...positional, policy] };
+            if (named) info.widgets_values_named = { cache_policy: policy, json_schema: "schema" };
+            // Simulate the host's positional restore before the extension hook.
+            info.widgets_values.forEach((v, i) => { if (node.widgets[i]) node.widgets[i].value = v; });
+            node.onConfigure(info);
+            const expected = [...data];
+            if (converted && !named) expected[7] = node.widgets.find(w => w.name === "json_schema").value;
+            assert.deepEqual(read(node), expected, `${policy} alternate=${alternate} converted=${converted} named=${named}`);
+            assert.deepEqual(node.inputs.map(i => i.link), [7, 42]);
+            assert.equal(node.widgets.find(w => w.name === "session_menu").serialize, false);
+            for (let i = 0; i < 2; i++) {
+                const saved = { properties: structuredClone(node.properties), inputs: structuredClone(node.inputs),
+                    widgets_values: read(node) };
+                const reopened = make();
+                saved.widgets_values.forEach((v, index) => { reopened.widgets[index].value = v; });
+                reopened.onConfigure(saved);
+                assert.deepEqual(read(reopened), expected);
+                assert.deepEqual(reopened.inputs.map(input => input.link), [7, 42]);
+            }
+        }
+    }
+    for (const policy of ["prefer", "require", "disabled"]) {
+        for (const key of ["widgets_values", "widgets_values_named"]) {
+            const node = make();
+            const named = Object.fromEntries(canonical.map((name, i) => [name, data[i]]));
+            node.onConfigure({ properties: { llmclient_generate_layout: 2 },
+                [key]: { ...named, cache_policy: policy } });
+            assert.deepEqual(read(node), data);
+            assert.deepEqual(node.inputs.map(input => input.link), [7, 42]);
+        }
+    }
+});
+
+test("v2 Generate identifies both layouts with early and multiple converted widgets", () => {
+    const ext = extensions();
+    const order = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
+        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+    const defaults = ["", "", "default", -1, "randomize", true, "text", "", "auto", 1, false, ""];
+    const original = ["system", "draft", "high", 77, "fixed", false, "json", "schema", "local", 2, true, "saved"];
+    const get = node => Object.fromEntries(node.widgets.map(w => [w.name, w.value]));
+    const make = linked => {
+        const node = { comfyClass: "LLMGenerate", properties: {},
+            widgets: order.map((name, i) => widget(name, defaults[i])),
+            inputs: linked.map((name, i) => ({ name, widget: { name }, link: 40 + i })),
+            setDirtyCanvas() {} };
+        ext["LLMClient.GenerateLayout"].nodeCreated(node);
+        return node;
+    };
+    for (const linked of [["system_prompt"], ["prompt"], ["reasoning_effort"], ["seed"],
+        ["control_after_generate"], ["image_labels"], ["system_prompt", "reasoning_effort", "seed"],
+        ["prompt", "control_after_generate", "image_labels"]]) {
+        for (const alternate of [false, true]) for (const omitted of [false, true]) {
+            for (const policy of ["prefer", "require", "disabled"]) {
+                const layout = alternate ? [...order.filter(n => n !== "image_labels"), "image_labels"] : order;
+                const fields = omitted ? layout.filter(n => !linked.includes(n)) : layout;
+                const raw = fields.map(n => original[order.indexOf(n)]).concat(policy);
+                const node = make(linked);
+                const links = node.inputs.map(input => input.link);
+                const named = { ...Object.fromEntries(linked.map(name =>
+                    [name, original[order.indexOf(name)]])), prompt: "named override" };
+                const info = { properties: { llmclient_generate_layout: 2 },
+                    inputs: linked.map((name, i) => ({ name, widget: { name }, link: 40 + i })),
+                    widgets_values: raw, widgets_values_named: named };
+                raw.forEach((value, i) => { if (node.widgets[i]) node.widgets[i].value = value; });
+                node.onConfigure(info);
+                const expected = Object.fromEntries(order.map((name, i) => [name, original[i]]));
+                expected.prompt = "named override";
+                assert.deepEqual(get(node), expected, JSON.stringify({ linked, alternate, omitted, policy }));
+                assert.deepEqual(node.inputs.map(input => input.link), links);
+                let saved = node;
+                for (let i = 0; i < 2; i++) {
+                    const reopened = make(linked);
+                    const snapshot = { properties: structuredClone(saved.properties),
+                        inputs: structuredClone(saved.inputs), widgets_values: order.map(name => get(saved)[name]) };
+                    snapshot.widgets_values.forEach((value, j) => { reopened.widgets[j].value = value; });
+                    reopened.onConfigure(snapshot);
+                    assert.deepEqual(get(reopened), expected);
+                    assert.deepEqual(reopened.inputs.map(input => input.link), links);
+                    saved = reopened;
+                }
+            }
+        }
+    }
+});
+
+test("malformed or genuinely ambiguous positional values are retained without guessing", () => {
+    const ext = extensions();
+    const names = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
+        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+    const defaults = ["", "", "default", -1, "randomize", true, "text", "", "auto", 1, false, ""];
+    for (const raw of [["bad", 1], ["sys", "prompt", "high", 7, "fixed", true,
+        "json", "schema", "local", 2, true, "prefer"]]) {
+        const node = { comfyClass: "LLMGenerate", properties: {},
+            widgets: names.map((name, i) => widget(name, defaults[i])),
+            inputs: [{ name: "sessions", widget: { name: "sessions" }, link: 91 }], setDirtyCanvas() {} };
+        ext["LLMClient.GenerateLayout"].nodeCreated(node);
+        raw.forEach((value, i) => { if (node.widgets[i]) node.widgets[i].value = value; });
+        node.onConfigure({ properties: { llmclient_generate_layout: 2 }, widgets_values: raw,
+            widgets_values_named: { prompt: "authoritative" }, inputs: structuredClone(node.inputs) });
+        assert.equal(node.widgets.find(w => w.name === "prompt").value, "authoritative");
+        assert.deepEqual(node.properties.llmclient_legacy_generate_layout.widgets_values, raw);
+        assert.equal(node.inputs[0].link, 91);
+        if (raw.length > 2) assert.equal(node.widgets.find(w => w.name === "sessions").value, "");
+        else assert.equal(node.widgets.find(w => w.name === "seed").value, -1);
+    }
+});
+
+test("full converted-widget positional placeholders do not shift following widgets", () => {
+    const ext = extensions();
+    const names = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
+        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+    const defaults = ["", "", "default", -1, "randomize", true, "text", "", "auto", 1, false, ""];
+    const raw = ["sys", "draft", null, 7, "fixed", false, "json", "schema", "local", 2, true, "saved", "require"];
+    const node = { comfyClass: "LLMGenerate", properties: {},
+        widgets: names.map((name, i) => widget(name, defaults[i])),
+        inputs: [{ name: "reasoning_effort", widget: { name: "reasoning_effort" }, link: 42 }], setDirtyCanvas() {} };
+    ext["LLMClient.GenerateLayout"].nodeCreated(node);
+    raw.forEach((value, i) => { if (node.widgets[i]) node.widgets[i].value = value; });
+    node.onConfigure({ properties: { llmclient_generate_layout: 2 }, widgets_values: raw, inputs: node.inputs });
+    assert.deepEqual(node.widgets.map(w => w.value), ["sys", "draft", "default", 7, "fixed", false,
+        "json", "schema", "local", 2, true, "saved"]);
+    assert.equal(node.inputs[0].link, 42);
+});
+
+test("monitoring controls serialize by name and legacy v2 positional data cannot shift them", () => {
+    const ext = extensions();
+    const names = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
+        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+    const defaults = ["", "", "default", -1, "randomize", true, "text", "", "auto", 1, false, ""];
+    const values = ["sys", "draft", "high", 7, "fixed", false, "json", "schema", "local", 2, true, "saved"];
+    const make = () => {
+        const node = { comfyClass: "LLMGenerate", properties: {}, inputs: [],
+            widgets: [...names.map((n, i) => widget(n, defaults[i])), widget("live_stats", true),
+                widget("console_logs", true)], setDirtyCanvas() {} };
+        ext["LLMClient.GenerateLayout"].nodeCreated(node);
+        return node;
+    };
+    const original = make(), get = (node, name) => node.widgets.find(w => w.name === name);
+    const raw = [...values, "prefer"];
+    raw.forEach((v, i) => { if (original.widgets[i]) original.widgets[i].value = v; });
+    original.onConfigure({ properties: { llmclient_generate_layout: 2 }, widgets_values: raw });
+    assert.equal(get(original, "live_stats").value, true);
+    assert.equal(get(original, "console_logs").value, true);
+    assert.equal(get(original, "live_stats").options.off, "OFF");
+    assert.equal(get(original, "console_logs").options.on, "ON");
+    get(original, "live_stats").value = false;
+    const snapshot = { properties: structuredClone(original.properties),
+        widgets_values: original.widgets.map(w => w.value) };
+    original.onSerialize(snapshot);
+    assert.equal(snapshot.widgets_values_named.live_stats, false);
+    for (const mode of ["reload", "duplicate", "paste", "undo"]) {
+        const copy = make();
+        snapshot.widgets_values.forEach((value, i) => { copy.widgets[i].value = value; });
+        copy.onConfigure(structuredClone(snapshot));
+        assert.equal(get(copy, "live_stats").value, false, mode);
+        assert.equal(get(copy, "console_logs").value, true, mode);
+        assert.deepEqual(names.map(name => get(copy, name).value), values, mode);
+        assert.ok(!copy.inputs.some(input => ["live_stats", "console_logs"].includes(input.name)));
+    }
+});

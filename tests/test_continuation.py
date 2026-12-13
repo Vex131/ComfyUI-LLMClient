@@ -15,7 +15,7 @@ from tests.test_timeouts import load_nodes
 
 
 class ContinuationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_generate_inherits_bounded_advisory_boundary_and_strict_rejects(self):
+    async def test_generate_inherits_bounded_advisory_boundary_and_ignores_legacy_policy(self):
         nodes = load_nodes()
         node = nodes["generate"].LLMGenerate
         model = {"base_url": "http://localhost", "model": "model"}
@@ -36,46 +36,60 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                                         model_config={"temperature": 0.7})
             self.assertIn("unverified (structural_prefix_matches_eviction_unknown)", second[3])
             branch = await node.execute(model, system_prompt="different", prompt="next", session=first[2])
-            self.assertIn("invalidated (structural_prefix_changed)", branch[3])
+            self.assertIn("invalidated (custom_system_prompt_changed)", branch[3])
             live = json.loads(first[2])["entry"]["live_continuation"]
             self.assertTrue(continuation.valid(live))
             self.assertNotIn("secret-key", json.dumps(live))
             self.assertNotIn("first", json.dumps(live))
-            self.assertLess(len(json.dumps(live)), 512)
-            with self.assertRaisesRegex(ValueError, "atomic fail-on-miss"):
-                await node.execute(model, cache_policy="require")
+            self.assertLess(len(json.dumps(live)), 1024)
+            inherited = await node.execute(model, prompt="next", session=first[2], cache_policy="require")
+            self.assertIn("unverified (structural_prefix_matches_eviction_unknown)", inherited[3])
+            self.assertEqual(json.loads(inherited[2])["entry"]["instructions"]["custom"], "system")
 
     def test_configuration_epoch_and_multirequest_are_conservative(self):
-        first = continuation.Scope(None, "prefer")
+        first = continuation.Scope(None)
         payload = {"model": "m", "messages": [{"role": "user", "content": "x"}],
                    "tools": [{"name": "a"}]}
         first.observe("url", "key", payload, 1)
         live = first.finish({"role": "assistant", "content": "y"}, direct=True)
         next_payload = dict(payload, messages=payload["messages"] + [
             {"role": "assistant", "content": "y"}, {"role": "user", "content": "z"}])
-        for change, reason in ((dict(next_payload, tools=[{"name": "b"}]), "request_configuration_changed"),
-                               (next_payload, "discovery_epoch_changed_or_unknown")):
-            scope = continuation.Scope(live, "prefer")
+        for change, reason in ((dict(next_payload, tools=[{"name": "b"}]), "tool_schemas_changed"),
+                               (next_payload, "provider_lifecycle_changed")):
+            scope = continuation.Scope(live)
             scope.observe("url", "key", change, 2 if change is next_payload else 1)
             self.assertEqual(scope.reason, reason)
         first.observe("url", "key", payload, 1)
         self.assertIsNone(first.finish({"role": "assistant", "content": "y"}, direct=True))
-        self.assertIsNone(continuation.Scope(live, "disabled").finish({}, direct=True))
+
+    def test_legacy_v2_boundary_remains_accepted(self):
+        payload = {"model": "m", "messages": [{"role": "user", "content": "x"}]}
+        scope = continuation.Scope(None)
+        scope.observe("url", "key", payload, 1)
+        live = scope.finish({"role": "assistant", "content": "y"}, direct=True)
+        live["version"] = 2
+        live.pop("components")
+        live["config"] = continuation._digest(["direct", {"model": "m"}])
+        self.assertTrue(continuation.valid(live))
+        resumed = continuation.Scope(live)
+        resumed.observe("url", "key", dict(payload, messages=payload["messages"] +
+                        [{"role": "assistant", "content": "y"}, {"role": "user", "content": "z"}]), 1)
+        self.assertEqual(resumed.status, "unverified")
 
     def test_actual_wire_prefix_matrix_and_bounded_scope(self):
         message = {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:one"}}]}
         payload = {"model": "m", "messages": [message], "tools": [{"name": "t"}],
                    "response_format": {"type": "json_object"}, "reasoning_effort": "low"}
-        first = continuation.Scope(None, "prefer")
+        first = continuation.Scope(None)
         first.observe("url", "key", payload, 7)
         assistant = {"role": "assistant", "content": "ok", "reasoning_content": "thought",
                      "tool_calls": [{"id": "call-one"}]}
         live = first.finish(assistant, direct=True)
         base = dict(payload, messages=[message, assistant, {"role": "user", "content": "next"}])
         changes = [
-            (dict(base, model="other"), "request_configuration_changed"),
-            (dict(base, tools=[{"name": "other"}]), "request_configuration_changed"),
-            (dict(base, response_format={"type": "text"}), "request_configuration_changed"),
+            (dict(base, model="other"), "model_identity_changed"),
+            (dict(base, tools=[{"name": "other"}]), "tool_schemas_changed"),
+            (dict(base, response_format={"type": "text"}), "structured_output_changed"),
             (dict(base, reasoning_effort="high"), "request_configuration_changed"),
             (dict(base, messages=[dict(message, content=[{"type": "image_url", "image_url": {"url": "data:two"}}]),
                                   assistant]), "structural_prefix_changed"),
@@ -83,17 +97,19 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
              "structural_prefix_changed"),
         ]
         for changed, reason in changes:
-            scope = continuation.Scope(live, "prefer")
+            scope = continuation.Scope(live)
             scope.observe("url", "key", changed, 7)
             self.assertEqual((scope.status, scope.reason), ("invalidated", reason))
             scope.observe("url", "key", base, 7)
             self.assertEqual((scope.status, scope.reason), ("invalidated", reason))
-        for url, key, mode in (("other", "key", "direct"), ("url", "other", "direct"),
-                               ("url", "key", "agent")):
-            scope = continuation.Scope(live, "prefer", mode)
+        for url, key, mode in (("other", "key", "direct"), ("url", "other", "direct")):
+            scope = continuation.Scope(live, mode)
             scope.observe(url, key, base, 7)
             self.assertEqual(scope.status, "invalidated")
-        scope = continuation.Scope(live, "prefer")
+        agent_scope = continuation.Scope(live, "agent")
+        agent_scope.observe("url", "key", base, 7)
+        self.assertEqual(agent_scope.reason, "agent_boundary_unverified")
+        scope = continuation.Scope(live)
         scope.observe("url", "key", dict(base, temperature=.5, seed=42, max_tokens=3), 7)
         self.assertEqual(scope.status, "unverified")
         self.assertNotIn(message, scope.__dict__.values())
@@ -101,10 +117,10 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
             scope.observe("url", "key", base, 7)
         self.assertEqual(scope.request_count, 2)
         self.assertIsNone(scope.boundary)
-        unknown = continuation.Scope(None, "prefer")
+        unknown = continuation.Scope(None)
         unknown.observe("url", "key", payload, None)
         unknown_live = unknown.finish(assistant, direct=True)
-        again = continuation.Scope(unknown_live, "prefer")
+        again = continuation.Scope(unknown_live)
         again.observe("url", "key", base, None)
         self.assertEqual((again.status, again.reason), ("unavailable", "discovery_epoch_unknown"))
 
@@ -149,6 +165,16 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "Invalid session envelope"):
             session_transport.unpack(encoded)
 
+    def test_session_rejects_malformed_instruction_metadata(self):
+        for value in ({"version": 2, "custom": "", "operational": "", "effective": ""},
+                      {"version": 1, "custom": "a", "operational": "", "effective": "b"},
+                      {"version": 1, "custom": "x" * 1048577, "operational": "", "effective": ""}):
+            entry = session_transport.empty()
+            entry["instructions"] = value
+            encoded = session_transport.pack(entry, {"persistent": False, "turns": [], "omitted": False})
+            with self.assertRaisesRegex(ValueError, "Invalid session envelope"):
+                session_transport.unpack(encoded)
+
     async def test_real_generate_stream_unload_and_persistent_exclusion(self):
         nodes = load_nodes()
         calls = []
@@ -184,7 +210,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                     token = execution_events._current.set(reporter)
                     try:
                         second = await nodes["generate"].LLMGenerate.execute(
-                            model, system_prompt="rules", prompt="second", session=first[2], memory=True,
+                            model, prompt="second", session=first[2], memory=True,
                             model_config={"temperature": .3})
                         self.assertIn("partial (provider_reported_current_request_cache_tokens)", second[3])
                         self.assertEqual((reporter.data["cache_status"], reporter.data["cached_input_tokens"],
@@ -209,10 +235,10 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                             model, system_prompt="rules", prompt="third", session=second[2])
                         self.assertEqual((reporter.data["cache_status"], reporter.data["cache_reason"],
                                           reporter.data["cached_input_tokens"], reporter.data["new_input_tokens"]),
-                                         ("invalidated", "discovery_epoch_changed_or_unknown", 4, 6))
+                                          ("invalidated", "provider_lifecycle_changed", 4, 6))
                     finally:
                         execution_events._current.reset(token)
-                    self.assertIn("invalidated (discovery_epoch_changed_or_unknown)", third[3])
+                    self.assertIn("invalidated (provider_lifecycle_changed)", third[3])
                     self.assertIn("Cache Read: 4", third[3])
             finally:
                 client._native_instances.pop(key, None)
@@ -284,3 +310,66 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("multiple_request_boundary", output[3])
                 self.assertNotIn("live_continuation", json.loads(output[2])["entry"])
                 self.assertEqual(json.loads(output[2])["entry"]["messages"][-1]["content"], '{"ok":true}')
+                metadata = json.loads(output[2])["entry"]["instructions"]
+                self.assertEqual(metadata["effective"], calls[0]["messages"][0]["content"])
+                self.assertEqual(metadata["protocol"], "")
+                self.assertNotIn("Correct the previous response", json.dumps(metadata))
+
+    async def test_stable_effective_schema_inheritance_over_actual_http(self):
+        nodes = load_nodes()
+        calls = []
+        async def respond(request):
+            calls.append(await request.json())
+            chunk = json.dumps({"choices": [{"delta": {"content": '{"ok":true}'}}]})
+            return web.Response(text="data: " + chunk + "\n\ndata: [DONE]\n\n",
+                                content_type="text/event-stream")
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", respond)
+        async with TestServer(app) as server:
+            with patch.object(client, "count_chat", new=AsyncMock(return_value=None)), \
+                 patch.object(client, "resolve_key", return_value=""), \
+                 patch.object(client, "ensure_vllm_awake", new=AsyncMock()):
+                model = {"base_url": str(server.make_url("/v1")), "model": "m"}
+                opts = dict(output_format="json", json_enforcement="local",
+                            json_schema='{"type":"object"}')
+                first = await nodes["generate"].LLMGenerate.execute(model, system_prompt="rules", **opts)
+                second = await nodes["generate"].LLMGenerate.execute(model, session=first[2], **opts)
+                third = await nodes["generate"].LLMGenerate.execute(model, session=second[2],
+                                                                     system_prompt="rules", **opts)
+                for result, call in zip((first, second, third), calls):
+                    meta = json.loads(result[2])["entry"]["instructions"]
+                    self.assertEqual(meta["custom"], "rules")
+                    self.assertTrue(meta["operational"])
+                    self.assertEqual(meta["effective"], call["messages"][0]["content"])
+                    self.assertEqual(meta["effective"].count(meta["operational"]), 1)
+                self.assertEqual(calls[0]["messages"][0], calls[1]["messages"][0])
+
+    async def test_agent_react_effective_metadata_and_configuration_change(self):
+        nodes = load_nodes()
+        calls = []
+        async def respond(request):
+            calls.append(await request.json())
+            chunk = json.dumps({"choices": [{"delta": {"content": '{"final":"answer"}'}}]})
+            return web.Response(text="data: " + chunk + "\n\ndata: [DONE]\n\n",
+                                content_type="text/event-stream")
+        app = web.Application()
+        app.router.add_post("/v1/chat/completions", respond)
+        async with TestServer(app) as server:
+            with patch.object(client, "count_chat", new=AsyncMock(return_value=None)), \
+                 patch.object(client, "resolve_key", return_value=""), \
+                 patch.object(client, "ensure_vllm_awake", new=AsyncMock()):
+                model = {"base_url": str(server.make_url("/v1")), "model": "m"}
+                cfg = {"tool_mode": "json", "assets_tool": False, "web_tool": True}
+                first = await nodes["generate"].LLMGenerate.execute(model, agent_config=cfg)
+                meta = json.loads(first[2])["entry"]["instructions"]
+                self.assertEqual(meta["effective"], calls[0]["messages"][0]["content"])
+                self.assertIn("plain-text tool protocol", meta["protocol"])
+                self.assertNotIn("capable agent", meta["effective"])
+                unchanged = await nodes["generate"].LLMGenerate.execute(
+                    model, session=first[2], agent_config=dict(cfg, max_iterations=5),
+                    model_config={"temperature": 0.5})
+                self.assertNotIn("invalidated", unchanged[3])
+                self.assertEqual(json.loads(unchanged[2])["entry"]["instructions"], meta)
+                second = await nodes["generate"].LLMGenerate.execute(
+                    model, session=first[2], agent_config=dict(cfg, web_tool=False))
+                self.assertIn("invalidated (agent_configuration_changed)", second[3])

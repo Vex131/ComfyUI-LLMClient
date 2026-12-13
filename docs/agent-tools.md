@@ -88,7 +88,11 @@ Generate's `session` output is a versioned canonical session envelope, populated
 even with memory off. `entry.messages` preserves retained user/assistant turns and
 completed tool exchanges, not request-only system/reference/repair messages.
 Connect it to another Generate's `session` input to continue the conversation;
-do not feed it back as prompt text. The previous JSON-array output consumers
+an empty system prompt inherits the active instruction, while a nonempty prompt
+replaces it. Each node's current mode, configuration and tool authorization remain
+independent. Automatic cache continuity is best-effort, not an authorization
+grant or a guarantee of reuse. Do not feed the envelope back as prompt text.
+The previous JSON-array output consumers
 must migrate to `entry.messages`. See [session format and conflicts](context-and-memory.md#snapshots-conflicts-and-output-format).
 
 Example prompts:

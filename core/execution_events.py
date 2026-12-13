@@ -2,14 +2,36 @@
 import asyncio
 import contextvars
 import functools
+import inspect
+import logging
 import math
+import re
 import threading
 import time
 import uuid
+from urllib.parse import urlsplit
 from .token_estimation import StreamingTokenEstimator
 
 EVENT = "llmclient-execution"
 _current = contextvars.ContextVar("llmclient_execution_reporter", default=None)
+_log = logging.getLogger(__name__)
+
+
+def _label(value, limit=96):
+    """Bound public identities; never pass request/error payloads here."""
+    return re.sub(r"[^a-zA-Z0-9_.:/ -]", "_", str(value))[:limit]
+
+
+def _headless_identity(args):
+    try:
+        from comfy_execution.utils import get_executing_context
+        context = get_executing_context()
+        if context:
+            return str(context.prompt_id), str(context.node_id)
+    except Exception:
+        pass
+    hidden = getattr(args[0], "hidden", None) if args else None
+    return "", _label(getattr(hidden, "unique_id", "?"), 32)
 
 
 def current():
@@ -23,7 +45,17 @@ def stage(name, **fields):
 def call(method, *args, **kwargs):
     try:
         reporter = current()
-        if reporter:
+        if reporter and not getattr(reporter, "console_logs", True) and method in (
+                "generation_start", "instructions", "memory_committed", "compaction_finished",
+                "final_statistics", "tool_completed"):
+            return
+        if reporter and not getattr(reporter, "live_stats", True) and not getattr(reporter, "console_logs", True):
+            if method != "stage" or not args or args[0] not in ("completed", "cancelled", "failed"):
+                return
+        if reporter and (getattr(reporter, "live_stats", True) or
+                         method in ("generation_start", "instructions", "memory_committed",
+                                    "compaction_finished", "final_statistics", "tool_completed",
+                                    "stage", "cache_status", "request_start", "request_end", "chunk")):
             getattr(reporter, method)(*args, **kwargs)
     except Exception:
         pass
@@ -49,7 +81,8 @@ def _owner():
 
 
 class Reporter:
-    def __init__(self, server, sid, prompt_id, node_id):
+    def __init__(self, server, sid, prompt_id, node_id, live_stats=True, console_logs=True):
+        self.live_stats, self.console_logs = live_stats, console_logs
         self.server, self.sid = server, sid
         self.started = time.monotonic()
         self.last_emit = 0
@@ -66,6 +99,15 @@ class Reporter:
         self.active = None
         self.next_kind = None
         self.terminal = False
+        self.log_started = False
+        self.log_first = False
+        self.log_processing = False
+        self.log_compacting = False
+        self.log_warning = False
+        self.log_cache = None
+        self.log_progress_at = self.started
+        self.log_memory = "not committed"
+        self.log_summary = None
         self.data = dict(version=1, prompt_id=prompt_id, node_id=node_id,
                          execution_id=str(uuid.uuid4()), sequence=0, stage="preparing",
                          execution_started_ms=self.started * 1000,
@@ -78,11 +120,83 @@ class Reporter:
                          context_label=None, current_request_generated_tokens=None,
                          cache_status="unknown", cache_reason=None, cached_input_tokens=None,
                          new_input_tokens=None, cache_hit_percent=None,
-                         prompt_processing_ms=None, time_to_first_token_ms=None)
+                          prompt_processing_ms=None, time_to_first_token_ms=None)
+
+    def log(self, level, message, *args):
+        if not self.console_logs and level < logging.ERROR:
+            return
+        _log.log(level, "[LLMClient #%s %s] " + message,
+                 _label(self.data["node_id"], 32), self.data["execution_id"][:8], *args)
+
+    def generation_start(self, mode, model, provider, inherited, memory):
+        if not self.console_logs:
+            return
+        if self.log_started:
+            return
+        self.log_started = True
+        if isinstance(provider, str) and "://" in provider:
+            try:
+                provider = urlsplit(provider).hostname or "provider"
+            except ValueError:
+                provider = "provider"
+        # Provider is a display identity, not a credential-bearing endpoint.
+        self.log(logging.INFO, "Generation started | %s | Model %s | Provider %s | %s session | Memory %s",
+                 _label(mode, 16), _label(model), _label(provider, 48),
+                 "Inherited" if inherited else "Independent", "ON" if memory else "OFF")
+        self.log_memory = "pending" if memory else "OFF"
+
+    def instructions(self, outcome):
+        if not self.console_logs:
+            return
+        messages = {
+            "inherited": "System instructions inherited",
+            "unchanged": "System instructions unchanged",
+            "established": "System instructions established",
+            "empty": "No custom system instructions",
+        }
+        if outcome == "replaced":
+            self.log_warning = True
+            self.log(logging.WARNING, "System prompt changed. Previous cached prefix is incompatible. "
+                     "Continuing generation; context reprocessing may be required.")
+        elif outcome in messages:
+            self.log(logging.INFO, messages[outcome])
+
+    def memory_committed(self):
+        self.log_memory = "committed"
+        self.log(logging.INFO, "Persistent memory commit completed")
+
+    def compaction_finished(self, accepted):
+        if self.log_compacting:
+            self.log_compacting = False
+            self.log(logging.INFO, "Context compaction completed | %s",
+                     "checkpoint accepted" if accepted else "original context retained")
+
+    def final_statistics(self, summary):
+        # Already formatted by RunStats, from the same accounting as node stats.
+        self.log_summary = summary
+
+    def tool_completed(self, name, outcome, duration):
+        if outcome not in ("ok", "returned", "resource_limit", "invalid_arguments",
+                           "execution_failure", "cancelled", "unavailable", "disabled", "unknown"):
+            return
+        self.log(logging.INFO, "Tool %s completed | %s | %.3fs",
+                 _label(name, 64), outcome, duration)
+
+    def _progress(self):
+        if not self.console_logs or not _log.isEnabledFor(logging.DEBUG):
+            return
+        now = time.monotonic()
+        if now - self.log_progress_at >= 10:
+            self.log_progress_at = now
+            self.log(logging.DEBUG, "Progress | %s | Input %s (%s) | Output %s (%s) | Requests %s",
+                     self.data["stage"], self.data["input_tokens"], self.data["input_token_source"],
+                     self.data["generated_tokens"], self.data["token_count_source"], self.data["request_index"])
 
     def emit(self, force=False):
         try:
-            if self.terminal:
+            if self.terminal or self.server is None:
+                return
+            if not self.live_stats and self.data["stage"] not in ("completed", "failed", "cancelled"):
                 return
             now = time.monotonic()
             if not force and now - self.last_emit < .25:
@@ -97,7 +211,11 @@ class Reporter:
             self.data["sequence"] += 1
             self.data["elapsed_ms"] = max(0, int((now - self.started) * 1000))
             with self.lock:
-                self.pending = dict(self.data)
+                self.pending = (dict(self.data) if self.live_stats else {
+                    key: self.data[key] for key in ("version", "prompt_id", "node_id", "execution_id",
+                                                     "sequence", "stage", "execution_started_ms", "elapsed_ms")})
+                if not self.live_stats:
+                    self.pending.update(live_stats=False, console_logs=self.console_logs)
                 if not self.scheduled:
                     self.scheduled = True
                     self.server.loop.call_soon_threadsafe(self._schedule)
@@ -145,6 +263,23 @@ class Reporter:
             updated = dict(stage=name, tool_name=None)
             updated.update(fields)
             changed = any(self.data.get(key) != value for key, value in updated.items())
+            if self.console_logs and name == "compacting" and not self.log_compacting:
+                self.log_compacting = True
+                self.log(logging.INFO, "Context compaction started")
+            if self.console_logs and name in ("waiting_prompt", "prefill") and not self.log_processing:
+                self.log_processing = True
+                self.log(logging.INFO, "Input context processing")
+            if (self.console_logs and name in ("reasoning", "response", "tool_call") and not self.log_first
+                    and self.active and self.active["kind"] != "compaction"):
+                self.log_first = True
+                self.log(logging.INFO, "First token received | %.3fs", time.monotonic() - self.started)
+            if name == "completed" and self.console_logs:
+                self.log(logging.INFO, "Completed | Duration %.3fs | %s | Continuation %s | Memory %s",
+                         time.monotonic() - self.started, self.log_summary or "Statistics unavailable",
+                         self.data["cache_status"], self.log_memory)
+            elif name in ("failed", "cancelled"):
+                self.log(logging.ERROR if name == "failed" else logging.INFO,
+                         "Generation %s | Memory %s", name, self.log_memory)
             if changed:
                 self.data.update(updated)
                 if name not in ("reasoning", "response", "tool_call"):
@@ -239,9 +374,38 @@ class Reporter:
 
     def cache_status(self, status, reason):
         if (not self.terminal and status in ("available", "reused", "partial", "miss", "invalidated",
-                                             "restored", "unavailable", "unknown", "unverified", "disabled")
+                                             "restored", "unavailable", "unknown", "unverified")
                 and isinstance(reason, str) and len(reason) <= 240):
             self.data.update(cache_status=status, cache_reason=reason)
+            if self.console_logs and status == "invalidated" and not self.log_warning:
+                self.log_warning = True
+                # Only known codes are printable. Never log arbitrary provider strings.
+                reasons = {
+                    "provider_identity_changed": "Provider identity changed",
+                    "model_identity_changed": "Model identity changed",
+                    "request_configuration_changed": "Effective request configuration changed",
+                    "agent_configuration_changed": "Agent configuration changed the effective request",
+                    "tool_schemas_changed": "Available tool schemas changed",
+                    "tool_protocol_changed": "Tool protocol changed",
+                    "mode_representation_changed": "Direct/Agent representation changed",
+                    "structured_output_changed": "Structured-output configuration changed",
+                    "discovery_epoch_changed_or_unknown": "Provider lifecycle changed or unavailable",
+                    "provider_lifecycle_changed": "Provider lifecycle changed",
+                    "structural_prefix_changed": "Historical request prefix changed",
+                    "custom_system_prompt_changed": "Custom system prompt changed",
+                    "effective_system_instructions_changed": "Effective system instructions changed",
+                }
+                self.log(logging.WARNING, "%s. Cache reuse may be reduced; continuing generation; "
+                         "context reprocessing may be required.",
+                         reasons.get(reason, "Continuation representation changed"))
+            elif self.console_logs and status == "miss" and self.log_cache != "miss":
+                self.log(logging.WARNING, "Provider reported zero cached input tokens; "
+                         "this does not confirm cache eviction. No cache-miss retry.")
+            elif self.console_logs and status in ("partial", "reused") and self.log_cache != status:
+                self.log(logging.INFO, "Provider measured cache reuse | %s", status)
+            elif self.console_logs and status == "unavailable" and self.log_cache != status:
+                self.log(logging.INFO, "Previous inference cache could not be verified; continuing normally")
+            self.log_cache = status
             self.emit()
 
     def cache_usage(self, cached, new, total):
@@ -269,6 +433,15 @@ class Reporter:
     def request_start(self, native_count=None, estimate=None, capacity=None):
         try:
             if self.terminal:
+                return
+            if not self.live_stats:
+                self.active = {"kind": self.next_kind or "generation", "phase": None}
+                self.data["request_index"] += 1
+                self.data["request_kind"] = self.active["kind"]
+                self.data.update(input_tokens=None, input_token_source=None, generated_tokens=None,
+                                 token_count_source="characters")
+                self.next_kind = None
+                self.stage("waiting_prompt")
                 return
             previous_stage = self.data["stage"]
             self.request_end()
@@ -310,6 +483,9 @@ class Reporter:
         try:
             if self.terminal or not self.active:
                 return
+            if not self.live_stats:
+                self.active = None
+                return
             active, self.active = self.active, None
             self.completed_characters += active["characters"]
             value, source = self._contribution(active)
@@ -331,6 +507,31 @@ class Reporter:
     def chunk(self, chunk, usage, usage_updated=True):
         try:
             if self.terminal or not self.active:
+                return
+            if self.server is None or not self.live_stats:
+                # Headless logging needs no second streaming token estimate.
+                # Use only usage already normalized by RunStats.
+                usage = usage or {}
+                for field, source in (("prompt_tokens", "input_tokens"),
+                                      ("completion_tokens", "generated_tokens")):
+                    value = usage.get(field)
+                    if type(value) is int and 0 <= value <= 10**12:
+                        self.data[source] = value
+                        self.data["input_token_source" if field == "prompt_tokens"
+                                  else "token_count_source"] = "reported"
+                choices = chunk.get("choices") or []
+                delta = (choices[0].get("delta") or {}) if choices else {}
+                phase = ("response" if delta.get("content") else
+                         "reasoning" if delta.get("reasoning_content") or delta.get("reasoning") else
+                         "tool_call" if any((item.get("function") or {}).get(key)
+                                            for item in delta.get("tool_calls") or []
+                                            for key in ("name", "arguments")) else None)
+                if (self.active["phase"] in ("response", "tool_call") and phase == "reasoning"):
+                    phase = self.active["phase"]
+                if phase and phase != self.active["phase"]:
+                    self.active["phase"] = phase
+                    self.stage(phase)
+                self._progress()
                 return
             request = self.active
             before = (self.data["generated_tokens"], self.data["input_tokens"],
@@ -438,18 +639,26 @@ class Reporter:
                       self.data["token_count_source"])
             if next_stage or after != before:
                 self.emit()
+            self._progress()
         except Exception:
             pass
 
 
 def tracked(func):
+    signature = inspect.signature(func)
     @functools.wraps(func)
     async def wrapper(*args, **kwargs):
+        if current() is not None:
+            return await func(*args, **kwargs)
         token = None
         try:
+            bound = signature.bind_partial(*args, **kwargs)
+            live_stats = bound.arguments.get("live_stats", True)
+            console_logs = bound.arguments.get("console_logs", True)
             owner = _owner()
-            reporter = Reporter(*owner) if owner else None
-            token = _current.set(reporter) if reporter else None
+            identity = owner if owner else (None, None, *_headless_identity(args))
+            reporter = Reporter(*identity, live_stats=live_stats, console_logs=console_logs)
+            token = _current.set(reporter)
             if reporter:
                 reporter.emit(True)
         except Exception:

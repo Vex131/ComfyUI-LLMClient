@@ -1,5 +1,10 @@
 # Session continuity correction report
 
+> Historical evidence from the earlier correction. The selectable policy and
+> repeated downstream system-prompt configuration described below are retired;
+> see `automatic-session-continuity-report.md` for current automatic behavior.
+> Historical measurements and restart observations are not current-host evidence.
+
 Date: 2026-12-12. **Corrections implemented; bounded Strata live reuse passes.
 Overall acceptance remains partial for the limitations below.**
 The original session-inheritance implementation was already staged. Corrections

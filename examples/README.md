@@ -35,8 +35,9 @@ The image-review recipe uses one stable system instruction and identical JSON
 guidance across WRITE, REVIEW and CORRECT stages. The shared system explicitly
 defines those operations; user messages select the next operation. This preserves
 a structurally compatible historical prefix without claiming that user-stage
-requests have system-instruction authority. `cache_policy=prefer` requests
-best-effort continuity; only provider metrics confirm actual reuse. Changing
+requests have system-instruction authority. Downstream empty system prompts
+inherit the first instruction. Continuity is automatic and best-effort; only
+provider metrics confirm actual reuse. Changing
 system roles, tools, schema, reasoning projection or compacted context can
 invalidate it. Do not use this recipe unchanged if each stage requires a genuinely
 different system-level policy.

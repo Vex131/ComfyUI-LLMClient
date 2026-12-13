@@ -8,7 +8,7 @@ from comfy_api.latest import ComfyAPISync, io
 
 from ... import config
 from ...providers import client
-from .. import context, stats, memory as conversation_memory, execution_events
+from .. import context, stats, memory as conversation_memory, execution_events, instructions
 from ..workflow import context as wc
 from ...services import assets, documents, images, structured_output
 from ..agent import engine as agent, policy
@@ -27,8 +27,9 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     schema_checkpoint_compatible = not entry or entry.get("chat_schema_signature") == schema_signature
 
     messages = []
-    if schema:
-        system_prompt = (system_prompt + "\n\n" if system_prompt else "") + schema.guidance()
+    operational = instructions.suffix(system_prompt, schema.guidance() if schema else "")
+    instruction_metadata = instructions.build(system_prompt, operational)
+    system_prompt += operational
     if system_prompt:
         messages.append({"role": "system", "content": system_prompt})
     history_compactable, aware, historical = (prepared_run.history_compactable,
@@ -183,6 +184,8 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     comfy.model_management.throw_exception_if_processing_interrupted()
     execution_events.stage("finalizing")
     if entry is not None:
+        if session_output:
+            entry["instructions"] = instruction_metadata
         entry["chat_schema_signature"] = schema_signature
         if compactor is not None:
             entry["context_checkpoint"] = compactor.checkpoint

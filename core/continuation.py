@@ -27,9 +27,20 @@ def _step(previous, message):
 
 
 def valid(value):
-    if not isinstance(value, dict) or set(value) != {"version", "identity", "config", "prefix", "count", "epoch"}:
+    if not isinstance(value, dict):
         return False
-    return (type(value["version"]) is int and value["version"] in (1, 2)
+    fields = {"version", "identity", "config", "prefix", "count", "epoch"}
+    if value.get("version") == 3:
+        fields.add("components")
+    if set(value) != fields:
+        return False
+    components = value.get("components")
+    if value["version"] == 3 and (not isinstance(components, dict)
+            or set(components) != {"model", "tools", "format", "reasoning", "system"}
+            or any(not isinstance(v, str) or len(v) != 64
+                   or any(c not in "0123456789abcdef" for c in v) for v in components.values())):
+        return False
+    return (type(value["version"]) is int and value["version"] in (1, 2, 3)
             and all(isinstance(value[k], str) and len(value[k]) == 64
                     and all(c in "0123456789abcdef" for c in value[k])
                     for k in ("identity", "config", "prefix"))
@@ -40,23 +51,28 @@ def valid(value):
 
 
 class Scope:
-    def __init__(self, prior, policy, mode="direct"):
+    def __init__(self, prior, mode="direct"):
         self.prior = prior if valid(prior) else None
-        self.policy = policy
         self.mode = mode
         self.request_count = 0
         self.boundary = None
-        self.status = "disabled" if policy == "disabled" else "unavailable"
-        self.reason = "tracking_disabled" if policy == "disabled" else "no_prior_boundary"
+        self.status = "unavailable"
+        self.reason = "no_prior_boundary"
 
     def observe(self, url, key, body, epoch):
-        if self.policy == "disabled":
-            return
         messages = body.get("messages")
         if not isinstance(messages, list):
             return
         identity = _digest([url, key])
-        config = _digest([self.mode, {k: v for k, v in body.items() if k not in _IGNORED}])
+        config_body = {k: v for k, v in body.items() if k not in _IGNORED}
+        config = _digest(config_body)
+        components = {
+            "model": _digest(body.get("model")),
+            "tools": _digest([body.get("tools"), body.get("tool_choice")]),
+            "format": _digest(body.get("response_format")),
+            "reasoning": _digest(body.get("reasoning_effort")),
+            "system": _digest(messages[0] if messages and messages[0].get("role") == "system" else None),
+        }
         epoch_hash = _digest(epoch) if epoch is not None else None
         prior = self.prior
         invalidation = (self.status, self.reason) if self.status == "invalidated" else None
@@ -67,12 +83,24 @@ class Scope:
             if prior and index == prior["count"]:
                 prior_prefix = prefix
         if prior:
-            if prior["version"] != 2:
+            if prior["version"] not in (2, 3):
                 self.status, self.reason = "invalidated", "boundary_version_changed"
-            elif prior["identity"] != identity or prior["config"] != config:
+            elif prior["identity"] != identity:
+                self.status, self.reason = "invalidated", "provider_identity_changed"
+            elif prior["version"] == 3 and prior["components"]["model"] != components["model"]:
+                self.status, self.reason = "invalidated", "model_identity_changed"
+            elif prior["version"] == 3 and prior["components"]["tools"] != components["tools"]:
+                self.status, self.reason = "invalidated", "tool_schemas_changed"
+            elif prior["version"] == 3 and prior["components"]["format"] != components["format"]:
+                self.status, self.reason = "invalidated", "structured_output_changed"
+            elif prior["version"] == 3 and prior["components"]["reasoning"] != components["reasoning"]:
                 self.status, self.reason = "invalidated", "request_configuration_changed"
-            elif prior["epoch"] is not None and epoch_hash != prior["epoch"]:
-                self.status, self.reason = "invalidated", "discovery_epoch_changed_or_unknown"
+            elif prior["version"] == 3 and prior["components"]["system"] != components["system"]:
+                self.status, self.reason = "invalidated", "effective_system_instructions_changed"
+            elif prior["config"] != (config if prior["version"] == 3 else _digest([self.mode, config_body])):
+                self.status, self.reason = "invalidated", "request_configuration_changed"
+            elif prior["epoch"] is not None and epoch_hash is not None and epoch_hash != prior["epoch"]:
+                self.status, self.reason = "invalidated", "provider_lifecycle_changed"
             elif prior_prefix != prior["prefix"]:
                 self.status, self.reason = "invalidated", "structural_prefix_changed"
             elif prior["epoch"] is None or epoch_hash is None:
@@ -82,7 +110,7 @@ class Scope:
         if invalidation:
             self.status, self.reason = invalidation
         self.request_count = min(2, self.request_count + 1)
-        self.boundary = ((identity, config, prefix, len(messages), epoch_hash)
+        self.boundary = ((identity, config, prefix, len(messages), epoch_hash, components)
                          if self.request_count == 1 and len(messages) < 1000000 else None)
         if self.request_count > 1 and self.status != "invalidated":
             self.status, self.reason = "unavailable", "multiple_request_boundary"
@@ -93,10 +121,10 @@ class Scope:
         # Repair, compaction, fallback and agent intermediate requests may not
         # correspond to the canonical next conversation representation. Even
         # a single-request candidate is checked against the next actual payload.
-        if self.policy == "disabled" or not direct or self.request_count != 1 or self.boundary is None:
+        if not direct or self.request_count != 1 or self.boundary is None:
             return None
-        identity, config, prefix, count, epoch = self.boundary
-        return {"version": 2, "identity": identity, "config": config,
+        identity, config, prefix, count, epoch, components = self.boundary
+        return {"version": 3, "identity": identity, "config": config, "components": components,
                 "prefix": _step(prefix, assistant), "count": count + 1, "epoch": epoch}
 
 
@@ -114,3 +142,9 @@ def observe(url, key, body, epoch):
     if scope is not None:
         scope.observe(url, key, body, epoch)
     return scope
+
+
+def invalidate(reason):
+    scope = _current.get()
+    if scope is not None and scope.status != "invalidated":
+        scope.status, scope.reason = "invalidated", reason

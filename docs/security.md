@@ -79,7 +79,11 @@ authority nor guaranteed cache residency. Unknown engines do not receive invente
 continuation parameters. No current adapter promises atomic fail-on-cache-miss,
 cache preservation across unloading, or safe arbitrary provider/model migration.
 Changed system instructions retain their authority even when that loses cache
-reuse; they are never silently demoted to ordinary user content.
+reuse; they are never silently demoted to ordinary user content. An empty system
+prompt on a connected session inherits the active instruction; a nonempty one
+replaces it. Cache fallback alone does not fail generation. INFO lifecycle and
+WARNING incompatibility logs and rate-limited DEBUG progress do not expose prompts,
+credentials or raw session content.
 
 Generate without **LLM Agent Config** uses direct generation: it does not enter
 the tool registry, advertise tools, or receive current tool grants. Connecting

@@ -1,5 +1,13 @@
 # Context and conversation memory
 
+Monitoring is independent of continuity: Generate's **Live stats** and **Logs**
+preferences do not change memory eligibility, signed session inheritance,
+effective instructions or automatic provider KV-cache tracking. With both OFF,
+normal context enforcement and final `stats` remain active. Prompt-cache counts
+describe the current/latest provider request, while continuation status describes
+the tracked inherited boundary; neither is the memory ON/OFF state. See
+`execution-status.md`.
+
 This guide describes context accounting, compaction and persisted conversations
 for Generate in direct or configured-agent mode. The provider determines actual request usage and capacity;
 local estimates are planning aids, not a universal tokenizer or certified
@@ -146,8 +154,11 @@ planning ceiling, not a guarantee that provider output fits.
 Connect one Generate node's **session** output (slot 2, STRING) to another's
 optional **session** input. This transfers canonical retained conversation state,
 not prompt text. The receiving node adds its own prompt and successful answer.
-Its own system instructions, model, output format, tools and permissions remain
-authoritative. Historical completed tools are not executed again. Agent history
+An empty downstream system prompt inherits the active custom instructions; an
+identical prompt leaves them unchanged, and a different prompt replaces them.
+Connected prompt inputs take precedence over local editors. The receiving node's
+model, output format, tools and permissions remain authoritative; Agent mode is
+never enabled by an upstream connection. Historical completed tools are not executed again. Agent history
 is preserved canonically, with request-only projection for direct providers.
 
 **Session connections control continuity; memory controls persistence.**
@@ -158,6 +169,19 @@ is preserved canonically, with request-only projection for direct providers.
 | ON | OFF | Both turns appear in the output; only the first is saved. |
 | OFF | ON | The second node promotes the temporary history and saves both turns. |
 | ON | ON | Both turns append to the first node's persistent identity. |
+
+Temporary instruction changes follow the active session even with memory OFF.
+They do not write persistent storage. If a later memory-ON node successfully
+saves a turn using those instructions, it stores the current instruction
+representation with that saved turn. In ON → OFF → ON, the intermediate turn
+remains omitted from storage, and its active-history checkpoints/usage anchors
+are not saved as though the omitted messages were present. Persistent identity,
+instruction provenance and provider cache state are separate.
+
+Without a connected session, loading an existing persistent selection retains
+the prior standalone behavior: an empty local system prompt does not implicitly
+activate instructions from stored run metadata. Legacy saved conversations
+without instruction metadata remain usable.
 
 The first memory-enabled node establishes persistence using its local selector,
 unless an established identity arrives through the socket. Inherited persistent
@@ -248,16 +272,10 @@ KV tensors, credentials, a duplicate transcript or a provider connection. Live
 descriptors are not written to durable memory. Promotion or a persistent session
 name does not itself change the inference prefix.
 
-Generate's advanced `cache_policy` has three values:
-
-* **prefer** (default): preserve the actual compatible outbound prefix and use
-  ordinary provider automatic caching. Report compatibility and measured cache
-  results separately; eviction and external workloads remain possible.
-* **require**: reject before generation unless an implemented provider contract
-  offers an atomic cache-required operation. No current adapter has a verified
-  such guarantee, so this option currently rejects rather than risking full prefill.
-* **disabled**: do not manage explicit live continuation descriptors. Canonical
-  inheritance remains; the provider may still automatically reuse prefixes.
+Continuity is automatic and best-effort, including when memory is off; old
+`cache_policy` values are ignored. No cache miss or incompatibility alone fails
+generation. Compatibility and measured results are separate: eviction, unsupported
+providers and external workloads can prevent reuse, and no physical reuse is guaranteed.
 
 Request comparison covers the actual outbound message representation and
 prefix-affecting configuration, including tools, reasoning and structured output.
@@ -268,18 +286,19 @@ metrics remain unknown; expert-cache hits are never substituted for prompt-cache
 hits. Context utilization still includes cached history, and downstream statistics
 never import upstream execution totals.
 
-Use a stable system prefix, tool representation and JSON guidance across stages
-where the application permits it. The image-review recipe deliberately defines
-all stages in one shared system instruction and requests a stage in each new user
-message. This is not equivalent to changing a system role. If a receiving node
-requires different leading system instructions, those instructions remain
-authoritative and the changed prefix is reported as incompatible. The extension
+With a connected session, an empty system prompt inherits the active instruction;
+a nonempty prompt replaces it. Without a connected session an empty prompt remains
+empty. Use stable tool representation and JSON guidance where appropriate. The
+image-review recipe defines all stages in its first system instruction and requests
+a stage in each new user message. If a receiving node supplies different system
+instructions, those instructions remain authoritative even if reuse is lost. The extension
 does not silently downgrade system instructions to user text or retain obsolete
 upstream authority. No provider-independent later-system/developer transition is
 assumed.
 
 Direct/Agent transitions retain canonical conversation and current tool
-authorization. Added/removed schemas, projected tool history, reasoning conversion,
+authorization; each node's current mode and configuration remain independent.
+Added/removed schemas, projected tool history, reasoning conversion,
 repair requests, finalization and compaction can make the provider representation
 incompatible. Rejected answers and request-only instructions are not retained
 merely to chase cache hits. A new compacted request establishes a new boundary;
@@ -299,6 +318,10 @@ observable before dispatch; best-effort status is not a guarantee against them.
 No cache-miss retry, server restart, global cache clear or slot-save operation is
 automatically introduced. See the correction report for provider-version evidence
 and the exact live qualification status.
+
+Lifecycle logging uses INFO, known incompatibilities use WARNING, and DEBUG
+progress is rate-limited to at most once per ten seconds. Logs do not include
+prompts, credentials or raw session content.
 
 ### Session operations and commit semantics
 

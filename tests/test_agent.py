@@ -38,6 +38,19 @@ def tool_call_chunks(name, arguments, call_id="call_1", content="working"):
 
 
 class ChatTurnTests(unittest.TestCase):
+    def test_budget_finalization_instruction_is_not_canonical(self):
+        async def run():
+            messages = [{"role": "system", "content": "s"}, {"role": "user", "content": "q"}]
+            calls = [("", "", [{"id": "id", "name": "visible", "arguments": "{}"}]),
+                     ("done", "", [])]
+            async def dispatch(*args):
+                return "result"
+            with patch.object(agent, "chat_turn", side_effect=calls):
+                result = await agent.run_loop(None, "", "", "m", messages, max_iterations=1,
+                    registered_tools=agent.tool_schemas(["visible"]), dispatcher=dispatch, tool_mode="native")
+            self.assertEqual(result["final"], "done")
+            self.assertNotIn("Iteration budget exhausted", json.dumps(result["messages"]))
+        asyncio.run(run())
     def test_overflow_recovery_does_not_repeat_completed_tool(self):
         from providers.client import ContextOverflowError
 

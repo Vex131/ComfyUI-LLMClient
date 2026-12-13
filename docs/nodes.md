@@ -24,10 +24,10 @@ now a versioned object (`entry.messages`, not the former request-message array).
 See [session combinations, conflicts and migration](context-and-memory.md#connecting-generate-sessions).
 Generate output caching is conservatively disabled, including fixed seeds, to
 keep inherited snapshots and persistent revisions correct.
-The optional advanced `cache_policy` defaults to `prefer`; `require` rejects when
-no atomic cache-required provider contract is implemented, and `disabled` omits
-explicit live-continuation management without disabling provider automatic
-caching. These controls do not change memory persistence. Pending inheritance
+Provider-cache continuity is automatic and best-effort, including with memory
+off. Legacy `cache_policy` values are ignored. A connected session with an empty
+system prompt inherits its prior system instruction; a nonempty one replaces it.
+Cache incompatibility never by itself fails generation. Pending inheritance
 through opaque STRING sources leaves a clearly labeled editable fallback target
 when memory is enabled; runtime persistent identity overrides it.
 

@@ -14,7 +14,7 @@ from aiohttp.test_utils import TestServer
 
 from providers import agent, client, context, memory, rag, stats, workflow_context
 from core.agent import policy
-from core import execution_events, session_transport, continuation
+from core import execution_events, session_transport, continuation, instructions
 import tools
 from services import images, structured_output
 
@@ -53,6 +53,7 @@ def load_nodes():
     modules["timeout_test.core"].memory = memory
     modules["timeout_test.core"].session_transport = session_transport
     modules["timeout_test.core"].continuation = continuation
+    modules["timeout_test.core"].instructions = instructions
     modules["timeout_test.core.workflow"].context = workflow_context
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
     modules["timeout_test.services"].documents = rag
@@ -117,10 +118,13 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                                    agent_config={"assets_tool": enabled, "system_prompt": "Custom purpose"})
                 messages = loop.call_args.args[4]
                 tools = [item["function"]["name"] for item in loop.call_args.kwargs["registered_tools"]]
-                self.assertTrue(messages[0]["content"].startswith("Custom purpose"))
-                self.assertEqual(nodes["agent"].ASSET_SYSTEM in messages[0]["content"], enabled)
+                self.assertEqual(messages[0]["content"], "Custom purpose")
                 self.assertEqual("search_local_models" in tools, enabled)
                 self.assertEqual("get_model_details" in tools, enabled)
+                if enabled:
+                    descriptions = {s["function"]["name"]: s["function"]["description"]
+                                    for s in loop.call_args.kwargs["registered_tools"]}
+                    self.assertIn("untrusted", descriptions["search_local_models"])
 
     def test_agent_config_defaults_local_web_off_for_old_calls(self):
         def field(name, **kwargs):

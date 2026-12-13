@@ -342,7 +342,9 @@ class Compactor:
                 getattr(original_count, "provenance", None) == "provider-native"):
             compacted_count, original_count = self.estimate(compacted, tools), self.estimate(view, tools)
         if compacted_count >= original_count:
+            execution_events.call("compaction_finished", False)
             return view
         self.checkpoint = candidate_checkpoint
+        execution_events.call("compaction_finished", True)
         execution_events.call("context_input", compacted_count, self.max_context)
         return compacted

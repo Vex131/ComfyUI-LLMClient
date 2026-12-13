@@ -23,7 +23,7 @@ def benchmark():
                         {"role": "user", "content": content}]
             assistant = {"role": "assistant", "content": "OK"}
             payload = {"model": "fixture", "messages": messages}
-            initial = continuation.Scope(None, "prefer")
+            initial = continuation.Scope(None)
             initial.observe("http://fixture/v1/chat/completions", "", payload, 1)
             live = initial.finish(assistant, direct=True)
             entry = session_transport.empty()
@@ -38,7 +38,7 @@ def benchmark():
                 unpacked, _ = session_transport.unpack(packed)
                 transport.append(1000 * (time.perf_counter() - start))
                 start = time.perf_counter()
-                scope = continuation.Scope(unpacked["live_continuation"], "prefer")
+                scope = continuation.Scope(unpacked["live_continuation"])
                 scope.observe("http://fixture/v1/chat/completions", "", following, 1)
                 assert scope.status == "unverified"
                 observe.append(1000 * (time.perf_counter() - start))

@@ -1,8 +1,9 @@
 """Unified direct and tool-enabled LLM generation node."""
 from comfy_api.latest import io
 
-from ..core import context, memory, stats, execution_events, session_transport, continuation
+from ..core import context, memory, stats, execution_events, session_transport, continuation, instructions
 from ..core.generation import agent, direct, preparation
+from urllib.parse import urlsplit
 from ..services import structured_output
 from .agent_config import LLMAgentConfigType
 from .config import LLMModelConfigType
@@ -43,10 +44,8 @@ class LLMGenerate(io.ComfyNode):
                 io.Int.Input("json_retries", default=1, min=0, max=3),
                 io.Boolean.Input("memory", default=False),
                 io.String.Input("sessions", default="", advanced=True),
-                io.Combo.Input("cache_policy", options=["prefer", "require", "disabled"], default="prefer",
-                               advanced=True, optional=True,
-                               tooltip="Prefer tracks best-effort continuity; require rejects without an atomic guarantee. "
-                                       "Disabled stops tracking, not provider-side automatic caching."),
+                io.Boolean.Input("live_stats", default=True, optional=True, socketless=True),
+                io.Boolean.Input("console_logs", default=True, optional=True, socketless=True),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[io.String.Output("output"), io.String.Output("reasoning"),
@@ -59,11 +58,10 @@ class LLMGenerate(io.ComfyNode):
                       system_prompt="", prompt="", image=None, files=None, output_format="text",
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
-                      system_prompt_input=None, prompt_input=None, session=None, cache_policy="prefer"):
-        if cache_policy not in ("prefer", "require", "disabled"):
-            raise ValueError("Invalid cache policy.")
-        if cache_policy == "require":
-            raise ValueError("Required cache reuse is unavailable: this provider has no verified atomic fail-on-miss guarantee.")
+                      system_prompt_input=None, prompt_input=None, session=None,
+                      live_stats=True, console_logs=True, **legacy):
+        if set(legacy) - {"cache_policy"}:
+            raise TypeError("Unexpected Generate inputs: " + ", ".join(sorted(set(legacy) - {"cache_policy"})))
         inherited = session is not None
         if inherited:
             inherited_entry, provenance = session_transport.unpack(session)
@@ -77,9 +75,27 @@ class LLMGenerate(io.ComfyNode):
             prompt = prompt_input
         if agent_config is not None and not isinstance(agent_config, dict):
             raise ValueError("Invalid LLM Agent Config.")
+        prior_instructions = inherited_entry.get("instructions") if inherited else None
+        prior_custom = prior_instructions.get("custom", "") if prior_instructions else ""
+        if inherited and not system_prompt and prior_instructions:
+            system_prompt = prior_custom
+            instruction_outcome = "inherited"
+        elif prior_instructions:
+            instruction_outcome = "unchanged" if system_prompt == prior_custom else "replaced"
+        else:
+            instruction_outcome = "established" if system_prompt else "empty"
+        instruction_metadata = instructions.build(system_prompt)
         sampling, management = preparation.settings(model_config, context_management)
         schema = structured_output.settings(output_format, json_schema, json_enforcement, json_retries)
         reasoning = (reasoning_effort or "").strip() or "default"
+        if console_logs:
+            try:
+                provider_name = urlsplit(model.get("base_url", "")).hostname or "provider"
+            except (TypeError, ValueError):
+                provider_name = "provider"
+            execution_events.call("generation_start", "direct" if agent_config is None else "agent",
+                                  model.get("model"), provider_name, inherited, bool(memory))
+            execution_events.call("instructions", instruction_outcome)
         sampling["reasoning_effort"] = reasoning
         sampling["image_labels"] = image_labels
         run_stats = stats.RunStats(sampling["max_context"], context.model_scope(model, reasoning))
@@ -88,6 +104,9 @@ class LLMGenerate(io.ComfyNode):
         hidden = getattr(cls, "hidden", None)
 
         async def run(entry):
+            previous_agent_signature = entry.get("agent_representation_signature")
+            previous_agent_authorization = entry.get("agent_authorization_signature")
+            entry["instructions"] = instruction_metadata
             preparation.invalidate_incompatible(entry, sig)
             if agent_config is None:
                 result = await direct.run(
@@ -98,6 +117,8 @@ class LLMGenerate(io.ComfyNode):
                      session_output=True)
             else:
                 cfg = dict(agent_config)
+                cfg["_previous_representation_signature"] = previous_agent_signature
+                cfg["_previous_authorization_signature"] = previous_agent_authorization
                 cfg.update(system_prompt=system_prompt, output_format=output_format, json_schema=json_schema,
                            json_enforcement=json_enforcement, json_retries=json_retries,
                            include_workflow_context=management.get("include_workflow_context", False))
@@ -112,10 +133,12 @@ class LLMGenerate(io.ComfyNode):
         async def execute_turn(entry):
             before_messages = len(entry["messages"])
             before_runs = len(entry.get("runs", []))
-            scope = continuation.Scope(entry.pop("live_continuation", None), cache_policy,
+            scope = continuation.Scope(entry.pop("live_continuation", None),
                                        "direct" if agent_config is None else "agent")
             with continuation.active(scope):
                 result = await run(entry)
+            if scope.reason in ("structural_prefix_changed", "effective_system_instructions_changed") and instruction_outcome == "replaced":
+                scope.reason = "custom_system_prompt_changed"
             if scope.request_count > 1 and scope.status != "invalidated":
                 scope.status, scope.reason = "unavailable", "multiple_request_boundary"
             elif agent_config is not None and scope.status != "invalidated" and scope.request_count:
@@ -142,7 +165,7 @@ class LLMGenerate(io.ComfyNode):
                 entry["live_continuation"] = live
             values = result.result if hasattr(result, "result") else result
             status_line = ("\nCache continuity: {} ({})".format(scope.status, scope.reason)
-                           if scope.request_count or cache_policy == "disabled" else "")
+                           if scope.request_count else "")
             result = (values[0], values[1], values[2], values[3] + status_line)
             execution_events.call("cache_status", scope.status, scope.reason)
             return result, {
@@ -188,6 +211,7 @@ class LLMGenerate(io.ComfyNode):
                 stored.setdefault("runs", []).extend(entry.get("runs", [])[turn["run_start"]:turn["run_end"]])
                 stored.setdefault("_session_turn_ids", []).append(turn["id"])
                 clean = session_transport.snapshot(entry)
+                stored["instructions"] = clean["instructions"]
                 for key in ("generate_signature", "chat_schema_signature", "context_checkpoint",
                             "context_usage_anchor", "workflow_history_version",
                             "agent_representation_signature", "agent_authorization_signature"):
@@ -203,6 +227,7 @@ class LLMGenerate(io.ComfyNode):
                               "digest": session_transport.memory.entry_digest(stored),
                               "turns": [], "omitted": bool(provenance.get("omitted"))}
                 encoded = session_transport.pack(entry, provenance)
+            execution_events.call("memory_committed")
         else:
             entry = inherited_entry
             result, turn = await execute_turn(entry)
@@ -212,11 +237,14 @@ class LLMGenerate(io.ComfyNode):
                 provenance.setdefault("turns", []).append(turn)
             encoded = session_transport.pack(entry, provenance)
         values = result.result if hasattr(result, "result") else result
-        return io.NodeOutput(values[0], values[1], encoded, values[3],
-                             ui={"llm_session": [{"version": 1,
-                                 "persistent": provenance.get("persistent") is True,
-                                 "created_at": entry.get("created_at"),
-                                 "inherited": inherited_persistent}]})
+        ui = {"llm_session": [{"version": 1,
+                               "persistent": provenance.get("persistent") is True,
+                               "created_at": entry.get("created_at"),
+                               "inherited": inherited_persistent}]}
+        if not live_stats:
+            ui["llm_monitoring"] = [{"version": 1, "live_stats": False,
+                                     "console_logs": bool(console_logs), "stage": "completed"}]
+        return io.NodeOutput(values[0], values[1], encoded, values[3], ui=ui)
 
     @classmethod
     async def fingerprint_inputs(cls, memory=False, seed=-1, files=None, agent_config=None,

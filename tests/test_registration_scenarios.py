@@ -452,8 +452,10 @@ class RegistrationScenarios(unittest.TestCase):
                              "assets_tool": False, "web_tool": False, "inspect_workflow_tool": False},
                             None, "medium", -1, None, "auto", entry, None)
                         self.assertEqual(entry["messages"][:len(previous)], previous)
-                        expected = module.wc.CONTEXT_SYSTEM if target == "dynamic" else module.STABLE_WORKFLOW_SYSTEM
-                        self.assertIn(expected, requests[-1]["messages"][0]["content"])
+                        if target == "dynamic":
+                            self.assertIn(module.wc.CONTEXT_SYSTEM, requests[-1]["messages"][0]["content"])
+                        else:
+                            self.assertNotIn("When authorized and relevant", requests[-1]["messages"][0]["content"])
                         self.assertNotIn(module.wc.CONTEXT_SYSTEM, json.dumps(entry))
 
         app = web.Application()

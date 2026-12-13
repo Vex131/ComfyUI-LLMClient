@@ -66,6 +66,21 @@ test("both prompt editors expand independently to ten wrapped lines and shrink t
     assert.equal(system.options.getHeight(), 90);
 });
 
+test("deferred prompt sizing never arranges an unattached clipboard clone", () => {
+    const { node, widgets: [system], flush } = fixture();
+    node.arrange = () => { throw new Error("native layout requires graph attachment"); };
+    system.value = "clipboard\n".repeat(6);
+    system.callback();
+    assert.doesNotThrow(flush);
+    let arranged = 0;
+    node.graph = {};
+    node.arrange = () => arranged++;
+    system.value = "attached\n".repeat(8);
+    system.callback();
+    flush();
+    assert.equal(arranged, 1);
+});
+
 test("workflow restoration and socket visibility retain drafts and recompute node height", () => {
     const { node, widgets: [system, prompt], listeners, flush, queue } = fixture();
     const draft = "saved\n".repeat(12);

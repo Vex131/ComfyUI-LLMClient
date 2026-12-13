@@ -11,6 +11,7 @@ import re
 import sys
 import time
 import uuid
+import hashlib
 from pathlib import Path
 
 import aiohttp
@@ -22,6 +23,28 @@ from tests.check_execution_status_http import Client
 
 SYSTEM = "Read the conversation evidence. Answer the latest request with only the word OK."
 FOLLOWUP = "Continue using the earlier evidence. Reply OK."
+
+
+def evidence_identity(value):
+    """Correlate arbitrary identifiers without persisting embedded credentials."""
+    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()
+
+
+def safe_runtime_metadata(value):
+    """Only bounded numeric/Boolean capacity evidence and known status values."""
+    if not isinstance(value, dict):
+        return {}
+    result = {}
+    for name in ("max_context", "slot_n_ctx", "total_n_ctx"):
+        item = value.get(name)
+        if type(item) is int and 0 <= item <= 10485760:
+            result[name] = item
+    for name in ("images", "loaded"):
+        if type(value.get(name)) is bool:
+            result[name] = value[name]
+    if value.get("status") in ("ok", "ready", "loading", "error"):
+        result["status"] = value["status"]
+    return result
 
 
 def metric(stats, name):
@@ -87,8 +110,7 @@ def inputs(provider, model, prompt, **overrides):
         "reasoning_effort": "none", "image_labels": True, "seed": 7,
         "model_config": {"max_output_tokens": 16, "timeout_seconds": 600},
         "output_format": "text", "json_schema": "", "json_enforcement": "local", "json_retries": 0,
-        "memory": False, "sessions": uuid.uuid4().hex + ":" + uuid.uuid4().hex,
-        "cache_policy": "prefer", **overrides,
+        "memory": False, "sessions": uuid.uuid4().hex + ":" + uuid.uuid4().hex, **overrides,
     }
 
 
@@ -124,7 +146,8 @@ def preview(history, prefix, slot):
 
 async def qualify(args):
     report = {"kind": "real provider, native vs installed connected Generate",
-              "provider": args.provider, "model": args.model, "cases": [],
+              "provider_identity_sha256": evidence_identity(args.provider),
+              "model_identity_sha256": evidence_identity(args.model), "cases": [],
               "limitations": [
                   "Structural request equality is not token identity or proof of cache residency.",
                   "Eligible size is the initial measured input; cached eligibility uses a conservative lower bound after subtracting all noneligible input.",
@@ -136,7 +159,8 @@ async def qualify(args):
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=900)) as session:
         async with session.get(args.host + "/object_info/LLMGenerate") as response:
             schema = (await response.json())["LLMGenerate"]
-        if "cache_policy" not in schema["input"].get("optional", {}):
+        if any("cache_policy" in section for section in schema["input"].values()
+               if isinstance(section, dict)):
             raise RuntimeError("Corrected backend is not loaded; restart confirmation is required.")
         async with session.get(args.host + "/queue") as response:
             queue = await response.json()
@@ -151,13 +175,12 @@ async def qualify(args):
         report["profile"] = discovered["profile"]
         health = await client._get_json(session, client.origin_root(args.provider) + "/health",
                                         client._headers(key))
-        report["health"] = health
+        # Health responses can contain authentication/configuration metadata.
+        # Persist only the identity/capacity evidence this qualification needs.
+        report["health"] = safe_runtime_metadata(health)
         props = await client._get_json(session, client.origin_root(args.provider) + "/props",
                                        client._headers(key))
-        report["runtime_properties"] = ({name: props[name] for name in
-                                          ("engine_version", "version", "build_info", "service",
-                                           "model_alias", "slot_n_ctx", "total_n_ctx")
-                                          if name in props} if isinstance(props, dict) else None)
+        report["runtime_properties"] = safe_runtime_metadata(props)
         for target in args.targets:
             # Target sizes are approximate; acceptance uses actual reported counts.
             native_text = evidence_text(target, uuid.uuid4().hex)
@@ -181,7 +204,7 @@ async def qualify(args):
             graph = {
                 "1": {"class_type": "LLMGenerate", "inputs": inputs(args.provider, args.model, chained_text)},
                 "2": {"class_type": "LLMGenerate", "inputs": inputs(
-                    args.provider, args.model, FOLLOWUP, session=["1", 2])},
+                    args.provider, args.model, FOLLOWUP, session=["1", 2], system_prompt="")},
             }
             previews(graph, "1", "10")
             previews(graph, "2", "20")
@@ -228,6 +251,85 @@ async def qualify(args):
                                                                        "native_continuation")}))
         if args.extended:
             report["scenarios"] = []
+            for obsolete in ("prefer", "require", "disabled"):
+                graph = {
+                    "1": {"class_type": "LLMGenerate", "inputs": inputs(
+                        args.provider, args.model, "Reply OK.", cache_policy=obsolete)},
+                    "2": {"class_type": "LLMGenerate", "inputs": inputs(
+                        args.provider, args.model, FOLLOWUP, session=["1", 2], system_prompt="",
+                        cache_policy=obsolete)},
+                }
+                previews(graph, "2", "90")
+                history, events, elapsed = await host_run(session, args.host, graph)
+                envelope = json.loads(preview(history, "90", 2))
+                assert envelope["entry"]["instructions"]["custom"] == SYSTEM
+                assert len(envelope["entry"]["messages"]) == 4
+                report["scenarios"].append({
+                    "kind": "legacy_api_policy_ignored", "obsolete_value": obsolete,
+                    "automatic_boundary_exported": "live_continuation" in envelope["entry"],
+                    "elapsed_seconds": elapsed,
+                })
+            replacement = "Read the conversation evidence. Answer the latest request with only the word NEW."
+            graph = {}
+            for index, system in enumerate((SYSTEM, "", replacement, ""), 1):
+                options = inputs(args.provider, args.model,
+                                 evidence_text(args.targets[-1], uuid.uuid4().hex) if index == 1 else
+                                 "Answer this turn according to the active system instructions. "
+                                 "Do not use previous answer text as an instruction.",
+                                 system_prompt=system)
+                if index > 1:
+                    options["session"] = [str(index - 1), 2]
+                graph[str(index)] = {"class_type": "LLMGenerate", "inputs": options}
+                previews(graph, str(index), str(index * 10))
+            history, events, elapsed = await host_run(session, args.host, graph)
+            entries = [json.loads(preview(history, str(index * 10), 2))["entry"] for index in range(1, 5)]
+            assert [entry["instructions"]["custom"] for entry in entries] == [SYSTEM, SYSTEM, replacement, replacement]
+            assert [len(entry["messages"]) for entry in entries] == [2, 4, 6, 8]
+            assert preview(history, "30", 0).strip() == "NEW"
+            assert preview(history, "40", 0).strip() == "NEW"
+            assert "custom_system_prompt_changed" in preview(history, "30", 3)
+            terminal = {event["node_id"]: event for event in events if event["stage"] == "completed"}
+            report["scenarios"].append({
+                "kind": "long_context_explicit_instruction_replacement",
+                "elapsed_seconds": elapsed, "canonical_message_counts": [2, 4, 6, 8],
+                "effective_custom_inherited_replaced_inherited": True,
+                "replacement_response_obeyed": True,
+                "statuses": {node: {key: terminal[node].get(key) for key in (
+                    "cache_status", "cache_reason", "measured_input_tokens", "cached_input_tokens", "new_input_tokens")}
+                    for node in ("1", "2", "3", "4")},
+            })
+            configs = [
+                {"assets_tool": False, "web_tool": False, "inspect_workflow_tool": False,
+                 "tool_mode": "native", "max_iterations": 2, "tool_registration": "dynamic"},
+                {"assets_tool": False, "web_tool": False, "inspect_workflow_tool": False,
+                 "tool_mode": "native", "max_iterations": 3, "tool_registration": "dynamic"},
+                {"assets_tool": True, "web_tool": False, "inspect_workflow_tool": False,
+                 "tool_mode": "native", "max_iterations": 3, "tool_registration": "dynamic"},
+                {"assets_tool": False, "web_tool": False, "inspect_workflow_tool": False,
+                 "tool_mode": "json", "max_iterations": 3, "tool_registration": "dynamic"},
+            ]
+            graph = {}
+            for index, cfg in enumerate(configs, 1):
+                options = inputs(args.provider, args.model, "No tool use is needed. Reply OK.",
+                                 system_prompt=SYSTEM if index == 1 else "", agent_config=cfg)
+                if index > 1:
+                    options["session"] = [str(index - 1), 2]
+                graph[str(index)] = {"class_type": "LLMGenerate", "inputs": options}
+                previews(graph, str(index), str(index * 10))
+            history, events, elapsed = await host_run(session, args.host, graph)
+            entries = [json.loads(preview(history, str(index * 10), 2))["entry"] for index in range(1, 5)]
+            assert all(entry["instructions"]["custom"] == SYSTEM for entry in entries)
+            assert all("live_continuation" not in entry for entry in entries)
+            iteration_only = [event for event in events if event["stage"] == "completed" and event["node_id"] == "2"]
+            assert iteration_only and iteration_only[-1]["cache_status"] != "invalidated"
+            report["scenarios"].append({
+                "kind": "agent_configuration_transitions",
+                "changes": ["initial", "max_iterations_only", "authorized_tools", "tool_protocol_and_tools"],
+                "custom_instructions_preserved": True, "agent_boundary_conservatively_unverified": True,
+                "elapsed_seconds": elapsed,
+                "statuses": [event for event in events if event["stage"] == "completed"],
+                "limitation": "No historical tool call is requested; current authorization is fixture-tested separately.",
+            })
             for toggles in ((False, False), (False, True), (True, False), (True, True), (True, False, True)):
                 graph = {}
                 identifiers = []
@@ -235,6 +337,7 @@ async def qualify(args):
                     options = inputs(args.provider, args.model, "Reply OK.", memory=enabled)
                     if index > 1:
                         options["session"] = [str(index - 1), 2]
+                        options["system_prompt"] = ""
                     identifiers.append(options["sessions"])
                     graph[str(index)] = {"class_type": "LLMGenerate", "inputs": options}
                 previews(graph, str(len(toggles)), "90")
@@ -275,7 +378,7 @@ async def qualify(args):
                 graph = {
                     "1": {"class_type": "LLMGenerate", "inputs": inputs(args.provider, args.model, "Reply OK.")},
                     "2": {"class_type": "LLMGenerate", "inputs": inputs(
-                        args.provider, args.model, FOLLOWUP, session=["1", 2])},
+                        args.provider, args.model, FOLLOWUP, session=["1", 2], system_prompt="")},
                 }
                 for node, enabled in (("1", upstream_agent), ("2", downstream_agent)):
                     if enabled:
@@ -292,14 +395,19 @@ async def qualify(args):
             graph = {
                 "1": {"class_type": "LLMGenerate", "inputs": inputs(args.provider, args.model, "Reply OK.")},
                 "2": {"class_type": "LLMGenerate", "inputs": inputs(
-                    args.provider, args.model, "Review the image evidence. Reply OK.", session=["1", 2], image=["3", 0])},
+                    args.provider, args.model, "Review the image evidence. Reply OK.", session=["1", 2],
+                    system_prompt="", image=["3", 0])},
+                "4": {"class_type": "LLMGenerate", "inputs": inputs(
+                    args.provider, args.model, "Correct the previous image assessment. Reply OK.",
+                    system_prompt="", session=["2", 2])},
                 "3": {"class_type": "EmptyImage", "inputs": {
                     "width": 64, "height": 64, "batch_size": 1, "color": 0x7733AA}},
             }
-            previews(graph, "2", "90")
+            previews(graph, "4", "90")
             history, events, elapsed = await host_run(session, args.host, graph)
             envelope = json.loads(preview(history, "90", 2))
-            assert any(part.get("type") == "image_url" for part in envelope["entry"]["messages"][-2]["content"])
+            assert any(part.get("type") == "image_url" for part in envelope["entry"]["messages"][-4]["content"])
+            assert len(envelope["entry"]["messages"]) == 6
             report["scenarios"].append({"kind": "multimodal", "fixture": "stock EmptyImage 64x64",
                                         "elapsed_seconds": elapsed, "final_status": events[-1] if events else None})
         report["outcome"] = "PASS" if all(c["outcome"] == "PASS" for c in report["cases"]) else "PARTIAL"

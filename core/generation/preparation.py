@@ -34,7 +34,10 @@ def signature(model, sampling, management, agent_config, system_prompt,
     # permissions may change without changing the checkpoint representation.
     if output_format == "text":
         json_schema, json_enforcement, json_retries = "", None, None
-    representation = [model, sampling, management, agent_config is not None, system_prompt,
+    structural_sampling = {k: v for k, v in sampling.items()
+                           if k not in ("temperature", "top_p", "top_k", "seed", "max_tokens",
+                                        "timeout_seconds", "max_context")}
+    representation = [model, structural_sampling, management, agent_config is not None, system_prompt,
                       output_format, json_schema, json_enforcement, json_retries]
     encoded = json.dumps(representation, sort_keys=True, ensure_ascii=True, default=str)
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()

@@ -7,6 +7,22 @@ opt-in.
 
 ## Local developer checks
 
+Monitoring isolation adds `tests/test_monitoring_options.py`,
+`tests/test_monitoring_benchmarks.py` and
+`tests/test_monitoring_live_benchmark.py`. Run the complete suites after the
+focused tests. The controlled replay command is:
+
+```text
+python tests/benchmark_monitoring_replay.py --chunks 12000 --repeats 9 --artifact artifacts/monitoring-replay.json
+```
+
+This is identical-stream reporting overhead with virtual timing and a real local
+WebSocket, not LLM inference throughput. It records formatting/file I/O,
+serialization/dispatch, bounded event/log counts and separate traced-memory
+trials. Browser processing must be measured in installed Chrome separately.
+Live benchmark runs require the restart gate and explicit resource/headroom
+approval; never infer a causal monitoring slowdown from different output digests.
+
 Run from the repository root with the Python environment used for development:
 
 ```text
@@ -80,13 +96,13 @@ integration, not only transport helpers.
 Correction coverage adds `tests/test_session_promotion.py` for empty/nonempty
 promotion, receiving-request compatibility and API-only fallback identity, plus
 `tests/test_continuation.py` for bounded authenticated live metadata, structural
-compatibility, strict rejection, lifecycle invalidation and truthful accounting.
+compatibility, best-effort fallback, lifecycle invalidation and truthful accounting.
 `tests/test_context_boundary.py` also runs a real fixture compactor through
 empty-target promotion without redundant summary generation. Deterministic
 fixtures do not demonstrate physical provider KV reuse.
 
 After full regression and independent review, obtain the user's explicit ComfyUI
-restart confirmation. Verify the loaded `LLMGenerate` schema includes
+restart confirmation. Verify the loaded `LLMGenerate` schema excludes
 `cache_policy`, fetch current frontend assets and check actual browser behavior.
 An old process serving new files from disk is not proof of loaded backend changes.
 Do not restart the user's server automatically.
@@ -104,6 +120,22 @@ ratio. It refuses a busy ComfyUI queue and never unloads or clears provider
 caches. Credentials use the existing resolver, not command-line keys. Results
 are written to `artifacts/session-continuity-live.json`; missing metrics remain
 unverified. It is not a controlled 2% throughput-overhead certification.
+
+Logging performance has separate opt-in checks:
+
+```text
+python tests/benchmark_inference_logging.py
+python tests/benchmark_inference_logging_live.py --provider PROVIDER_URL --model MODEL_ID --tokens 4096 --blocks 6
+```
+
+The first is a synthetic reporter microbenchmark. The second compares the
+pre-logging headless client path against INFO and DEBUG in a separate process,
+with balanced ordering and native schema-constrained output. It performs real
+inference; it never changes host/server logging, unloads models or clears caches.
+It requires identical output hashes, equal measured output counts, actual DEBUG
+progress and measured throughput within the stated bound before marking its
+bounded measurements passed. Uncontrolled server scheduling and console-handler
+differences remain limitations. An inconclusive result is not certification.
 
 Use the existing isolated HTTP host for native executor/API acceptance:
 

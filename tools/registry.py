@@ -1,7 +1,9 @@
 """Execution-local permissions, validation and generic dispatch."""
 
 import inspect
+import asyncio
 import json
+import time
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -189,15 +191,20 @@ class ToolRegistry:
             if name == "inspect_workflow" and state == "unavailable":
                 return json.dumps({"schema_version": 1, "status": "unavailable"}, separators=(",", ":"))
             return json.dumps(self.error(state, definition.name))
+        reporter = execution_events.current()
+        started = (time.monotonic() if reporter and getattr(reporter, "console_logs", True) else None)
+        outcome = "returned"
         try:
             try:
                 _validate(definition, args)
             except _ResourceLimit:
+                outcome = "resource_limit"
                 if name != "inspect_workflow":
                     return json.dumps(self.error("resource_limit", definition.name))
                 return json.dumps({"schema_version": 1, "status": "invalid_request"},
                                   separators=(",", ":"))
             except (ValueError, TypeError):
+                outcome = "invalid_arguments"
                 if name != "inspect_workflow":
                     return json.dumps(self.error("invalid_arguments", definition.name))
                 return json.dumps({"schema_version": 1, "status": "invalid_request"},
@@ -207,15 +214,28 @@ class ToolRegistry:
             result = definition.handler(self, args, session)
             if inspect.isawaitable(result):
                 result = await result
+            if isinstance(result, dict) and result.get("status") in (
+                    "ok", "resource_limit", "invalid_arguments", "execution_failure",
+                    "unavailable", "disabled", "unknown"):
+                outcome = result["status"]
             if not isinstance(result, str):
                 result = json.dumps(result, separators=(",", ":") if definition.result_policy == "compact_json" else None)
             if len(result) > definition.max_result:
+                outcome = "resource_limit"
                 return json.dumps(self.error("resource_limit", definition.name))
             return result
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
         except Exception as exc:
             if self.interrupted(exc):
+                outcome = "cancelled"
                 raise
+            outcome = "execution_failure"
             return json.dumps(self.error("execution_failure", definition.name))
+        finally:
+            if started is not None:
+                execution_events.call("tool_completed", definition.name, outcome, time.monotonic() - started)
 
     async def dispatch_regular(self, name, args, session=None):
         definition = self.lookup(name) if isinstance(name, str) else None

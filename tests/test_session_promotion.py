@@ -41,6 +41,82 @@ class SessionPromotionTests(unittest.IsolatedAsyncioTestCase):
         entry.update(copy.deepcopy(METADATA))
         return ("answer", "", "", "fixture")
 
+    async def test_monitoring_changes_preserve_all_memory_transitions(self):
+        settings = ((True, True), (True, False), (False, True), (False, False))
+        for modes in ((False, False), (False, True), (True, False),
+                      (True, True), (True, False, True)):
+            for offset in range(4):
+                with self.subTest(memory=modes, monitoring_offset=offset), \
+                        tempfile.TemporaryDirectory() as temp, \
+                        patch.object(memory, "session_directory", return_value=Path(temp)), \
+                        patch.object(self.nodes["chat"], "run", side_effect=self.direct):
+                    identifier, result = memory.new_session(), None
+                    for index, enabled in enumerate(modes):
+                        live, logs = settings[(offset + index) % len(settings)]
+                        result = await self.node.execute(
+                            self.model, system_prompt="stable" if index == 0 else "", prompt=str(index),
+                            memory=enabled, sessions=identifier, session=result[2] if result else None,
+                            live_stats=live, console_logs=logs)
+                    entry = json.loads(result[2])["entry"]
+                    self.assertEqual(len(entry["messages"]), 2 * len(modes))
+                    self.assertEqual(entry["instructions"]["custom"], "stable")
+                    path = memory._session_path("generate", identifier)
+                    if not any(modes):
+                        self.assertFalse(path.exists())
+                    else:
+                        stored = json.loads(path.read_text())
+                        expected_turns = (2 if modes == (False, True) else sum(modes))
+                        self.assertEqual(len(stored["messages"]), 2 * expected_turns)
+
+    async def test_instruction_provenance_across_memory_matrix(self):
+        for modes in ((False, False), (False, True), (True, False),
+                      (True, True), (True, False, True)):
+            with self.subTest(modes=modes), tempfile.TemporaryDirectory() as temp, \
+                 patch.object(memory, "session_directory", return_value=Path(temp)), \
+                 patch.object(self.nodes["chat"], "run", side_effect=self.direct):
+                identifier = memory.new_session()
+                result = await self.node.execute(self.model, system_prompt="initial",
+                                                 memory=modes[0], sessions=identifier)
+                for i, enabled in enumerate(modes[1:], 1):
+                    result = await self.node.execute(
+                        self.model, system_prompt="changed" if i == 1 else "",
+                        memory=enabled, sessions=identifier, session=result[2])
+                    entry = json.loads(result[2])["entry"]
+                    self.assertEqual(entry["instructions"]["custom"], "changed")
+                    self.assertEqual(entry["instructions"]["effective"], "changed")
+                    if modes[0] and not enabled:
+                        stored = json.loads(memory._session_path("generate", identifier).read_text())
+                        self.assertEqual(stored["instructions"]["custom"], "initial")
+                if modes[-1]:
+                    stored = json.loads(memory._session_path("generate", identifier).read_text())
+                    self.assertEqual(stored["instructions"]["custom"], "changed")
+                    if len(modes) == 3:
+                        self.assertNotIn("context_checkpoint", stored)
+                        self.assertNotIn("context_usage_anchor", stored)
+
+    async def test_connected_instruction_socket_precedence_and_inheritance(self):
+        with patch.object(self.nodes["chat"], "run", side_effect=self.direct):
+            first = await self.node.execute(self.model, system_prompt="first")
+            second = await self.node.execute(self.model, session=first[2],
+                                             system_prompt="ignored", system_prompt_input="socket")
+            third = await self.node.execute(self.model, session=second[2],
+                                            system_prompt="ignored", system_prompt_input="")
+            self.assertEqual(json.loads(third[2])["entry"]["instructions"]["custom"], "socket")
+
+    async def test_legacy_standalone_persistence_does_not_inherit_run_instructions(self):
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=self.direct):
+            identifier = memory.new_session()
+            async with memory.conversation("generate", identifier) as stored:
+                stored["messages"] = [{"role": "user", "content": "old"},
+                                      {"role": "assistant", "content": "reply"}]
+                stored["runs"] = [{"system_prompt": "legacy secret"}]
+            result = await self.node.execute(self.model, memory=True, sessions=identifier)
+            entry = json.loads(result[2])["entry"]
+            self.assertEqual(entry["instructions"]["custom"], "")
+            self.assertEqual(entry["messages"][0]["content"], "old")
+
     async def test_complete_temporary_chains_preserve_metadata_on_empty_promotion(self):
         for modes in ((False, False), (False, True), (False, False, True)):
             with self.subTest(memory=modes), tempfile.TemporaryDirectory() as temp, \

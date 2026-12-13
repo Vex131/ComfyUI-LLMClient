@@ -109,12 +109,14 @@ from being persisted.
 Structural compatibility is advisory, not token identity or resident-cache proof.
 Observed provider discovery epochs and unload invalidation can reject stale
 descriptors, but do not make an external restart or eviction race impossible.
-No adapter currently implements an atomic cache-required continuation contract;
-`cache_policy=require` therefore rejects, rather than silently dispatching a full
-prefill. `prefer` uses supported automatic prefix caching and reports measured
-cache accounting separately; `disabled` omits explicit tracking.
+Continuity is automatic and best-effort with or without memory; legacy
+`cache_policy` arguments are ignored. Cache incompatibility or unavailable
+provider support alone never fails generation. Measured cache accounting remains
+separate from structural compatibility.
 
-System authority and current tool grants take priority over cache reuse. Changed
+With a connected session, an empty system prompt inherits the active instruction,
+and a nonempty one replaces it. Current mode, configuration and tool grants remain
+independent and take priority over cache reuse. Changed
 leading instructions, tool/JSON/reasoning representation, repairs, finalization,
 compaction and multimodal projection are checked at the provider-facing boundary.
 The implementation does not inject undocumented continuation fields, allocate

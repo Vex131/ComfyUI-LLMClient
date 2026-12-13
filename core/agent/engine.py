@@ -378,6 +378,9 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 if text:
                     assistant["content"] = text
                 messages.append(assistant)
+            # The budget-exhaustion instruction is a request-only control,
+            # not a canonical user turn.
+            messages.pop(-2 if messages[-1].get("role") == "assistant" else -1)
             final = ""
             if text:
                 final = text

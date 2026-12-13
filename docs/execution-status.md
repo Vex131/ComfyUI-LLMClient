@@ -2,13 +2,37 @@
 
 LLM Generate automatically shows a compact runtime status footer in supported
 ComfyUI frontends. It supplements the normal active-node/workflow lifecycle.
-There are no new nodes, settings or enable switches. It does **not** send
+There are no new nodes or cache-management switches. It does **not** send
 response or reasoning text to the browser. LLM Text Preview remains unchanged
 and final-result-only.
 
 The integrated status uses the native node background. It is absent
 while idle; execution adds a stable runtime drawing area through `renderingSize`,
 without changing saved geometry. Unavailable metrics are omitted.
+
+## ComfyUI console
+
+Generate also writes concise lifecycle logs through the host's existing Python
+logging configuration. The per-node **Logs** control suppresses routine extension
+inference messages without changing global logging or other nodes. INFO covers start, node/execution
+identity, mode/model/provider identity, session inheritance, instruction handling,
+first token, completed compaction/tools, completion and durable memory commits.
+The final summary uses the same accounting as node statistics, labels estimates,
+and leaves unavailable counts as N/A. Input totals across requests are separate
+from the latest context size.
+
+WARNING identifies known incompatible request changes or provider-reported zero
+cached input, without claiming physical eviction. Generation continues normally
+for cache incompatibility; there is no cache-miss retry or explicit cache clear.
+DEBUG progress uses existing streaming updates at most once every ten seconds;
+short runs need no periodic log. Genuine failures use ERROR and interruption
+uses INFO.
+
+Logs contain neither system/user prompts, responses, reasoning contents, images,
+file contents, complete tool payloads nor signed sessions. Provider endpoints are
+reduced to hostnames, labels are bounded, and raw provider errors are not printed.
+Tool logs contain only the registered name, outcome and duration. These console
+logs complement, rather than replace or redesign, the existing live footer.
 
 ## Stages
 
@@ -207,8 +231,68 @@ Presentation errors must not interrupt inference.
 
 ## Persistence
 
-The display is runtime-only: no persistent widget values, properties, workflow
-extras, browser storage or global serializer modifications. It does not mark
-the workflow dirty or resize the saved node on status updates. Reloading a
-workflow returns it to idle. See the [testing guide](development/testing.md) for
-qualification commands, measurements and remaining provider/environment limits.
+Measurements are runtime-only and do not mark the workflow dirty or resize its
+saved node. Reloading returns the measurement display to idle.
+
+### Monitoring preferences
+
+The native **Live stats** and **Logs** controls sit below the status divider.
+Both default to ON, including old workflows. Their Boolean API input names are
+`live_stats` and `console_logs`; they have no sockets. These are per-node
+monitoring preferences, not sampling, memory or cache configuration.
+
+| Live stats | Logs | Behavior |
+| --- | --- | --- |
+| ON | ON | Live canvas measurements and routine inference logs |
+| ON | OFF | Live canvas measurements, no routine inference logs |
+| OFF | ON | Console lifecycle/progress, no intermediate canvas measurements |
+| OFF | OFF | Minimal monitoring work; terminal status and final `stats` retained |
+
+Preferences serialize by name alongside the existing workflow migration data.
+Save/reload, duplication and copy/paste preserve them; older positional layouts
+are restored without shifting old inference fields. Normal graph edits
+participate in the host's undo/redo lifecycle.
+
+The backend captures preferences for each queued execution. Changes apply to
+the next queued execution, not to a running backend request. Turning Live stats
+OFF can immediately stop local intermediate rendering; it does not claim that
+an already-running backend has changed its captured preference.
+
+With Live stats OFF, intermediate snapshots, WebSocket updates, streaming token
+estimation and monitoring speed/context calculations are skipped. A lightweight
+targeted terminal event identifies completion, cancellation or failure with live
+monitoring disabled; no stale values or invented zero throughput are shown.
+With Logs OFF, routine inheritance/cache diagnostics, lifecycle summaries and
+periodic DEBUG messages are skipped, including their logging-only formatting and
+tool timing. Genuine execution errors remain visible. No global logger level,
+background logging thread or management channel is introduced.
+
+Both controls preserve provider usage, final `stats`, context enforcement,
+structured-output validation, Agent permissions, signed session inheritance,
+persistent memory and automatic KV-cache continuity. Toggling them neither
+changes the provider request prefix nor clears a provider cache.
+
+### Prompt cache and continuation tracking
+
+The dedicated **Prompt cache** block shows measured cached input and newly
+evaluated input separately, with a hit percentage and static utilization bar
+when valid. Missing measurements say **unreported**, not zero. The existing
+logical context utilization bar, capacity, approximate `~` markers, generated
+counts and generation speed remain separate.
+
+Cache counts describe the **current request while active**, or the **most recent
+request** after it ends. A request number identifies multi-request executions.
+They are not aggregate execution input or current context occupancy.
+Final `stats` may aggregate input across requests and therefore use a different
+denominator. Prompt-cache hit rate is never an MoE expert-cache hit rate.
+
+The separate continuation line describes the extension's structural boundary:
+compatible inheritance, measured compatible reuse, invalidation, or unavailable
+tracking (including multi-request/Agent boundaries). Provider cache measurements
+can exist while tracking is unavailable. Cached tokens alone do not establish a
+verified inherited prefix; eligible inherited-prefix reuse requires compatible
+session evidence and its own conservative denominator.
+
+See the [testing guide](development/testing.md) and
+[monitoring performance report](development/execution-monitoring-performance-report.md)
+for measured overhead, qualification scope and provider limitations.

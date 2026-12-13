@@ -15,6 +15,7 @@ class SessionExampleTests(unittest.TestCase):
                 self.assertGreaterEqual(len(generate), 2)
                 for node in generate.values():
                     inputs = node["inputs"]
+                    self.assertNotIn("cache_policy", inputs)
                     self.assertIsInstance(inputs["image_labels"], bool)
                     if "session" in inputs:
                         source, slot = inputs["session"]
@@ -26,10 +27,11 @@ class SessionExampleTests(unittest.TestCase):
                     self.assertEqual(graph["10"]["inputs"]["image"], ["9", 0])
                     self.assertEqual(graph["10"]["inputs"]["session"], ["2", 2])
                     self.assertTrue(all(not node["inputs"]["memory"] for node in generate.values()))
-                    for field in ("system_prompt", "output_format", "json_schema", "json_enforcement"):
+                    self.assertTrue(graph["2"]["inputs"]["system_prompt"])
+                    self.assertEqual(graph["10"]["inputs"]["system_prompt"], "")
+                    self.assertEqual(graph["11"]["inputs"]["system_prompt"], "")
+                    for field in ("output_format", "json_schema", "json_enforcement"):
                         self.assertEqual(len({node["inputs"][field] for node in generate.values()}), 1)
-                    self.assertTrue(all(node["inputs"]["cache_policy"] == "prefer"
-                                        for node in generate.values()))
                 for node in graph.values():
                     for value in node["inputs"].values():
                         if isinstance(value, list) and len(value) == 2:

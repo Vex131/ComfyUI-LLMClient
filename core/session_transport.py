@@ -8,14 +8,14 @@ import secrets
 import time
 import uuid
 
-from . import memory, continuation
+from . import memory, continuation, instructions
 
 _KEY = secrets.token_bytes(32)
 _ENTRY_FIELDS = {
     "created_at", "messages", "runs", "generate_signature", "chat_schema_signature",
     "context_checkpoint", "context_usage_anchor", "workflow_history_version",
     "agent_representation_signature", "agent_authorization_signature",
-    "live_continuation",
+    "live_continuation", "instructions",
 }
 _MESSAGE_FIELDS = {
     "role", "content", "reasoning_content", "tool_calls", "tool_call_id", "name",
@@ -156,6 +156,8 @@ def _validate(entry, provenance):
             or not isinstance(provenance, dict)):
         raise ValueError
     if "live_continuation" in entry and not continuation.valid(entry["live_continuation"]):
+        raise ValueError
+    if "instructions" in entry and not instructions.valid(entry["instructions"]):
         raise ValueError
     for message in entry["messages"]:
         if (not isinstance(message, dict) or set(message) - _MESSAGE_FIELDS

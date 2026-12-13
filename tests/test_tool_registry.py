@@ -8,6 +8,19 @@ from tools import registration
 
 
 class RegistryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_safety_guidance_matches_schemas_discovery_and_details(self):
+        registry = ToolRegistry(ToolContext(
+            config={"assets_tool": True, "workflow_tool": True},
+            assets=object(), inspection=object(), index=object()))
+        for name in ("search_documents", "search_local_models", "inspect_workflow"):
+            schema = registry.schemas([name])[0]["function"]
+            catalog = registry.discover({"query": name, "include_schemas": True})["tools"][0]
+            detail = registry.details(name)["tool"]
+            self.assertIn("untrusted", schema["description"])
+            self.assertEqual(schema["description"], catalog["description"])
+            self.assertEqual(schema["description"], detail["description"])
+            self.assertEqual(schema["description"], detail["schema"]["function"]["description"])
+
     async def test_strategy_surface_and_extension_definitions(self):
         registry = ToolRegistry(ToolContext(config={"web_tool": False}))
         registry.register(ToolDefinition("custom", "Custom", {}, handler=lambda r, a, s: "ok"))

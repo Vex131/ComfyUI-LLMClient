@@ -46,6 +46,7 @@ class Delivery:
 
 
 async def benchmark(duration, repeats, artifact):
+    artifact.parent.mkdir(parents=True, exist_ok=True)
     async def provider(request):
         body = await request.json()
         rate, count = body["rate"], body["count"]
@@ -131,6 +132,7 @@ async def benchmark(duration, repeats, artifact):
 
 async def real_benchmark(provider, model, repeats, artifact):
     """Existing single transport consumer; no provider polling or raw text logs."""
+    artifact.parent.mkdir(parents=True, exist_ok=True)
     results = []
     key = client.resolve_key(provider)
     payload = client.build_chat_payload(model, [

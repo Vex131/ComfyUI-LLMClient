@@ -1,5 +1,9 @@
 # Generate session inheritance implementation report
 
+> Historical implementation evidence. Instruction semantics in §7 are superseded
+> by `automatic-session-continuity-report.md`: connected empty system prompts now
+> inherit established instructions. The measurements below describe the original run.
+
 Date: 2026-12-12. **Implemented and fixture-qualified.** Full live-provider,
 GPU-resource and exhaustive installed-browser lifecycle certification is not
 claimed. No Git staging, commit, push or destructive operation was performed.

@@ -99,15 +99,15 @@ class RunStats:
             request["raw_usage"] = raw
             request["usage"] = normalize_usage(raw)
             usage = request["usage"] or {}
-            details = usage.get("prompt_tokens_details") or {}
-            cached = _number(details.get("cached_tokens")) if isinstance(details, dict) else None
-            _, inclusive, _, approximate, compatible = _input_accounting(request)
-            # Cache writes still require evaluation. "Input" in the legacy
-            # breakdown excludes writes, but newly evaluated input must not.
-            new = (inclusive - cached if compatible and not approximate
-                   and cached is not None and cached <= inclusive else None)
-            execution_events.call("cache_usage", cached if compatible else None, new,
-                                  inclusive if compatible else None)
+            reporter = execution_events.current()
+            if reporter and getattr(reporter, "live_stats", True):
+                details = usage.get("prompt_tokens_details") or {}
+                cached = _number(details.get("cached_tokens")) if isinstance(details, dict) else None
+                _, inclusive, _, approximate, compatible = _input_accounting(request)
+                new = (inclusive - cached if compatible and not approximate
+                       and cached is not None and cached <= inclusive else None)
+                execution_events.call("cache_usage", cached if compatible else None, new,
+                                      inclusive if compatible else None)
         if isinstance(chunk.get("timings"), dict):
             request["timings"] = chunk["timings"]
         choices = chunk.get("choices") or []
@@ -129,6 +129,10 @@ class RunStats:
             request["response_seen"] = True
         if request["first"] is None and generated:
             request["first"] = time.monotonic()
+        reporter = execution_events.current()
+        if not reporter or (not getattr(reporter, "live_stats", True)
+                            and not getattr(reporter, "console_logs", True)):
+            return
         raw_usage = chunk.get("usage")
         fresh_count = (next((_number(raw_usage.get(key)) for key in ("completion_tokens", "output_tokens")
                              if _number(raw_usage.get(key)) is not None), None)
@@ -140,6 +144,9 @@ class RunStats:
 
     def finish(self, request):
         request["end"] = time.monotonic()
+        reporter = execution_events.current()
+        if not reporter or not getattr(reporter, "live_stats", True):
+            return
         prompt_ms = (request.get("timings") or {}).get("prompt_ms")
         prompt_ms = (prompt_ms if isinstance(prompt_ms, (int, float)) and not isinstance(prompt_ms, bool)
                      and math.isfinite(prompt_ms) and 0 <= prompt_ms <= 10**12 else None)
@@ -261,6 +268,17 @@ class RunStats:
                 if normal and normal[0]["first"] is not None else "N/A")
         elapsed = int(time.monotonic() - self.started)
         runtime = "{:02d}:{:02d}:{:02d}".format(elapsed // 3600, elapsed // 60 % 60, elapsed % 60)
+        measured_cache = cache_total if cache_compatible else None
+        new_total = (rate_base - measured_cache
+                     if rate_base is not None and measured_cache is not None else None)
+        reporter = execution_events.current()
+        if reporter and getattr(reporter, "console_logs", True):
+            execution_events.call("final_statistics",
+                                  "Context: {} | Input total: {} | Cached: {} ({}) | New: {} | Output: {} | Reasoning: {} | "
+                                  "{} | TTFT: {} | Requests: {}".format(
+                                   context, display(rate_base, not cache_compatible), display(measured_cache), rate,
+                                   display(new_total), display(summation(outputs), output_estimated),
+                                   display(summation(reasoning), reasoning_estimated), tps, ttft, len(normal)))
         image_lines = []
         if self.images:
             image_lines = ["Images:     {} current attachments, {:,} encoded bytes".format(
