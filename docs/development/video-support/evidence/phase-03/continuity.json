@@ -1,0 +1,22 @@
+{
+  "status": "focused local regression passed after implementation; not live or aggregate qualification",
+  "scope": "Synthetic local HTTP Generate with actual sampled tensor VIDEO; native counting mocked; no live inference or KV-cache proof",
+  "command": "host-python -m unittest tests.test_video_session_continuity tests.test_video_generation tests.test_automatic_session_continuity tests.test_context tests.test_context_boundary tests.test_context_corrections tests.test_agent tests.test_agent_policy -q",
+  "tests_run": 123,
+  "passing_test_methods": 123,
+  "failing_test_methods": 0,
+  "observations": {
+    "known_false_and_vision_disabled": "Direct and Agent reject inherited image parts before inference and count; unknown and explicit enable remain permissive",
+    "checkpointed_away_media": "Direct and Agent final inference and mocked count preflight omit checkpointed-away images",
+    "unknown_capability": "Direct and Agent retain existing permissive behavior",
+    "actual_agent_recovery": "One overflow followed by a summary, native tool request and final request; same three current sampled PNG parts in inference requests and no live continuation descriptor",
+    "monitoring": "Connected real Debug Config variations and disconnected Debug Config preserve outbound payload and session continuity",
+    "checkpoint_anchor": "Compatible checkpoint and provider-measured prefix anchor used with changed unused video settings",
+    "structural_helpers": "Media or timestamp mutation changes continuity prefix; Agent and multiple request boundaries remain conservative"
+  },
+  "limitations": [
+    "The earlier known-false baseline test patched the wrong fixture instance; its failure did not establish known-false behavior. The corrected regression patches the Generate instance.",
+    "Provider counting is mocked; native count network behavior is not directly tested.",
+    "Fixtures are synthetic and do not demonstrate visual understanding or provider KV cache reuse."
+  ]
+}

@@ -53,12 +53,12 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
 
     reference = await preparation.full_document_reference(files)
+    checkpoint = None
+    if context_management and context_management.get("enabled") and entry and schema_checkpoint_compatible:
+        checkpoint = (wc.checkpoint_for(entry) if aware or historical
+                      else entry.get("context_checkpoint"))
+    projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
     if video is not None:
-        checkpoint = None
-        if context_management and context_management.get("enabled") and entry and schema_checkpoint_compatible:
-            checkpoint = (wc.checkpoint_for(entry) if aware or historical
-                          else entry.get("context_checkpoint"))
-        projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
         budget_messages = ([messages[0]] if system_prompt else []) + projected_history + [messages[-1]]
         budget_messages = context.attach_files(execution_context.attach(budget_messages), reference)
         budget_payload = client.build_chat_payload(model_id, budget_messages, sampling, seed)
@@ -72,8 +72,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                              None, sampling, context_management, reference, history_compactable)
 
     with execution_events.profile("request_construction"):
-        discovery_messages = (([messages[0]] if system_prompt else []) + projected_history + [messages[-1]]
-                              if video is not None else messages)
+        discovery_messages = ([messages[0]] if system_prompt else []) + projected_history + [messages[-1]]
         payload = client.build_chat_payload(model_id, execution_context.attach(discovery_messages), sampling, seed)
     if native_schema:
         payload["response_format"] = response_format
@@ -90,8 +89,9 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         # Discover serving metadata even when this representation cannot be
         # natively counted (for example an image on a text-only count API).
         execution_events.stage("counting")
-        await client.count_chat(session, base_url, api_key, dict(
-            payload, messages=context.attach_files(payload["messages"], reference)))
+        discovery_payload = dict(payload, messages=context.attach_files(payload["messages"], reference))
+        if preparation.validate_projected_images(model, vision, discovery_payload["messages"], strict=False):
+            await client.count_chat(session, base_url, api_key, discovery_payload)
         sampling["max_context"] = context.effective_capacity(
             sampling.get("max_context"), client.reliable_context(base_url, api_key, model_id)) or -1
         compactor = None
@@ -108,6 +108,8 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
             compactor.response_format = response_format
             async def count_request(view, tools):
                 execution_events.stage("counting")
+                if not preparation.validate_projected_images(model, vision, view, strict=False):
+                    return None
                 count_payload = client.build_chat_payload(model_id, view, sampling, seed)
                 if response_format is not None:
                     count_payload["response_format"] = response_format
@@ -117,6 +119,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
 
             async def summarize(summary_messages, allowance, tools):
                 execution_events.stage("compacting")
+                preparation.validate_projected_images(model, vision, summary_messages)
                 summary_payload = client.build_chat_payload(model_id, summary_messages, sampling, seed)
                 summary, _ = await client.chat_stream(
                     session, base_url, api_key, summary_payload, lambda _: None,
@@ -134,6 +137,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         payload["messages"] = context.attach_files(payload["messages"], reference)
         async def validate_payload():
             execution_events.stage("counting")
+            preparation.validate_projected_images(model, vision, payload["messages"])
             count = await client.count_chat(session, base_url, api_key, payload)
             context.validate_request(payload["messages"], None, sampling, context_management, reference,
                                      history_compactable, measured_estimate, count,

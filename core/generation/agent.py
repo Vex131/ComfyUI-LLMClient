@@ -134,15 +134,15 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     previous_authorization = cfg.get("_previous_authorization_signature")
     if previous_authorization and previous_authorization != authorization_signature:
         continuation.invalidate("agent_configuration_changed")
+    prior_representation = entry.get("agent_representation_signature") if entry else None
+    checkpoint_compatible = (prior_representation == representation_signature if prior_representation
+                             else not active_policy and not (entry and entry.get("agent_policy_signature")))
+    checkpoint = None
+    if context_management and context_management.get("enabled") and entry and checkpoint_compatible:
+        checkpoint = (wc.checkpoint_for(entry) if aware or historical
+                      else entry.get("context_checkpoint"))
+    projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
     if video is not None:
-        prior_representation = entry.get("agent_representation_signature") if entry else None
-        checkpoint_compatible = (prior_representation == representation_signature if prior_representation
-                                 else not active_policy and not (entry and entry.get("agent_policy_signature")))
-        checkpoint = None
-        if context_management and context_management.get("enabled") and entry and checkpoint_compatible:
-            checkpoint = (wc.checkpoint_for(entry) if aware or historical
-                          else entry.get("context_checkpoint"))
-        projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
         suffix = messages[1 + len(prepared_run.history_view):]
         projected = messages[:1] + projected_history + suffix + [{"role": "user", "content": content}]
         budget_view = context.attach_files(
@@ -183,9 +183,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
     async with aiohttp.ClientSession(timeout=timeout) as session:
         await client.ensure_vllm_awake(session, base_url, api_key)
-        discovery_source = (messages[:1] + projected_history +
-                            messages[1 + len(prepared_run.history_view):]
-                            if video is not None else messages)
+        discovery_source = messages[:1] + projected_history + messages[1 + len(prepared_run.history_view):]
         discovery_messages = context.attach_files(
             policy.outbound(execution_context.attach(discovery_source), active_policy), reference)
         if schema:
@@ -198,7 +196,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
         if schemas and cfg["tool_mode"] != "json":
             discovery_payload.update(tools=list(schemas), tool_choice="auto")
         execution_events.stage("counting")
-        await client.count_chat(session, base_url, api_key, discovery_payload)
+        if preparation.validate_projected_images(model, vision, discovery_messages, strict=False):
+            await client.count_chat(session, base_url, api_key, discovery_payload)
         sampling["max_context"] = context.effective_capacity(
             sampling.get("max_context"), client.reliable_context(base_url, api_key, model_id)) or -1
         compactor = None
@@ -227,6 +226,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             compactor.request_transform = request_transform
             async def count_request(view, tools):
                 execution_events.stage("counting")
+                if not preparation.validate_projected_images(model, vision, view, strict=False):
+                    return None
                 payload = client.build_chat_payload(model_id, view, sampling, seed)
                 if tools:
                     payload["tools"] = list(tools)
@@ -241,6 +242,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                 summary_messages = policy.outbound(summary_messages, active_policy)
                 if not tools and cfg["tool_mode"] != "native":
                     summary_messages = agent.project_native_history(summary_messages)
+                preparation.validate_projected_images(model, vision, summary_messages)
                 payload = client.build_chat_payload(model_id, summary_messages, sampling, seed)
                 if tools:
                     payload["tools"] = list(tools)
@@ -282,15 +284,20 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             if not tools and not react_preflight_done:
                 preflight_react()
                 react_preflight_done = True
-            return await ordinary_prepare(full_messages, tools) if ordinary_prepare else full_messages
+            prepared = await ordinary_prepare(full_messages, tools) if ordinary_prepare else full_messages
+            preparation.validate_projected_images(model, vision, prepared)
+            return prepared
 
         options = {"prepare_messages": prepare_messages} if prepare_messages else {}
         if compactor is not None:
             async def recover_messages(full_messages, tools):
                 if summary_overflow:
                     view = full_messages[:1] + context.checkpoint_view(full_messages[1:], compactor.checkpoint)
-                    return context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
-                return await ordinary_prepare(full_messages, tools, force=True)
+                    prepared = context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
+                else:
+                    prepared = await ordinary_prepare(full_messages, tools, force=True)
+                preparation.validate_projected_images(model, vision, prepared)
+                return prepared
             options["recover_messages"] = recover_messages
         def measured_estimate(request_messages, tools=None, response_format=None):
             compatible = (entry

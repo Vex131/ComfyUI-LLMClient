@@ -47,10 +47,25 @@ make sessions much larger, and relevant history is sent to the selected provider
 Ordinary stats count frames as image attachments without adding video-specific
 lines.
 
+Memory controls persistence, not inheritance. OFF/OFF retains temporary history;
+OFF/ON promotes the initial temporary history once. An inherited persistent
+identity wins over a downstream local selector. In ON/OFF/ON chains, every turn
+remains available in flight, but the middle temporary turn is not saved.
+Persisted frames do not require their original source file.
+
+Session outputs are process-signed: after restarting ComfyUI, re-execute the
+upstream node instead of reusing an old session string. Saved memory remains
+available. Receiving models must permit the images actually present in the
+outgoing request; unsupported inherited media is not silently discarded.
+
+KV-cache continuation is automatic and best effort. Structural compatibility
+does not guarantee residency or a cache hit, and a miss does not stop generation.
+Agent/multiple-request boundaries remain conservatively unverified even when the
+provider reports cached tokens.
+
 This is sampled visual understanding—not native video transport, audio
-understanding, or continuous motion observation. Basic session integration is
-distinct from full persistent-video-memory and KV-cache qualification, which
-remain deferred.
+understanding, or continuous motion observation. Phase 3 automated, reviewed and
+installed-host qualification is documented with provider-cache and Agent limits.
 
 Implementation and qualification status:
-`docs/development/video-support/phase-02-sampled-generation.md`.
+`docs/development/video-support/phase-03-video-sessions.md`.

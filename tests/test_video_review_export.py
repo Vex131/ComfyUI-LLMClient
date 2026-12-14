@@ -95,6 +95,34 @@ class VideoReviewExportTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "excluded or Git-ignored"):
                     export(root, root / "review.zip")
 
+    def test_phase3_preserves_historical_evidence_but_validates_current_source(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            names = self.fixture(root)
+            # An intentionally changed current source must not be compared with
+            # the historical Phase 2 source digest.
+            (root / "source.py").write_bytes(b"phase 3 current source")
+            prefix = f"{EVIDENCE}/phase-03"
+            screenshot = prefix + "/browser-session-chain.png"
+            (root / prefix).mkdir(parents=True)
+            original = root / next(iter(PHASE1_PNG))
+            (root / screenshot).write_bytes(original.read_bytes())
+            manifest = {"files": {"browser-session-chain.png": {
+                "sha256": hashlib.sha256(original.read_bytes()).hexdigest()}},
+                "required_screenshots": ["browser-session-chain.png"],
+                "source_sha256": {"source.py": hashlib.sha256((root / "source.py").read_bytes()).hexdigest()}}
+            name = prefix + "/integrity.json"
+            (root / name).write_text(json.dumps(manifest), encoding="utf-8")
+            names.update({screenshot, name})
+            with patch("tests.export_video_review.subprocess.check_output",
+                       return_value=("\0".join(names) + "\0").encode()):
+                result = export(root, root / "review.zip", "phase-03")
+            self.assertEqual(result["phase"], "phase-03")
+            self.assertEqual(len(result["screenshots"]), 5)
+            with zipfile.ZipFile(root / "review.zip") as archive:
+                self.assertEqual(archive.read("source.py"), b"phase 3 current source")
+                self.assertIn(f"{EVIDENCE}/phase-02/integrity.json", archive.namelist())
+
 
 if __name__ == "__main__":
     unittest.main()

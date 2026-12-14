@@ -53,10 +53,13 @@ def selected(name, screenshots):
             and path.suffix.lower() not in {".pem", ".key", ".pfx", ".p12", ".safetensors", ".pt", ".pth"})
 
 
-def manifests(root):
+def manifests(root, phase="phase-02"):
+    if phase not in ("phase-02", "phase-03"):
+        raise ValueError("Unsupported review phase.")
     required, screenshots = {}, set(PHASE1_PNG)
-    for phase in ("phase-01", "phase-02"):
-        prefix = f"{EVIDENCE}/{phase}"
+    phases = ("phase-01", "phase-02") + (("phase-03",) if phase == "phase-03" else ())
+    for current in phases:
+        prefix = f"{EVIDENCE}/{current}"
         manifest_name = prefix + "/integrity.json"
         manifest = json.loads((root / manifest_name).read_text(encoding="utf-8"))
         required[manifest_name] = hashlib.sha256((root / manifest_name).read_bytes()).hexdigest()
@@ -64,18 +67,21 @@ def manifests(root):
             if not safe_relative(name):
                 raise ValueError("Unsafe evidence manifest entry.")
             required[prefix + "/" + name] = record["sha256"]
-        if phase == "phase-02":
+        if current != "phase-01":
             enrolled = manifest["required_screenshots"]
             if not enrolled:
-                raise ValueError("Phase 2 browser screenshots have not been qualified.")
+                raise ValueError(current + " browser screenshots have not been qualified.")
             for name in enrolled:
                 if not safe_relative(name) or not name.startswith("browser-") or not name.endswith(".png"):
-                    raise ValueError("Only explicit Phase 2 browser PNG evidence can be enrolled.")
+                    raise ValueError("Only explicit browser PNG evidence can be enrolled.")
                 full = prefix + "/" + name
                 if full not in required:
                     raise ValueError("Screenshot missing from integrity manifest.")
                 screenshots.add(full)
-            required.update(manifest["source_sha256"])
+            # Historical manifests remain archive evidence, not false assertions
+            # that earlier runtime/document hashes describe the current phase.
+            if current == phase:
+                required.update(manifest["source_sha256"])
     for name in screenshots:
         data = (root / name).read_bytes()
         if not data.startswith(b"\x89PNG\r\n\x1a\n") or hashlib.sha256(data).hexdigest() != required.get(name):
@@ -83,8 +89,8 @@ def manifests(root):
     return required, screenshots
 
 
-def export(root, destination):
-    required, screenshots = manifests(root)
+def export(root, destination, phase="phase-02"):
+    required, screenshots = manifests(root, phase)
     listed = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], cwd=root
     ).decode("utf-8").split("\0")
@@ -120,17 +126,20 @@ def export(root, destination):
         "members": len(names), "verified_manifest_entries": len(required),
         "screenshots": sorted(screenshots),
         "all_required_hashes_match": True,
+        "phase": phase,
         "policy": "Git-listed nonignored source/document allowlist; all other formats excluded except exact manifested permanent browser PNGs",
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path(os.environ["LOCALAPPDATA"]) / "Temp/opencode/phase-02-review.zip")
+    parser.add_argument("--phase", choices=("phase-02", "phase-03"), default="phase-02")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = export(ROOT, args.output)
+    output = args.output or Path(os.environ["LOCALAPPDATA"]) / ("Temp/opencode/" + args.phase + "-review.zip")
+    report = export(ROOT, output, args.phase)
     # Detached verification receipt avoids a self-referential archive hash.
-    receipt = args.output.with_suffix(".verification.json")
+    receipt = output.with_suffix(".verification.json")
     receipt.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 

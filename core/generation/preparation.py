@@ -62,6 +62,29 @@ def user_content(model, prompt, image, sampling, run_stats):
     return content
 
 
+def validate_projected_images(model, vision, messages, *, strict=True):
+    """Apply the image policy to the actual request view, not stored history."""
+    has_images = any(
+        isinstance(message, dict) and isinstance(message.get("content"), list)
+        and any(isinstance(part, dict) and part.get("type") == "image_url"
+                for part in message["content"])
+        for message in messages
+    )
+    if not has_images:
+        return True
+    if vision in ("disable", "no"):
+        error = "Vision override is set to 'disable' but the request contains an image."
+    elif vision == "auto" and next(
+            (item for item in config.cached_models(model["base_url"])
+             if item.get("id") == model["model"]), {}).get("vision") is False:
+        error = "Selected model does not support image input in the request."
+    else:
+        return True
+    if strict:
+        raise ValueError(error)
+    return False
+
+
 def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
             run_stats, hidden, include_context, tool_enabled=False, direct=False, video=None):
     sampling = copy_model_settings(model_config)

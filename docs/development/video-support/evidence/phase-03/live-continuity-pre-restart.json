@@ -1,0 +1,3098 @@
+{
+  "kind": "controlled native and installed-host sampled-video continuity",
+  "model": "qwen4-35b-a3b-ud-q6_k_xl",
+  "provider": "Strata",
+  "cases": [
+    {
+      "name": "direct-short",
+      "memory": [
+        false,
+        false
+      ],
+      "elapsed_seconds": 2.669777900009649,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 973.9,
+          "time_to_first_token_ms": 1002.9532999906223,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12039,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 701,
+          "cached_input_tokens": 676,
+          "new_input_tokens": 25,
+          "prompt_processing_ms": 131.9,
+          "time_to_first_token_ms": 165.35140000632964,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 13092,
+          "eligible_inherited_prefix_tokens": 675,
+          "reuse": {
+            "outcome": "PASS",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 650,
+            "eligible_prefix_reuse_percent_lower_bound": 96.29629629629629
+          },
+          "answer": "To determine the first and last colored shapes in the earlier sequence, we can analyze the frames in chronological order:\n\n- **First colored shape**:  \n  The earliest frames (at 0 seconds and 1 second) both show a red circle centered on a white background. No other shape appears before this. So, the first colored shape is a **red circle**.\n\n- **Last colored shape**:  \n  The latest frames in the sequence (at 5 seconds and 5.5 seconds) both display a green triangle centered on a white background. No subsequent frame shows a different shape after this. So, the last colored shape is a **green triangle**.\n\n---\n\n**Answer:**  \nFirst: red circle  \nLast: green triangle",
+          "overall_request_cache_percent": 96.4336661911555
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification 4fd8929d1e874b48b1db9cc7ae326a0c\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 973.9,
+          "time_to_first_token_ms": 1002.9532999906223
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 701,
+          "cached_input_tokens": 676,
+          "new_input_tokens": 25,
+          "prompt_processing_ms": 131.9,
+          "time_to_first_token_ms": 165.35140000632964
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "direct-larger",
+      "memory": [
+        false,
+        false
+      ],
+      "elapsed_seconds": 15.219290000008186,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 2291,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 2291,
+          "prompt_processing_ms": 1088.8,
+          "time_to_first_token_ms": 1128.7439000152517,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 24,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 41883,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 2317,
+          "cached_input_tokens": 2292,
+          "new_input_tokens": 25,
+          "prompt_processing_ms": 356.0,
+          "time_to_first_token_ms": 13007.799899991369,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 24,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 42344,
+          "eligible_inherited_prefix_tokens": 2291,
+          "reuse": {
+            "outcome": "PASS",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 2266,
+            "eligible_prefix_reuse_percent_lower_bound": 98.90877346137059
+          },
+          "answer": "The first colored shape is a red circle, and the last colored shape is a green triangle.",
+          "overall_request_cache_percent": 98.9210185584808
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification 06555ecfbfc9428f93bbe9dad2ff2c87\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u201324 seconds: 24 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 3 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 4 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 6.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 7.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 8.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 9.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 10.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 11.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 12.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 13.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 14.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 15.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 16.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 17.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 19 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 20 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 21 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 22 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 23 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 23.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 2291,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 2291,
+          "prompt_processing_ms": 1088.8,
+          "time_to_first_token_ms": 1128.7439000152517
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 2317,
+          "cached_input_tokens": 2292,
+          "new_input_tokens": 25,
+          "prompt_processing_ms": 356.0,
+          "time_to_first_token_ms": 13007.799899991369
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "new-video-chain",
+      "memory": [
+        false,
+        false,
+        false
+      ],
+      "elapsed_seconds": 3.5895333000225946,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 674,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 674,
+          "prompt_processing_ms": 985.0,
+          "time_to_first_token_ms": 1017.7708999835886,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12039,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1282,
+          "cached_input_tokens": 675,
+          "new_input_tokens": 607,
+          "prompt_processing_ms": 840.2,
+          "time_to_first_token_ms": 884.1360999795143,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 22572,
+          "eligible_inherited_prefix_tokens": 674,
+          "reuse": {
+            "outcome": "BELOW_TARGET",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 67,
+            "eligible_prefix_reuse_percent_lower_bound": 9.940652818991097
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 52.65210608424337
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1306,
+          "cached_input_tokens": 1283,
+          "new_input_tokens": 23,
+          "prompt_processing_ms": 176.5,
+          "time_to_first_token_ms": 212.3171999992337,
+          "turn": 3,
+          "memory": false,
+          "historical_frames": 12,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 23664,
+          "eligible_inherited_prefix_tokens": 1282,
+          "reuse": {
+            "outcome": "PASS",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 1259,
+            "eligible_prefix_reuse_percent_lower_bound": 98.20592823712948
+          },
+          "answer": "Let's compare the first and last colored shapes in both sequences:\n| Sequence | First Shape (0s) | Last Shape (5.5s) |\n| --- | --- | --- |\n| First sequence | Red circle | Green triangle |\n| Second sequence | Green triangle | Red circle |\n\n### Key observations:\n1. **First sequence**: Starts with a *red circle* and ends with a *green triangle*.  \n2. **Second sequence**: Starts with a *green triangle* and ends with a *red circle*.  \n\nThe first and last shapes in the two sequences are reversed in both color and shape type. Specifically:\n- The red circle appears first in the first sequence but last in the second sequence.\n- The green triangle appears last in the first sequence but first in the second sequence.",
+          "overall_request_cache_percent": 98.23889739663093
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification 15423ec2832d4671ac7bb328d916cfeb\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ],
+        [
+          {
+            "text": "Look at this second sequence. Reply only ready.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 674,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 674,
+          "prompt_processing_ms": 985.0,
+          "time_to_first_token_ms": 1017.7708999835886
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1282,
+          "cached_input_tokens": 675,
+          "new_input_tokens": 607,
+          "prompt_processing_ms": 840.2,
+          "time_to_first_token_ms": 884.1360999795143
+        },
+        {
+          "node": "3",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1306,
+          "cached_input_tokens": 1283,
+          "new_input_tokens": 23,
+          "prompt_processing_ms": 176.5,
+          "time_to_first_token_ms": 212.3171999992337
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "persistent-on-on",
+      "memory": [
+        true,
+        true
+      ],
+      "elapsed_seconds": 8.582588099990971,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 1016.9,
+          "time_to_first_token_ms": 4791.9503999874,
+          "turn": 1,
+          "memory": true,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12140,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "miss",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 701,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 701,
+          "prompt_processing_ms": 928.7,
+          "time_to_first_token_ms": 3049.742300005164,
+          "turn": 2,
+          "memory": true,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12540,
+          "eligible_inherited_prefix_tokens": 675,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "inherited_structural_boundary_not_confirmed"
+          },
+          "answer": "Based on the sequence of frames provided, the first colored shape is a red circle and the last colored shape is a green triangle.",
+          "overall_request_cache_percent": 0.0
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification e9321c737652427eb164540aebec775c\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": {
+        "bytes": 11697,
+        "messages_sha256": "60b08faa97287415501a104537024535578230eab76d5a35f4e732f495cabf1f",
+        "media": [
+          [
+            {
+              "type": "text",
+              "text": "Qualification e9321c737652427eb164540aebec775c\nLook at this sequence. Reply only ready; do not describe its visual contents."
+            },
+            {
+              "type": "text",
+              "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes."
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 0 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+              "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1288,
+              "base64_bytes": 1720
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 1 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+              "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1288,
+              "base64_bytes": 1720
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 2.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+              "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 811,
+              "base64_bytes": 1084
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 3.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+              "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 811,
+              "base64_bytes": 1084
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+              "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1361,
+              "base64_bytes": 1816
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 5.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+              "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1361,
+              "base64_bytes": 1816
+            }
+          ]
+        ],
+        "ordered_messages_match": true
+      },
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 1016.9,
+          "time_to_first_token_ms": 4791.9503999874
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "miss",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 701,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 701,
+          "prompt_processing_ms": 928.7,
+          "time_to_first_token_ms": 3049.742300005164
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "temporary-promotion",
+      "memory": [
+        false,
+        true
+      ],
+      "elapsed_seconds": 1.8785332000115886,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 903.7,
+          "time_to_first_token_ms": 934.5036000013351,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12038,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 701,
+          "cached_input_tokens": 676,
+          "new_input_tokens": 25,
+          "prompt_processing_ms": 140.6,
+          "time_to_first_token_ms": 175.31469999812543,
+          "turn": 2,
+          "memory": true,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12824,
+          "eligible_inherited_prefix_tokens": 675,
+          "reuse": {
+            "outcome": "PASS",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 650,
+            "eligible_prefix_reuse_percent_lower_bound": 96.29629629629629
+          },
+          "answer": "To determine the first and last colored shapes in the earlier sequence, we can analyze the frames provided:\n\n- **First colored shape**: At 0 seconds, the first frame shows a red circle.\n- **Last colored shape**: At 5.5 seconds, the last frame shows a green triangle.\n\n### Final Answer\nThe first colored shape is \\boxed{\\text{a red circle}}, and the last colored shape is \\boxed{\\text{a green triangle}}.",
+          "overall_request_cache_percent": 96.4336661911555
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification 99c7610db34346d0bec1af2a68c2d9b7\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": {
+        "bytes": 11981,
+        "messages_sha256": "bc3ec1a06baaa9948ce517b6e96c3bfd3c2d359d905b84d9ce8fe63b8b4dd4c9",
+        "media": [
+          [
+            {
+              "type": "text",
+              "text": "Qualification 99c7610db34346d0bec1af2a68c2d9b7\nLook at this sequence. Reply only ready; do not describe its visual contents."
+            },
+            {
+              "type": "text",
+              "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes."
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 0 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+              "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1288,
+              "base64_bytes": 1720
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 1 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+              "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1288,
+              "base64_bytes": 1720
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 2.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+              "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 811,
+              "base64_bytes": 1084
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 3.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+              "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 811,
+              "base64_bytes": 1084
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+              "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1361,
+              "base64_bytes": 1816
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 5.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+              "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1361,
+              "base64_bytes": 1816
+            }
+          ]
+        ],
+        "ordered_messages_match": true
+      },
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 903.7,
+          "time_to_first_token_ms": 934.5036000013351
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 701,
+          "cached_input_tokens": 676,
+          "new_input_tokens": 25,
+          "prompt_processing_ms": 140.6,
+          "time_to_first_token_ms": 175.31469999812543
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "mixed-on-off-on",
+      "memory": [
+        true,
+        false,
+        true
+      ],
+      "elapsed_seconds": 3.0954253999807406,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 673,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 673,
+          "prompt_processing_ms": 895.3,
+          "time_to_first_token_ms": 930.1552000106312,
+          "turn": 1,
+          "memory": true,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12140,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1281,
+          "cached_input_tokens": 674,
+          "new_input_tokens": 607,
+          "prompt_processing_ms": 761.5,
+          "time_to_first_token_ms": 793.0587000155356,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 22570,
+          "eligible_inherited_prefix_tokens": 673,
+          "reuse": {
+            "outcome": "BELOW_TARGET",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 66,
+            "eligible_prefix_reuse_percent_lower_bound": 9.806835066864785
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 52.61514441842311
+        },
+        {
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1305,
+          "cached_input_tokens": 1282,
+          "new_input_tokens": 23,
+          "prompt_processing_ms": 158.1,
+          "time_to_first_token_ms": 190.96510001691058,
+          "turn": 3,
+          "memory": true,
+          "historical_frames": 12,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 23423,
+          "eligible_inherited_prefix_tokens": 1281,
+          "reuse": {
+            "outcome": "PASS",
+            "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+            "eligible_cached_tokens_lower_bound": 1258,
+            "eligible_prefix_reuse_percent_lower_bound": 98.20452771272443
+          },
+          "answer": "To compare the first and last colored shapes in both sequences:\n\n- **First Sequence**:\n  - The first shape is a red circle.\n  - The last shape is a green triangle.\n\n- **Second Sequence**:\n  - The first shape is a green triangle.\n  - The last shape is a red circle.\n\n### Comparison:\n- In the **first sequence**, the shapes transition from a red circle to a green triangle.\n- In the **second sequence**, the shapes transition in the opposite order, from a green triangle to a red circle.\n\nThus, the sequences are mirror images of each other in terms of the order of the shapes.",
+          "overall_request_cache_percent": 98.2375478927203
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification ceff5469795b4b31b8ed05df3bc87261\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ],
+        [
+          {
+            "text": "Look at this second sequence. Reply only ready.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          }
+        ]
+      ],
+      "persistent": {
+        "bytes": 11898,
+        "messages_sha256": "95bb55a2b9827dd6bf9ec78e7b41eadb77fb940c0907ad217724bfa406209922",
+        "media": [
+          [
+            {
+              "type": "text",
+              "text": "Qualification ceff5469795b4b31b8ed05df3bc87261\nLook at this sequence. Reply only ready; do not describe its visual contents."
+            },
+            {
+              "type": "text",
+              "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes."
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 0 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+              "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1288,
+              "base64_bytes": 1720
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 1 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+              "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1288,
+              "base64_bytes": 1720
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 2.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+              "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 811,
+              "base64_bytes": 1084
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 3.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+              "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 811,
+              "base64_bytes": 1084
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+              "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1361,
+              "base64_bytes": 1816
+            },
+            {
+              "type": "text",
+              "text": "Video frame at 5.5 seconds"
+            },
+            {
+              "type": "image_url",
+              "mime": "image/png",
+              "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+              "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+              "dimensions": [
+                320,
+                240
+              ],
+              "png_bytes": 1361,
+              "base64_bytes": 1816
+            }
+          ]
+        ],
+        "ordered_messages_match": true
+      },
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 673,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 673,
+          "prompt_processing_ms": 895.3,
+          "time_to_first_token_ms": 930.1552000106312
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1281,
+          "cached_input_tokens": 674,
+          "new_input_tokens": 607,
+          "prompt_processing_ms": 761.5,
+          "time_to_first_token_ms": 793.0587000155356
+        },
+        {
+          "node": "3",
+          "request_index": 1,
+          "cache_status": "partial",
+          "cache_reason": "provider_reported_current_request_cache_tokens",
+          "measured_input_tokens": 1305,
+          "cached_input_tokens": 1282,
+          "new_input_tokens": 23,
+          "prompt_processing_ms": 158.1,
+          "time_to_first_token_ms": 190.96510001691058
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "direct-agent",
+      "memory": [
+        false,
+        false
+      ],
+      "elapsed_seconds": 3.023410199995851,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 811.5,
+          "time_to_first_token_ms": 840.2138999954332,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12039,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 2,
+          "cache_status": "invalidated",
+          "cache_reason": "tool_schemas_changed",
+          "measured_input_tokens": 1309,
+          "cached_input_tokens": 1190,
+          "new_input_tokens": 119,
+          "prompt_processing_ms": 401.3,
+          "time_to_first_token_ms": 431.84479998308234,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": false,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 13090,
+          "eligible_inherited_prefix_tokens": 675,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "inherited_structural_boundary_not_confirmed"
+          },
+          "answer": "Based on the sequence provided in the previous turn:\n\n*   The **first** colored shape is a **red circle**.\n*   The **last** colored shape is a **green triangle**.",
+          "overall_request_cache_percent": 90.9090909090909
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification 710ff0bab23e447b9de17114261e963b\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 675,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 675,
+          "prompt_processing_ms": 811.5,
+          "time_to_first_token_ms": 840.2138999954332
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "invalidated",
+          "cache_reason": "tool_schemas_changed",
+          "measured_input_tokens": 1152,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 1152,
+          "prompt_processing_ms": 1001.5,
+          "time_to_first_token_ms": 1033.4730999893509
+        },
+        {
+          "node": "2",
+          "request_index": 2,
+          "cache_status": "invalidated",
+          "cache_reason": "tool_schemas_changed",
+          "measured_input_tokens": 1309,
+          "cached_input_tokens": 1190,
+          "new_input_tokens": 119,
+          "prompt_processing_ms": 401.3,
+          "time_to_first_token_ms": 431.84479998308234
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "agent-direct",
+      "memory": [
+        false,
+        false
+      ],
+      "elapsed_seconds": 5.348304099985398,
+      "turns": [
+        {
+          "request_index": 2,
+          "cache_status": "unavailable",
+          "cache_reason": "multiple_request_boundary",
+          "measured_input_tokens": 1259,
+          "cached_input_tokens": 1140,
+          "new_input_tokens": 119,
+          "prompt_processing_ms": 364.9,
+          "time_to_first_token_ms": 394.5373999886215,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": false,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12278,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 90.54805401111993
+        },
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 1003,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 1003,
+          "prompt_processing_ms": 1042.9,
+          "time_to_first_token_ms": 1083.093099994585,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 13343,
+          "eligible_inherited_prefix_tokens": 1259,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "contradictory_input_accounting"
+          },
+          "answer": "Based on the provided frames, the first colored shape is a red circle and the last colored shape is a green triangle.",
+          "overall_request_cache_percent": 0.0
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification a11bb1de8f90451b9482269e5468d6bc\nUse inspect_workflow once, then Look at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "agent_boundary_unverified",
+          "measured_input_tokens": 1126,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 1126,
+          "prompt_processing_ms": 1159.3,
+          "time_to_first_token_ms": 3111.2708000000566
+        },
+        {
+          "node": "1",
+          "request_index": 2,
+          "cache_status": "unavailable",
+          "cache_reason": "multiple_request_boundary",
+          "measured_input_tokens": 1259,
+          "cached_input_tokens": 1140,
+          "new_input_tokens": 119,
+          "prompt_processing_ms": 364.9,
+          "time_to_first_token_ms": 394.5373999886215
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 1003,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 1003,
+          "prompt_processing_ms": 1042.9,
+          "time_to_first_token_ms": 1083.093099994585
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "agent-agent",
+      "memory": [
+        false,
+        false
+      ],
+      "elapsed_seconds": 2.0882140999892727,
+      "turns": [
+        {
+          "request_index": 2,
+          "cache_status": "unavailable",
+          "cache_reason": "multiple_request_boundary",
+          "measured_input_tokens": 1261,
+          "cached_input_tokens": 1142,
+          "new_input_tokens": 119,
+          "prompt_processing_ms": 457.2,
+          "time_to_first_token_ms": 485.53080001147464,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": false,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12279,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 90.56304520222047
+        },
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "agent_boundary_unverified",
+          "measured_input_tokens": 1293,
+          "cached_input_tokens": 1262,
+          "new_input_tokens": 31,
+          "prompt_processing_ms": 156.5,
+          "time_to_first_token_ms": 187.83700000494719,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": false,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12871,
+          "eligible_inherited_prefix_tokens": 1261,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "inherited_structural_boundary_not_confirmed"
+          },
+          "answer": "The first colored shape is a red circle, and the last colored shape is a green triangle.",
+          "overall_request_cache_percent": 97.60247486465583
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification c6e11548a8a346bea2f410c5a1a75855\nUse inspect_workflow once, then Look at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "agent_boundary_unverified",
+          "measured_input_tokens": 1128,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 1128,
+          "prompt_processing_ms": 1017.1,
+          "time_to_first_token_ms": 1119.4105999893509
+        },
+        {
+          "node": "1",
+          "request_index": 2,
+          "cache_status": "unavailable",
+          "cache_reason": "multiple_request_boundary",
+          "measured_input_tokens": 1261,
+          "cached_input_tokens": 1142,
+          "new_input_tokens": 119,
+          "prompt_processing_ms": 457.2,
+          "time_to_first_token_ms": 485.53080001147464
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "agent_boundary_unverified",
+          "measured_input_tokens": 1293,
+          "cached_input_tokens": 1262,
+          "new_input_tokens": 31,
+          "prompt_processing_ms": 156.5,
+          "time_to_first_token_ms": 187.83700000494719
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    },
+    {
+      "name": "intentional-incompatibility",
+      "memory": [
+        false,
+        false
+      ],
+      "elapsed_seconds": 1.9779380999971181,
+      "turns": [
+        {
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 676,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 676,
+          "prompt_processing_ms": 910.1,
+          "time_to_first_token_ms": 941.8942999909632,
+          "turn": 1,
+          "memory": false,
+          "historical_frames": 0,
+          "new_frames": 6,
+          "preparation_stage_entries": 1,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12038,
+          "eligible_inherited_prefix_tokens": null,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "missing_or_invalid_measured_counts"
+          },
+          "answer": "ready",
+          "overall_request_cache_percent": 0.0
+        },
+        {
+          "request_index": 1,
+          "cache_status": "invalidated",
+          "cache_reason": "custom_system_prompt_changed",
+          "measured_input_tokens": 707,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 707,
+          "prompt_processing_ms": 806.9,
+          "time_to_first_token_ms": 841.8532999930903,
+          "turn": 2,
+          "memory": false,
+          "historical_frames": 6,
+          "new_frames": 0,
+          "preparation_stage_entries": 0,
+          "historical_media_equal": true,
+          "descriptor_present": true,
+          "checkpoint_present": false,
+          "usage_anchor_present": true,
+          "session_bytes": 12556,
+          "eligible_inherited_prefix_tokens": 676,
+          "reuse": {
+            "outcome": "UNVERIFIED",
+            "reason": "inherited_structural_boundary_not_confirmed"
+          },
+          "answer": "The first colored shape is a red circle and the last is a green triangle.",
+          "overall_request_cache_percent": 0.0
+        }
+      ],
+      "canonical_media": [
+        [
+          {
+            "text": "Qualification 29ba3aa61ca74a0e855e7c5e0e49d2b6\nLook at this sequence. Reply only ready; do not describe its visual contents.",
+            "type": "text"
+          },
+          {
+            "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes.",
+            "type": "text"
+          },
+          {
+            "text": "Video frame at 0 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 1 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+            "pixel_sha256": "b6faab11fc86669d6ff94c10c6beefa563e61f7eb20cb025fd3192b16ae2174f",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1288,
+            "base64_bytes": 1720
+          },
+          {
+            "text": "Video frame at 2.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 3.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+            "pixel_sha256": "0f72a509d9dda4f6d4607b276f6e57e776f6ab881946f748f7a557700b534674",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 811,
+            "base64_bytes": 1084
+          },
+          {
+            "text": "Video frame at 5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          },
+          {
+            "text": "Video frame at 5.5 seconds",
+            "type": "text"
+          },
+          {
+            "type": "image_url",
+            "mime": "image/png",
+            "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+            "pixel_sha256": "ba2c5f403a4e2761c7f5f4da0e2f3de110e28a07400d3fd8750292c622586f2c",
+            "dimensions": [
+              320,
+              240
+            ],
+            "png_bytes": 1361,
+            "base64_bytes": 1816
+          }
+        ]
+      ],
+      "persistent": null,
+      "requests": [
+        {
+          "node": "1",
+          "request_index": 1,
+          "cache_status": "unavailable",
+          "cache_reason": "no_prior_boundary",
+          "measured_input_tokens": 676,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 676,
+          "prompt_processing_ms": 910.1,
+          "time_to_first_token_ms": 941.8942999909632
+        },
+        {
+          "node": "2",
+          "request_index": 1,
+          "cache_status": "invalidated",
+          "cache_reason": "custom_system_prompt_changed",
+          "measured_input_tokens": 707,
+          "cached_input_tokens": 0,
+          "new_input_tokens": 707,
+          "prompt_processing_ms": 806.9,
+          "time_to_first_token_ms": 841.8532999930903
+        }
+      ],
+      "submitted_classes": [
+        "LLMGenerate",
+        "LLMModelConfig",
+        "LLMTextPreview",
+        "LLMVideoConfig",
+        "LoadVideo"
+      ]
+    }
+  ],
+  "native": [
+    {
+      "frames": 6,
+      "turns": [
+        {
+          "input_tokens": 677,
+          "input_token_source": "provider-reported",
+          "cached_input_tokens": 0,
+          "new_input_tokens": 677,
+          "ttft_seconds": 1.26429220000864,
+          "prompt_processing_ms": 964.2,
+          "total_seconds": 1.280446499993559,
+          "evidence": "provider usage/timings; client monotonic timing",
+          "answer": "ready"
+        },
+        {
+          "input_tokens": 703,
+          "input_token_source": "provider-reported",
+          "cached_input_tokens": 678,
+          "new_input_tokens": 25,
+          "ttft_seconds": 0.2946263999911025,
+          "prompt_processing_ms": 266.2,
+          "total_seconds": 1.3237479999952484,
+          "evidence": "provider usage/timings; client monotonic timing",
+          "answer": "To determine the first and last colored shapes in the earlier sequence, we need to analyze the provided video frames chronologically.\n\n- The sequence begins with the frame at 0 seconds. In this initial frame, there is a single, large red circle centered on a white background.\n- The sequence progresses through frames showing a blue square and then a green triangle.\n- The final frame of the segment is at 5.5 seconds. This frame displays a green triangle.\n\nTherefore, by observing the start and end points of the visual sequence:\n\nThe first colored shape is a red circle, and the last colored shape is a green triangle."
+        }
+      ],
+      "reuse": {
+        "outcome": "PASS",
+        "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+        "eligible_cached_tokens_lower_bound": 652,
+        "eligible_prefix_reuse_percent_lower_bound": 96.30723781388478
+      }
+    },
+    {
+      "frames": 24,
+      "turns": [
+        {
+          "input_tokens": 2296,
+          "input_token_source": "provider-reported",
+          "cached_input_tokens": 0,
+          "new_input_tokens": 2296,
+          "ttft_seconds": 1.096860599995125,
+          "prompt_processing_ms": 1057.3,
+          "total_seconds": 1.1117901999969035,
+          "evidence": "provider usage/timings; client monotonic timing",
+          "answer": "ready"
+        },
+        {
+          "input_tokens": 2322,
+          "input_token_source": "provider-reported",
+          "cached_input_tokens": 2297,
+          "new_input_tokens": 25,
+          "ttft_seconds": 0.1646197000227403,
+          "prompt_processing_ms": 127.7,
+          "total_seconds": 0.5766316000081133,
+          "evidence": "provider usage/timings; client monotonic timing",
+          "answer": "Based on the video frames provided, the sequence begins with a red circle and ends with a green triangle.\n\n- **First colored shape:** A red circle (seen from 0 to 7.5 seconds).\n- **Last colored shape:** A green triangle (seen from 16.5 to 23.5 seconds)."
+        }
+      ],
+      "reuse": {
+        "outcome": "PASS",
+        "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+        "eligible_cached_tokens_lower_bound": 2271,
+        "eligible_prefix_reuse_percent_lower_bound": 98.91114982578397
+      }
+    }
+  ],
+  "limitations": [
+    "Provider cache residency is best effort, not guaranteed.",
+    "Parent measured input is the conservative eligible prefix; no visual estimates used.",
+    "Per-request event usage is retained separately from Agent structural classification.",
+    "Preparation counts in host evidence use video-stage entries; exact function spies are local qualification."
+  ],
+  "host": {
+    "comfyui_version": "0.45.6",
+    "python_version": "3.13.7 (tags/v3.13.7:bcee1c3, Aug 14 2025, 14:15:11) [MSC v.1944 64 bit (AMD64)]",
+    "pytorch_version": "2.12.1+cu130"
+  },
+  "runtime": {
+    "max_context": 262144,
+    "images": true,
+    "loaded": true,
+    "status": "ok"
+  },
+  "model_currently_advertised": true,
+  "cleanup": {
+    "owned_assets": 3,
+    "owned_session_files_removed": 3
+  }
+}

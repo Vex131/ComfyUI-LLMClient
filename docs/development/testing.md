@@ -53,6 +53,36 @@ browser PNGs; other media remains excluded. It verifies actual ZIP entries
 against source/evidence manifests and writes a detached archive-hash receipt.
 Do not refresh the historical Phase 1 manifests to match Phase 2 source changes.
 
+Phase 3 sampled-video session qualification:
+
+```text
+host-python -m unittest tests.test_video_sessions tests.test_video_session_continuity -v
+host-python tests/qualify_video_sessions.py
+host-python tests/benchmark_video_sessions.py
+host-python tests/qualify_video_session_regressions.py
+```
+
+The session runner uses isolated memory directories and local HTTP responses.
+The benchmark uses genuine encoded PNGs in constructed canonical histories,
+not inference. `tests/qualify_video_session_live.py` is an **opt-in live** runner
+for the configured Strata model and installed host; it uses owned synthetic
+assets/random session identities and removes only its own files. It must not
+run against a busy host or be used to claim that an old process loaded new code.
+Backend corrections require passing tests, independent review and explicit
+question-tool restart confirmation before affected installed-host acceptance.
+
+Final Phase 3 packaging, after all acceptance evidence is complete:
+
+```text
+host-python tests/verify_video_session_evidence.py --refresh
+host-python tests/verify_video_session_evidence.py
+host-python tests/export_video_review.py --phase phase-03
+```
+
+Upload `phase-03-review.zip` with its detached verification receipt, not the
+ordinary media-excluding export. Historical evidence manifests remain preserved;
+only the current phase's source hashes are enforced against current files.
+
 Monitoring isolation adds `tests/test_monitoring_options.py`,
 `tests/test_monitoring_benchmarks.py` and
 `tests/test_monitoring_live_benchmark.py`. Run the complete suites after the
