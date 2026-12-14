@@ -1,0 +1,26 @@
+{
+  "scope": "retained sanitized extract of the initial successful metadata probe tool output, not a complete raw server response",
+  "observed_host_clock_utc": "2026-12-14T20:12:44.993933+00:00",
+  "session_investigation_date": "2026-12-15",
+  "provider": "Strata",
+  "health": {
+    "service": "strata",
+    "model": "qwen4-35b-a3b-ud-q6_k_xl-ple-bf16",
+    "max_context": 262144,
+    "images": true
+  },
+  "models": [
+    "qwen4-35b-a3b-ud-q6_k_xl-ple-bf16",
+    "qwen4-35b-a3b-ud-q6_k_xl"
+  ],
+  "props": {
+    "model_alias": "qwen4-35b-a3b-ud-q6_k_xl-ple-bf16",
+    "modalities": {"vision": true},
+    "build_info": "Strata 0.1.77"
+  },
+  "limitations": [
+    "No encoder identity, native video profile, configuration, formats or budgets were exposed.",
+    "The reported build string does not independently establish application and engine versions.",
+    "The final safe probe returned Strata health but no usable models/props metadata; the reason is unknown. No native inference or additional retry was submitted."
+  ]
+}

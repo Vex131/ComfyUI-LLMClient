@@ -1,0 +1,1064 @@
+{
+  "outcome": "VALID_ISOLATED_REPLAY",
+  "summary": {
+    "minimal": {
+      "trials": 3,
+      "wall_median_ms": 401.4077,
+      "wall_min_ms": 390.3046,
+      "wall_max_ms": 418.8706,
+      "wall_stdev_ms": 14.400509609153902,
+      "handler_cpu_median_ms": 0.0,
+      "handler_cpu_p95_ms": 15.625,
+      "events_median": 1,
+      "logs_median": 0,
+      "debug_min": 0,
+      "wall_difference_vs_minimal_percent": 0.0,
+      "incremental_handler_cpu_ms": 0.0
+    },
+    "monitoring": {
+      "trials": 3,
+      "wall_median_ms": 639.6482,
+      "wall_min_ms": 619.9698,
+      "wall_max_ms": 728.5355,
+      "wall_stdev_ms": 57.84275054597017,
+      "handler_cpu_median_ms": 46.875,
+      "handler_cpu_p95_ms": 78.125,
+      "events_median": 36,
+      "logs_median": 0,
+      "debug_min": 0,
+      "wall_difference_vs_minimal_percent": 59.35125310251897,
+      "incremental_handler_cpu_ms": 46.875
+    },
+    "logging_INFO": {
+      "trials": 3,
+      "wall_median_ms": 404.6327,
+      "wall_min_ms": 382.129,
+      "wall_max_ms": 457.1911,
+      "wall_stdev_ms": 38.520818571823376,
+      "handler_cpu_median_ms": 15.625,
+      "handler_cpu_p95_ms": 31.25,
+      "events_median": 1,
+      "logs_median": 5,
+      "debug_min": 0,
+      "wall_difference_vs_minimal_percent": 0.803422555172717,
+      "incremental_handler_cpu_ms": 15.625
+    },
+    "full_INFO": {
+      "trials": 3,
+      "wall_median_ms": 630.9798,
+      "wall_min_ms": 529.3066,
+      "wall_max_ms": 664.2366,
+      "wall_stdev_ms": 70.29646653576074,
+      "handler_cpu_median_ms": 109.375,
+      "handler_cpu_p95_ms": 125.0,
+      "events_median": 36,
+      "logs_median": 5,
+      "debug_min": 0,
+      "wall_difference_vs_minimal_percent": 57.19175292352388,
+      "incremental_handler_cpu_ms": 109.375
+    },
+    "full_DEBUG": {
+      "trials": 3,
+      "wall_median_ms": 650.4537,
+      "wall_min_ms": 641.0668,
+      "wall_max_ms": 659.4382,
+      "wall_stdev_ms": 9.186434471727011,
+      "handler_cpu_median_ms": 46.875,
+      "handler_cpu_p95_ms": 46.875,
+      "events_median": 36,
+      "logs_median": 8,
+      "debug_min": 3,
+      "wall_difference_vs_minimal_percent": 62.04315462807517,
+      "incremental_handler_cpu_ms": 46.875
+    },
+    "profiling": {
+      "trials": 3,
+      "wall_median_ms": 658.1785,
+      "wall_min_ms": 654.6617,
+      "wall_max_ms": 687.0152,
+      "wall_stdev_ms": 17.75139483430343,
+      "handler_cpu_median_ms": 62.5,
+      "handler_cpu_p95_ms": 78.125,
+      "events_median": 36,
+      "logs_median": 6,
+      "debug_min": 0,
+      "wall_difference_vs_minimal_percent": 63.967582086741245,
+      "incremental_handler_cpu_ms": 62.5
+    },
+    "all_diagnostics": {
+      "trials": 3,
+      "wall_median_ms": 634.0526,
+      "wall_min_ms": 622.2659,
+      "wall_max_ms": 686.715,
+      "wall_stdev_ms": 34.317005409029136,
+      "handler_cpu_median_ms": 93.75,
+      "handler_cpu_p95_ms": 93.75,
+      "events_median": 36,
+      "logs_median": 23,
+      "debug_min": 3,
+      "wall_difference_vs_minimal_percent": 57.95725891655792,
+      "incremental_handler_cpu_ms": 93.75
+    }
+  },
+  "artifact": "C:\\Users\\ahmed\\AppData\\Local\\Temp\\tmpwqrwusy6\\nested\\evidence\\replay.json"
+}
+C:\Users\ahmed\ComfyUI\venv\Lib\site-packages\torch\cuda\__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+test_budget_finalization_instruction_is_not_canonical (tests.test_agent.ChatTurnTests.test_budget_finalization_instruction_is_not_canonical) ... ok
+test_content_and_split_tool_calls (tests.test_agent.ChatTurnTests.test_content_and_split_tool_calls) ... ok
+test_http_error (tests.test_agent.ChatTurnTests.test_http_error) ... ok
+test_legacy_run_loop_enforces_registered_schema_surface (tests.test_agent.ChatTurnTests.test_legacy_run_loop_enforces_registered_schema_surface) ... ok
+test_overflow_recovery_does_not_repeat_completed_tool (tests.test_agent.ChatTurnTests.test_overflow_recovery_does_not_repeat_completed_tool) ... ok
+test_redirect_not_followed_for_credentialed_request (tests.test_agent.ChatTurnTests.test_redirect_not_followed_for_credentialed_request) ... ok
+test_stream_usage_recorded_for_agent (tests.test_agent.ChatTurnTests.test_stream_usage_recorded_for_agent) ... ok
+test_bare_with_prose (tests.test_agent.ParseReactTests.test_bare_with_prose) ... ok
+test_fenced (tests.test_agent.ParseReactTests.test_fenced) ... ok
+test_nested_and_braces_in_string (tests.test_agent.ParseReactTests.test_nested_and_braces_in_string) ... ok
+test_no_json (tests.test_agent.ParseReactTests.test_no_json) ... ok
+test_plain_dict_without_protocol_keys_ignored (tests.test_agent.ParseReactTests.test_plain_dict_without_protocol_keys_ignored) ... ok
+test_auto_falls_back_to_react (tests.test_agent.RunLoopTests.test_auto_falls_back_to_react) ... ok
+test_exhaustion_closing_turn_without_tools (tests.test_agent.RunLoopTests.test_exhaustion_closing_turn_without_tools) ... ok
+test_exhaustion_empty_closing_turn (tests.test_agent.RunLoopTests.test_exhaustion_empty_closing_turn) ... ok
+test_json_protocol_is_request_only_and_not_duplicated (tests.test_agent.RunLoopTests.test_json_protocol_is_request_only_and_not_duplicated) ... ok
+test_legacy_direct_calls_use_dispatch_validation_and_limits (tests.test_agent.RunLoopTests.test_legacy_direct_calls_use_dispatch_validation_and_limits) ... ok
+test_max_iterations_cap (tests.test_agent.RunLoopTests.test_max_iterations_cap) ... ok
+test_native_no_fallback_when_mode_native (tests.test_agent.RunLoopTests.test_native_no_fallback_when_mode_native) ... ok
+test_native_two_turns (tests.test_agent.RunLoopTests.test_native_two_turns) ... ok
+test_react_mode_direct (tests.test_agent.RunLoopTests.test_react_mode_direct) ... ok
+test_redirect_surfaces_as_provider_error (tests.test_agent.RunLoopTests.test_redirect_surfaces_as_provider_error) ... ok
+test_replays_per_turn_reasoning_with_tool_history (tests.test_agent.RunLoopTests.test_replays_per_turn_reasoning_with_tool_history) ... ok
+test_tool_error_reported_to_model (tests.test_agent.RunLoopTests.test_tool_error_reported_to_model) ... ok
+test_web_search_then_web_fetch_sequence (tests.test_agent.RunLoopTests.test_web_search_then_web_fetch_sequence) ... ok
+test_dns_rejects_private_and_mixed_addresses (tests.test_agent.WebFetchTests.test_dns_rejects_private_and_mixed_addresses) ... ok
+test_local_access_requires_opt_in_and_preserves_safety_checks (tests.test_agent.WebFetchTests.test_local_access_requires_opt_in_and_preserves_safety_checks) ... ok
+test_non_200 (tests.test_agent.WebFetchTests.test_non_200) ... ok
+test_private_addresses_are_rejected (tests.test_agent.WebFetchTests.test_private_addresses_are_rejected) ... ok
+test_redirects_are_not_followed (tests.test_agent.WebFetchTests.test_redirects_are_not_followed) ... ok
+test_rejects_non_http (tests.test_agent.WebFetchTests.test_rejects_non_http) ... ok
+test_strips_html (tests.test_agent.WebFetchTests.test_strips_html) ... ok
+test_truncation (tests.test_agent.WebFetchTests.test_truncation) ... ok
+test_provenance_deduplication_and_compacted_view (tests.test_agent_policy.PermissionPolicyTests.test_provenance_deduplication_and_compacted_view) ... ok
+test_runtime_does_not_import_compatibility_aliases (tests.test_architecture.CanonicalImports.test_runtime_does_not_import_compatibility_aliases) ... ok
+test_http_paths_and_methods_are_preserved (tests.test_architecture.CompatibilityImports.test_http_paths_and_methods_are_preserved) ... ok
+test_old_imports_are_same_module_not_parallel_state (tests.test_architecture.CompatibilityImports.test_old_imports_are_same_module_not_parallel_state) ... ok
+test_profile_resources_have_not_moved (tests.test_architecture.CompatibilityImports.test_profile_resources_have_not_moved) ... ok
+test_duplicate_or_invalid_ids_rejected (tests.test_architecture.ExplicitNodeRegistry.test_duplicate_or_invalid_ids_rejected) ... ok
+test_public_nodes_in_historical_order (tests.test_architecture.ExplicitNodeRegistry.test_public_nodes_in_historical_order) ... ok
+test_facade_preserves_state_and_error_identity (tests.test_architecture.ProviderModuleBoundaries.test_facade_preserves_state_and_error_identity) ... ok
+test_provider_components_do_not_depend_on_facade (tests.test_architecture.ProviderModuleBoundaries.test_provider_components_do_not_depend_on_facade) ... ok
+test_facade_reuses_graph_contracts_and_shared_protocol_parser (tests.test_architecture.WorkflowModuleBoundaries.test_facade_reuses_graph_contracts_and_shared_protocol_parser) ... ok
+test_helpers_do_not_import_inspection_or_agent_engine (tests.test_architecture.WorkflowModuleBoundaries.test_helpers_do_not_import_inspection_or_agent_engine) ... ok
+test_curated_metadata_match_is_not_tag_filtered (tests.test_assets.AssetSearchTests.test_curated_metadata_match_is_not_tag_filtered) ... ok
+test_duplicate_tag_tables_are_not_double_counted (tests.test_assets.AssetSearchTests.test_duplicate_tag_tables_are_not_double_counted) ... ok
+test_embedded_metadata_is_searchable (tests.test_assets.AssetSearchTests.test_embedded_metadata_is_searchable) ... ok
+test_invalid_category_and_limit (tests.test_assets.AssetSearchTests.test_invalid_category_and_limit) ... ok
+test_metadata_index_refresh_and_removal (tests.test_assets.AssetSearchTests.test_metadata_index_refresh_and_removal) ... ok
+test_pagination_and_filename_search (tests.test_assets.AssetSearchTests.test_pagination_and_filename_search) ... ok
+test_pending_metadata_is_not_reported_complete (tests.test_assets.AssetSearchTests.test_pending_metadata_is_not_reported_complete) ... ok
+test_sidecar_context_preferred_over_tag_summary (tests.test_assets.AssetSearchTests.test_sidecar_context_preferred_over_tag_summary) ... ok
+test_tag_filtering_survives_large_metadata (tests.test_assets.AssetSearchTests.test_tag_filtering_survives_large_metadata) ... ok
+test_training_tag_table_matches_are_strength_filtered (tests.test_assets.AssetSearchTests.test_training_tag_table_matches_are_strength_filtered) ... ok
+test_truncated_metadata_is_reported (tests.test_assets.AssetSearchTests.test_truncated_metadata_is_reported) ... ok
+test_truncated_metadata_still_matches (tests.test_assets.AssetSearchTests.test_truncated_metadata_still_matches) ... ok
+test_unet_result_can_be_opened (tests.test_assets.AssetSearchTests.test_unet_result_can_be_opened) ... ok
+test_workflow_identity_recognizes_kohya_architecture_strings (tests.test_assets.AssetSearchTests.test_workflow_identity_recognizes_kohya_architecture_strings) ... ok
+test_workflow_metadata_reuses_cache_and_exposes_only_family_hint (tests.test_assets.AssetSearchTests.test_workflow_metadata_reuses_cache_and_exposes_only_family_hint) ... ok
+test_all_legacy_values_discarded_and_model_change_continues_once (tests.test_automatic_session_continuity.AutomaticSessionContinuityTests.test_all_legacy_values_discarded_and_model_change_continues_once) ... WARNING:asyncio:Executing <Task pending name='Task-273' coro=<AutomaticSessionContinuityTests.test_all_legacy_values_discarded_and_model_change_continues_once() running at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_automatic_session_continuity.py:112> wait_for=<_OverlappedFuture pending cb=[Task.task_wakeup()] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\windows_events.py:606> cb=[_run_until_complete_cb() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:181] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 5.886 seconds
+ok
+test_current_modes_do_not_inherit_upstream_configuration (tests.test_automatic_session_continuity.AutomaticSessionContinuityTests.test_current_modes_do_not_inherit_upstream_configuration) ... ok
+test_empty_identical_replacement_socket_precedence_and_chain (tests.test_automatic_session_continuity.AutomaticSessionContinuityTests.test_empty_identical_replacement_socket_precedence_and_chain) ... WARNING:asyncio:Executing <Task pending name='Task-357' coro=<AutomaticSessionContinuityTests.test_empty_identical_replacement_socket_precedence_and_chain() running at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_automatic_session_continuity.py:77> wait_for=<_OverlappedFuture pending cb=[Task.task_wakeup()] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\windows_events.py:606> cb=[_run_until_complete_cb() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:181] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.166 seconds
+ok
+test_missing_epoch_unknown_metrics_and_cache_miss_never_retry (tests.test_automatic_session_continuity.AutomaticSessionContinuityTests.test_missing_epoch_unknown_metrics_and_cache_miss_never_retry) ... ok
+test_monitoring_preferences_do_not_change_inherited_provider_prefix (tests.test_automatic_session_continuity.AutomaticSessionContinuityTests.test_monitoring_preferences_do_not_change_inherited_provider_prefix) ... ok
+test_agent_closing_validation_exception_propagates (tests.test_connection_errors.ConnectionErrorTests.test_agent_closing_validation_exception_propagates) ... ok
+test_agent_propagates_overflow_without_fallback_or_closing_swallow (tests.test_connection_errors.ConnectionErrorTests.test_agent_propagates_overflow_without_fallback_or_closing_swallow) ... ok
+test_agent_validates_final_react_and_closing_payloads (tests.test_connection_errors.ConnectionErrorTests.test_agent_validates_final_react_and_closing_payloads) ... ok
+test_agent_validation_exception_prevents_request (tests.test_connection_errors.ConnectionErrorTests.test_agent_validation_exception_prevents_request) ... ok
+test_certificate_error_is_not_misreported (tests.test_connection_errors.ConnectionErrorTests.test_certificate_error_is_not_misreported) ... ok
+test_chat_and_agent_show_authentication_guidance (tests.test_connection_errors.ConnectionErrorTests.test_chat_and_agent_show_authentication_guidance) ... ok
+test_compatibility_retry_preserves_messages_and_authorization (tests.test_connection_errors.ConnectionErrorTests.test_compatibility_retry_preserves_messages_and_authorization) ... ok
+test_connection_failure_has_safe_actionable_message (tests.test_connection_errors.ConnectionErrorTests.test_connection_failure_has_safe_actionable_message) ... ok
+test_context_overflow_classification_is_narrow_and_safe (tests.test_connection_errors.ConnectionErrorTests.test_context_overflow_classification_is_narrow_and_safe) ... ok
+test_http_errors_include_guidance_and_provider_details (tests.test_connection_errors.ConnectionErrorTests.test_http_errors_include_guidance_and_provider_details) ... ok
+test_invalid_url_points_to_provider_settings (tests.test_connection_errors.ConnectionErrorTests.test_invalid_url_points_to_provider_settings) ... ok
+test_llama_context_error_preserves_only_safe_numeric_metrics (tests.test_connection_errors.ConnectionErrorTests.test_llama_context_error_preserves_only_safe_numeric_metrics) ... ok
+test_overflow_precedes_compatibility_retry (tests.test_connection_errors.ConnectionErrorTests.test_overflow_precedes_compatibility_retry) ... ok
+test_timeout_is_actionable_and_remains_timeout_error (tests.test_connection_errors.ConnectionErrorTests.test_timeout_is_actionable_and_remains_timeout_error) ... ok
+test_timeout_while_reading_response_is_actionable (tests.test_connection_errors.ConnectionErrorTests.test_timeout_while_reading_response_is_actionable) ... ok
+test_agent_keeps_user_request_and_complete_tool_exchange (tests.test_context.CompactionTests.test_agent_keeps_user_request_and_complete_tool_exchange) ... ok
+test_anchor_not_used_for_changed_prefix_model_or_tools (tests.test_context.CompactionTests.test_anchor_not_used_for_changed_prefix_model_or_tools) ... ok
+test_calibrated_context_still_compacts_when_budget_is_reached (tests.test_context.CompactionTests.test_calibrated_context_still_compacts_when_budget_is_reached) ... ok
+test_force_keeps_entire_active_tool_turn_and_summarizes_only_history (tests.test_context.CompactionTests.test_force_keeps_entire_active_tool_turn_and_summarizes_only_history) ... ok
+test_measured_prefix_estimates_only_suffix (tests.test_context.CompactionTests.test_measured_prefix_estimates_only_suffix) ... ok
+test_no_retry_when_current_input_alone_is_large (tests.test_context.CompactionTests.test_no_retry_when_current_input_alone_is_large) ... ok
+test_provider_usage_avoids_recompacting_stable_prefix (tests.test_context.CompactionTests.test_provider_usage_avoids_recompacting_stable_prefix) ... ok
+test_react_tool_exchange_can_be_compacted (tests.test_context.CompactionTests.test_react_tool_exchange_can_be_compacted) ... ok
+test_stable_view_and_full_history (tests.test_context.CompactionTests.test_stable_view_and_full_history) ... ok
+test_budget (tests.test_context.ContextBudgetTests.test_budget) ... ok
+test_buffer_percent_and_tokens (tests.test_context.ContextBudgetTests.test_buffer_percent_and_tokens) ... ok
+test_checkpoint_preserves_transcript_and_stable_prefix (tests.test_context.ContextBudgetTests.test_checkpoint_preserves_transcript_and_stable_prefix) ... ok
+test_file_reference_is_transient_and_budgeted_without_default_output_reserve (tests.test_context.ContextBudgetTests.test_file_reference_is_transient_and_budgeted_without_default_output_reserve) ... ok
+test_file_reference_shows_coverage_outside_intact_page_data (tests.test_context.ContextBudgetTests.test_file_reference_shows_coverage_outside_intact_page_data) ... ok
+test_invalid_buffer (tests.test_context.ContextBudgetTests.test_invalid_buffer) ... ok
+test_invalid_checkpoint_fails_closed (tests.test_context.ContextBudgetTests.test_invalid_checkpoint_fails_closed) ... ok
+test_estimates_historical_and_unverified_counts_never_reject (tests.test_context_boundary.AuthoritativeBudgetTests.test_estimates_historical_and_unverified_counts_never_reject) ... ok
+test_limits_reservations_and_buffer (tests.test_context_boundary.AuthoritativeBudgetTests.test_limits_reservations_and_buffer) ... ok
+test_agent_authoritative_recovery_does_not_repeat_side_effects (tests.test_context_boundary.BoundaryIntegrationTests.test_agent_authoritative_recovery_does_not_repeat_side_effects) ... ok
+test_buffer_not_a_hard_limit_and_unknown_output_not_invented (tests.test_context_boundary.BoundaryIntegrationTests.test_buffer_not_a_hard_limit_and_unknown_output_not_invented) ... ok
+test_compatibility_final_body_is_recounted_and_validated (tests.test_context_boundary.BoundaryIntegrationTests.test_compatibility_final_body_is_recounted_and_validated) ... ok
+test_discovered_capacity_activates_proactive_compaction_and_preserves_files_images (tests.test_context_boundary.BoundaryIntegrationTests.test_discovered_capacity_activates_proactive_compaction_and_preserves_files_images) ... ok
+test_discovery_before_compactor_when_image_count_is_unavailable (tests.test_context_boundary.BoundaryIntegrationTests.test_discovery_before_compactor_when_image_count_is_unavailable) ... ok
+test_empty_promotion_reuses_real_compactor_checkpoint_without_extra_summary (tests.test_context_boundary.BoundaryIntegrationTests.test_empty_promotion_reuses_real_compactor_checkpoint_without_extra_summary) ... ok
+test_explicit_target_controls_planning_and_physical_limit_still_applies (tests.test_context_boundary.BoundaryIntegrationTests.test_explicit_target_controls_planning_and_physical_limit_still_applies) ... ok
+test_generate_incompatible_settings_invalidate_and_transient_compaction_not_saved (tests.test_context_boundary.BoundaryIntegrationTests.test_generate_incompatible_settings_invalidate_and_transient_compaction_not_saved) ... ok
+test_generate_temporary_inheritance_compacts_and_reuses_compatible_checkpoint (tests.test_context_boundary.BoundaryIntegrationTests.test_generate_temporary_inheritance_compacts_and_reuses_compatible_checkpoint) ... ok
+test_hard_overflow_disabled_and_no_eligible_history (tests.test_context_boundary.BoundaryIntegrationTests.test_hard_overflow_disabled_and_no_eligible_history) ... ok
+test_native_failure_retains_actual_usage_and_next_measured_baseline (tests.test_context_boundary.BoundaryIntegrationTests.test_native_failure_retains_actual_usage_and_next_measured_baseline) ... ok
+test_unknown_capacity_and_native_failure_allow_estimates (tests.test_context_boundary.BoundaryIntegrationTests.test_unknown_capacity_and_native_failure_allow_estimates) ... ok
+test_anchor_incompatible_with_provider_file_workflow_and_checkpoint (tests.test_context_corrections.AccountingTests.test_anchor_incompatible_with_provider_file_workflow_and_checkpoint) ... ok
+test_escaping_does_not_inflate_visible_text_estimate (tests.test_context_corrections.AccountingTests.test_escaping_does_not_inflate_visible_text_estimate) ... ok
+test_large_english_fits_but_genuine_overflow_fails_without_changing_files (tests.test_context_corrections.AccountingTests.test_large_english_fits_but_genuine_overflow_fails_without_changing_files) ... ok
+test_measured_anchors_preserve_images_tools_model_and_template_compatibility (tests.test_context_corrections.AccountingTests.test_measured_anchors_preserve_images_tools_model_and_template_compatibility) ... ok
+test_realistic_image_is_visual_not_transport_text_and_outbound_is_unchanged (tests.test_context_corrections.AccountingTests.test_realistic_image_is_visual_not_transport_text_and_outbound_is_unchanged) ... ok
+test_scripts_use_simple_character_ratio (tests.test_context_corrections.AccountingTests.test_scripts_use_simple_character_ratio) ... ok
+test_tools_and_template_overhead_in_statistics_and_validation (tests.test_context_corrections.AccountingTests.test_tools_and_template_overhead_in_statistics_and_validation) ... ok
+test_unknown_output_diagnostics_and_unknown_context (tests.test_context_corrections.AccountingTests.test_unknown_output_diagnostics_and_unknown_context) ... ok
+test_budget_and_non_budget_failures_are_distinct (tests.test_context_corrections.CompactionClassificationTests.test_budget_and_non_budget_failures_are_distinct) ... ok
+test_agent_active_tool_only_overflow_does_not_summarize_or_repeat_tool (tests.test_context_corrections.OfflineNodeAccountingTests.test_agent_active_tool_only_overflow_does_not_summarize_or_repeat_tool) ... ok
+test_agent_recovery_preserves_active_tools_for_native_json_and_fallback (tests.test_context_corrections.OfflineNodeAccountingTests.test_agent_recovery_preserves_active_tools_for_native_json_and_fallback) ... ok
+test_cancelled_agent_recovery_keeps_entry_and_does_not_repeat_tool (tests.test_context_corrections.OfflineNodeAccountingTests.test_cancelled_agent_recovery_keeps_entry_and_does_not_repeat_tool) ... ok
+test_cancelled_recovery_does_not_commit_checkpoint (tests.test_context_corrections.OfflineNodeAccountingTests.test_cancelled_recovery_does_not_commit_checkpoint) ... ok
+test_chat_agent_real_images_files_management_and_protocols (tests.test_context_corrections.OfflineNodeAccountingTests.test_chat_agent_real_images_files_management_and_protocols) ... WARNING:asyncio:Executing <Task pending name='Task-988' coro=<OfflineNodeAccountingTests.test_chat_agent_real_images_files_management_and_protocols() running at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_context_corrections.py:723> wait_for=<Future pending cb=[_chain_future.<locals>._call_check_cancel() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\futures.py:384, Task.task_wakeup()] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:459> cb=[_run_until_complete_cb() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:181] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.394 seconds
+ok
+test_chat_overflow_recovers_once_without_losing_file (tests.test_context_corrections.OfflineNodeAccountingTests.test_chat_overflow_recovers_once_without_losing_file) ... ok
+test_closing_overflow_protects_active_native_and_json_turn (tests.test_context_corrections.OfflineNodeAccountingTests.test_closing_overflow_protects_active_native_and_json_turn) ... ok
+test_failed_proactive_summary_does_not_prevent_provider_generation_or_repeat (tests.test_context_corrections.OfflineNodeAccountingTests.test_failed_proactive_summary_does_not_prevent_provider_generation_or_repeat) ... ok
+test_images_files_memory_workflow_and_protected_compaction (tests.test_context_corrections.OfflineNodeAccountingTests.test_images_files_memory_workflow_and_protected_compaction) ... WARNING:asyncio:Executing <Task pending name='Task-1008' coro=<OfflineNodeAccountingTests.test_images_files_memory_workflow_and_protected_compaction() running at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_context_corrections.py:664> wait_for=<Future pending cb=[_chain_future.<locals>._call_check_cancel() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\futures.py:384, Task.task_wakeup()] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:459> cb=[_run_until_complete_cb() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:181] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.111 seconds
+WARNING:asyncio:Executing <Task pending name='Task-1008' coro=<OfflineNodeAccountingTests.test_images_files_memory_workflow_and_protected_compaction() running at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_context_corrections.py:664> wait_for=<Future pending cb=[_chain_future.<locals>._call_check_cancel() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\futures.py:384, Task.task_wakeup()] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:459> cb=[_run_until_complete_cb() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:181] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.147 seconds
+WARNING:asyncio:Executing <Task pending name='Task-1008' coro=<OfflineNodeAccountingTests.test_images_files_memory_workflow_and_protected_compaction() running at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_context_corrections.py:664> wait_for=<Future pending cb=[_chain_future.<locals>._call_check_cancel() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\futures.py:384, Task.task_wakeup()] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:459> cb=[_run_until_complete_cb() at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\base_events.py:181] created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.147 seconds
+WARNING:asyncio:Executing <Task finished name='Task-1008' coro=<OfflineNodeAccountingTests.test_images_files_memory_workflow_and_protected_compaction() done, defined at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_context_corrections.py:620> result=None created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.209 seconds
+ok
+test_large_file_reaches_provider_and_usage_becomes_next_anchor (tests.test_context_corrections.OfflineNodeAccountingTests.test_large_file_reaches_provider_and_usage_becomes_next_anchor) ... ok
+test_nodes_do_not_relabel_compactor_state_or_summary_errors (tests.test_context_corrections.OfflineNodeAccountingTests.test_nodes_do_not_relabel_compactor_state_or_summary_errors) ... ok
+test_overflow_retry_and_summary_failures_are_bounded_and_rollback (tests.test_context_corrections.OfflineNodeAccountingTests.test_overflow_retry_and_summary_failures_are_bounded_and_rollback) ... ok
+test_proactive_closing_compaction_keeps_the_active_exchange (tests.test_context_corrections.OfflineNodeAccountingTests.test_proactive_closing_compaction_keeps_the_active_exchange) ... ok
+test_provider_compatibility_retries_remain_correct_during_overflow_recovery (tests.test_context_corrections.OfflineNodeAccountingTests.test_provider_compatibility_retries_remain_correct_during_overflow_recovery) ... ok
+test_unknown_window_recovery_summarizes_only_history_without_shrinking_output (tests.test_context_corrections.OfflineNodeAccountingTests.test_unknown_window_recovery_summarizes_only_history_without_shrinking_output) ... ok
+test_actual_wire_prefix_matrix_and_bounded_scope (tests.test_continuation.ContinuationTests.test_actual_wire_prefix_matrix_and_bounded_scope) ... ok
+test_agent_react_effective_metadata_and_configuration_change (tests.test_continuation.ContinuationTests.test_agent_react_effective_metadata_and_configuration_change) ... ok
+test_configuration_epoch_and_multirequest_are_conservative (tests.test_continuation.ContinuationTests.test_configuration_epoch_and_multirequest_are_conservative) ... ok
+test_failure_and_agent_do_not_export_unsafe_boundary (tests.test_continuation.ContinuationTests.test_failure_and_agent_do_not_export_unsafe_boundary) ... ERROR:core.execution_events:[LLMClient #_ fcbec527] Generation failed | Memory not committed
+ok
+test_generate_inherits_bounded_advisory_boundary_and_ignores_legacy_policy (tests.test_continuation.ContinuationTests.test_generate_inherits_bounded_advisory_boundary_and_ignores_legacy_policy) ... ok
+test_legacy_v2_boundary_remains_accepted (tests.test_continuation.ContinuationTests.test_legacy_v2_boundary_remains_accepted) ... ok
+test_real_generate_stream_unload_and_persistent_exclusion (tests.test_continuation.ContinuationTests.test_real_generate_stream_unload_and_persistent_exclusion) ... WARNING:core.execution_events:[LLMClient #n 7ee7e5f0] Provider lifecycle changed. Cache reuse may be reduced; continuing generation; context reprocessing may be required.
+ok
+test_real_repair_discards_request_only_boundary (tests.test_continuation.ContinuationTests.test_real_repair_discards_request_only_boundary) ... ok
+test_reported_cache_accounting_is_not_inferred (tests.test_continuation.ContinuationTests.test_reported_cache_accounting_is_not_inferred) ... WARNING:core.execution_events:[LLMClient #n 0dc28246] Historical request prefix changed. Cache reuse may be reduced; continuing generation; context reprocessing may be required.
+ok
+test_session_rejects_malformed_instruction_metadata (tests.test_continuation.ContinuationTests.test_session_rejects_malformed_instruction_metadata) ... ok
+test_session_rejects_malformed_live_fields (tests.test_continuation.ContinuationTests.test_session_rejects_malformed_live_fields) ... ok
+test_stable_effective_schema_inheritance_over_actual_http (tests.test_continuation.ContinuationTests.test_stable_effective_schema_inheritance_over_actual_http) ... ok
+test_dpapi_file_corruption_is_backed_up_and_noticed (tests.test_credstore.CorruptStoreBackupTests.test_dpapi_file_corruption_is_backed_up_and_noticed) ... ok
+test_plain_file_corruption_is_backed_up_and_noticed (tests.test_credstore.CorruptStoreBackupTests.test_plain_file_corruption_is_backed_up_and_noticed) ... ok
+test_credman_roundtrip_in_subprocess (tests.test_credstore.CredManSmokeTests.test_credman_roundtrip_in_subprocess) ... skipped 'set COMFYUI_LLMCLIENT_RUN_CREDMAN=1 on Windows to run the credential manager smoke test'
+test_empty_value_rejected (tests.test_credstore.CredStoreFileBackendTests.test_empty_value_rejected) ... ok
+test_id_validation (tests.test_credstore.CredStoreFileBackendTests.test_id_validation) ... ok
+test_list_ids_prefix (tests.test_credstore.CredStoreFileBackendTests.test_list_ids_prefix) ... ok
+test_persistence_across_reload (tests.test_credstore.CredStoreFileBackendTests.test_persistence_across_reload) ... ok
+test_preview_masking (tests.test_credstore.CredStoreFileBackendTests.test_preview_masking) ... ok
+test_set_get_delete_roundtrip (tests.test_credstore.CredStoreFileBackendTests.test_set_get_delete_roundtrip) ... ok
+test_actual_shared_stream_boundaries_include_request_purposes (tests.test_debug_config.DebugConfigTests.test_actual_shared_stream_boundaries_include_request_purposes) ... ok
+test_cache_reason_changes_are_human_readable_and_not_suppressed (tests.test_debug_config.DebugConfigTests.test_cache_reason_changes_are_human_readable_and_not_suppressed) ... ok
+test_compatibility_retry_profiles_serialization_and_provider_timings (tests.test_debug_config.DebugConfigTests.test_compatibility_retry_profiles_serialization_and_provider_timings) ... ok
+test_concurrent_shared_debug_configs_have_separate_state (tests.test_debug_config.DebugConfigTests.test_concurrent_shared_debug_configs_have_separate_state) ... ok
+test_debug_is_per_execution_and_legacy_input_is_ignored (tests.test_debug_config.DebugConfigTests.test_debug_is_per_execution_and_legacy_input_is_ignored) ... ok
+test_debug_progress_is_execution_local_and_rate_limited (tests.test_debug_config.DebugConfigTests.test_debug_progress_is_execution_local_and_rate_limited) ... ok
+test_disabled_profiling_and_debug_log_bypass_logger_level (tests.test_debug_config.DebugConfigTests.test_disabled_profiling_and_debug_log_bypass_logger_level) ... DEBUG:core.execution_events:[LLMClient #n fb58e6b9] debug fixture
+ok
+test_interrupted_direct_and_agent_requests_never_log_completed (tests.test_debug_config.DebugConfigTests.test_interrupted_direct_and_agent_requests_never_log_completed) ... ok
+test_interval_is_execution_local_even_with_console_disabled (tests.test_debug_config.DebugConfigTests.test_interval_is_execution_local_even_with_console_disabled) ... ok
+test_interval_schema_and_strict_legacy_normalization (tests.test_debug_config.DebugConfigTests.test_interval_schema_and_strict_legacy_normalization) ... ok
+test_outbound_payload_invariance_and_private_trace_direct_and_agent (tests.test_debug_config.DebugConfigTests.test_outbound_payload_invariance_and_private_trace_direct_and_agent) ... ok
+test_schema_validation_and_reporter_initialization (tests.test_debug_config.DebugConfigTests.test_schema_validation_and_reporter_initialization) ... ok
+test_trace_deduplicates_unchanged_but_reports_changed_agent_representation (tests.test_debug_config.DebugConfigTests.test_trace_deduplicates_unchanged_but_reports_changed_agent_representation) ... ok
+test_trace_preserves_safe_operational_protocol_and_redacts_data (tests.test_debug_config.DebugConfigTests.test_trace_preserves_safe_operational_protocol_and_redacts_data) ... ok
+test_actual_queue_capacity_and_recovery (tests.test_document_cpu_executor.CpuExecutorTests.test_actual_queue_capacity_and_recovery) ... ok
+test_bounded_queue_and_cancelled_queued_work (tests.test_document_cpu_executor.CpuExecutorTests.test_bounded_queue_and_cancelled_queued_work) ... ok
+test_cancelled_running_failure_does_not_retain_closed_loop (tests.test_document_cpu_executor.CpuExecutorTests.test_cancelled_running_failure_does_not_retain_closed_loop) ... ok
+test_concurrent_operations_serialize_and_exception_releases_slot (tests.test_document_cpu_executor.CpuExecutorTests.test_concurrent_operations_serialize_and_exception_releases_slot) ... ok
+test_document_tool_dispatches_cpu_to_shared_worker (tests.test_document_cpu_executor.CpuExecutorTests.test_document_tool_dispatches_cpu_to_shared_worker) ... ok
+test_executor_initialization_failure_can_retry (tests.test_document_cpu_executor.CpuExecutorTests.test_executor_initialization_failure_can_retry) ... ok
+test_failed_model_initialization_releases_worker_for_retry (tests.test_document_cpu_executor.CpuExecutorTests.test_failed_model_initialization_releases_worker_for_retry) ... ok
+test_gpu_tool_does_not_use_cpu_worker (tests.test_document_cpu_executor.CpuExecutorTests.test_gpu_tool_does_not_use_cpu_worker) ... ok
+test_index_construction_runs_on_cpu_worker (tests.test_document_cpu_executor.CpuExecutorTests.test_index_construction_runs_on_cpu_worker) ... ok
+test_repeated_cancel_does_not_grow_physical_queue (tests.test_document_cpu_executor.CpuExecutorTests.test_repeated_cancel_does_not_grow_physical_queue) ... ok
+test_reuses_worker_across_event_loops_and_import_names (tests.test_document_cpu_executor.CpuExecutorTests.test_reuses_worker_across_event_loops_and_import_names) ... ok
+test_running_cancellation_does_not_free_worker_or_break_next_loop (tests.test_document_cpu_executor.CpuExecutorTests.test_running_cancellation_does_not_free_worker_or_break_next_loop) ... ok
+test_worker_shuts_down_at_interpreter_exit (tests.test_document_cpu_executor.CpuExecutorTests.test_worker_shuts_down_at_interpreter_exit) ... ok
+test_actual_stream_retry_and_interruption_accounting (tests.test_execution_events.ReporterTests.test_actual_stream_retry_and_interruption_accounting) ... ok
+test_agent_tool_fragments_and_finalization_stream (tests.test_execution_events.ReporterTests.test_agent_tool_fragments_and_finalization_stream) ... ok
+test_alternating_fragment_phase_delivery_is_immediate (tests.test_execution_events.ReporterTests.test_alternating_fragment_phase_delivery_is_immediate) ... ok
+test_bounded_targeted_delivery_and_terminal (tests.test_execution_events.ReporterTests.test_bounded_targeted_delivery_and_terminal) ... ok
+test_compactor_publishes_only_primary_and_accepted_context (tests.test_execution_events.ReporterTests.test_compactor_publishes_only_primary_and_accepted_context) ... ok
+test_constant_state_reconcile_and_terminal_deduplication (tests.test_execution_events.ReporterTests.test_constant_state_reconcile_and_terminal_deduplication) ... WARNING:asyncio:Executing <Task finished name='Task-1596' coro=<ReporterTests.test_constant_state_reconcile_and_terminal_deduplication() done, defined at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_execution_events.py:563> result=None created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.531 seconds
+ok
+test_context_reconciliation_compaction_and_unsuitable (tests.test_execution_events.ReporterTests.test_context_reconciliation_compaction_and_unsuitable) ... ok
+test_context_usage_provenance_and_reasoning (tests.test_execution_events.ReporterTests.test_context_usage_provenance_and_reasoning) ... ok
+test_dense_generation_falls_back_to_input_and_characters (tests.test_execution_events.ReporterTests.test_dense_generation_falls_back_to_input_and_characters) ... ok
+test_documented_prefill_progress_requires_actual_uncached_work (tests.test_execution_events.ReporterTests.test_documented_prefill_progress_requires_actual_uncached_work) ... ok
+test_estimated_speed_uses_generation_windows (tests.test_execution_events.ReporterTests.test_estimated_speed_uses_generation_windows) ... ok
+test_estimator_fragment_invariance_and_bounds (tests.test_execution_events.ReporterTests.test_estimator_fragment_invariance_and_bounds) ... ok
+test_estimator_suitability_is_sticky_and_chunk_invariant (tests.test_execution_events.ReporterTests.test_estimator_suitability_is_sticky_and_chunk_invariant) ... ok
+test_execution_start_is_present_and_orders_repeated_execution (tests.test_execution_events.ReporterTests.test_execution_start_is_present_and_orders_repeated_execution) ... ok
+test_generate_direct_and_nine_agent_streams (tests.test_execution_events.ReporterTests.test_generate_direct_and_nine_agent_streams) ... ok
+test_generate_entrypoint_reports_configuration_failure (tests.test_execution_events.ReporterTests.test_generate_entrypoint_reports_configuration_failure) ... ERROR:core.execution_events:[LLMClient #n 9469b7b6] Generation failed | Memory not committed
+ok
+test_generate_json_repair_request_purpose_and_totals (tests.test_execution_events.ReporterTests.test_generate_json_repair_request_purpose_and_totals) ... ok
+test_instrumentation_failure_is_inert (tests.test_execution_events.ReporterTests.test_instrumentation_failure_is_inert) ... ok
+test_owner_only_matches_running_prompt_client (tests.test_execution_events.ReporterTests.test_owner_only_matches_running_prompt_client) ... ok
+test_reported_prefix_with_unsuitable_suffix_keeps_input_label (tests.test_execution_events.ReporterTests.test_reported_prefix_with_unsuitable_suffix_keeps_input_label) ... ok
+test_response_is_sticky_and_final_only_usage_has_no_speed (tests.test_execution_events.ReporterTests.test_response_is_sticky_and_final_only_usage_has_no_speed) ... ok
+test_role_only_chunk_does_not_consume_metric_update_budget (tests.test_execution_events.ReporterTests.test_role_only_chunk_does_not_consume_metric_update_budget) ... ok
+test_runstats_fresh_usage_reconciles_provisional_suffix (tests.test_execution_events.ReporterTests.test_runstats_fresh_usage_reconciles_provisional_suffix) ... ok
+test_runstats_interleaved_usage_keeps_measured_speed_samples (tests.test_execution_events.ReporterTests.test_runstats_interleaved_usage_keeps_measured_speed_samples) ... ok
+test_sample_speed_discards_long_idle_gap (tests.test_execution_events.ReporterTests.test_sample_speed_discards_long_idle_gap) ... ok
+test_sparse_prompt_usage_flushes_within_throttle_and_cleans_up (tests.test_execution_events.ReporterTests.test_sparse_prompt_usage_flushes_within_throttle_and_cleans_up) ... ok
+test_terminal_reuses_existing_stats_speed_without_extra_events (tests.test_execution_events.ReporterTests.test_terminal_reuses_existing_stats_speed_without_extra_events) ... ok
+test_throttle_and_cancellation (tests.test_execution_events.ReporterTests.test_throttle_and_cancellation) ... ok
+test_tool_dispatch_only_reports_authorized_valid_name (tests.test_execution_events.ReporterTests.test_tool_dispatch_only_reports_authorized_valid_name) ... ok
+test_tool_metadata_is_not_generation_or_first_token (tests.test_execution_events.ReporterTests.test_tool_metadata_is_not_generation_or_first_token) ... ok
+test_tracked_failure_and_headless (tests.test_execution_events.ReporterTests.test_tracked_failure_and_headless) ... ERROR:core.execution_events:[LLMClient #n 867bddd4] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ ae47fecb] Generation failed | Memory not committed
+ok
+test_unsuitable_does_not_produce_estimated_speed_and_retry_clears_speed (tests.test_execution_events.ReporterTests.test_unsuitable_does_not_produce_estimated_speed_and_retry_clears_speed) ... ok
+test_usage_replacement_partial_and_fragments (tests.test_execution_events.ReporterTests.test_usage_replacement_partial_and_fragments) ... ok
+test_waiting_input_counts_follow_actual_retry_payload (tests.test_execution_events.ReporterTests.test_waiting_input_counts_follow_actual_retry_payload) ... ok
+test_bool_and_list (tests.test_extract.JsonExtractTests.test_bool_and_list) ... ok
+test_fenced (tests.test_extract.JsonExtractTests.test_fenced) ... ok
+test_invalid_json (tests.test_extract.JsonExtractTests.test_invalid_json) ... ok
+test_nested_path (tests.test_extract.JsonExtractTests.test_nested_path) ... ok
+test_non_object (tests.test_extract.JsonExtractTests.test_non_object) ... ok
+test_object_surrounded_by_prose (tests.test_extract.JsonExtractTests.test_object_surrounded_by_prose) ... ok
+test_plain_object (tests.test_extract.JsonExtractTests.test_plain_object) ... ok
+test_basic (tests.test_extract.ParsePatternsTests.test_basic) ... ok
+test_comments_and_blanks (tests.test_extract.ParsePatternsTests.test_comments_and_blanks) ... ok
+test_empty_label_skipped (tests.test_extract.ParsePatternsTests.test_empty_label_skipped) ... ok
+test_first_equals_split (tests.test_extract.ParsePatternsTests.test_first_equals_split) ... ok
+test_dot_not_greedy_across_lines (tests.test_extract.RegexExtractTests.test_dot_not_greedy_across_lines) ... ok
+test_group_one (tests.test_extract.RegexExtractTests.test_group_one) ... ok
+test_invalid_regex (tests.test_extract.RegexExtractTests.test_invalid_regex) ... ok
+test_missing_spec (tests.test_extract.RegexExtractTests.test_missing_spec) ... ok
+test_multiline_flag (tests.test_extract.RegexExtractTests.test_multiline_flag) ... ok
+test_named_group (tests.test_extract.RegexExtractTests.test_named_group) ... ok
+test_no_match_empty (tests.test_extract.RegexExtractTests.test_no_match_empty) ... ok
+test_whole_match (tests.test_extract.RegexExtractTests.test_whole_match) ... ok
+test_bad_regex_remains_configuration_error (tests.test_extract_node.ExtractNodeTests.test_bad_regex_remains_configuration_error) ... ok
+test_connected_text_overrides_text_box_including_empty_input (tests.test_extract_node.ExtractNodeTests.test_connected_text_overrides_text_box_including_empty_input) ... WARNING:root:LLM Pattern Extract: Output is not valid JSON. Fix the agent's JSON output, or switch this node to regex mode.
+WARNING:root:LLM Pattern Extract: no value for positive (continue).
+ok
+test_invalid_json_continues_or_blocks (tests.test_extract_node.ExtractNodeTests.test_invalid_json_continues_or_blocks) ... WARNING:root:LLM Pattern Extract: Output is not valid JSON. Fix the agent's JSON output, or switch this node to regex mode.
+WARNING:root:LLM Pattern Extract: no value for positive (continue).
+WARNING:root:LLM Pattern Extract: Output is not valid JSON. Fix the agent's JSON output, or switch this node to regex mode.
+WARNING:root:LLM Pattern Extract: no value for positive (block).
+ok
+test_partial_missing_blocks_and_valid_values_continue (tests.test_extract_node.ExtractNodeTests.test_partial_missing_blocks_and_valid_values_continue) ... WARNING:root:LLM Pattern Extract: no value for negative (block).
+ok
+test_file_examples_are_structurally_consistent (tests.test_file_examples.FileExampleTests.test_file_examples_are_structurally_consistent) ... ok
+test_generate_file_link_is_host_typed_and_resolved (tests.test_file_host_compat.HostFileCompatibility.test_generate_file_link_is_host_typed_and_resolved) ... ok
+test_host_awaits_fingerprints_and_filesystem_work_is_off_loop (tests.test_file_host_compat.HostFileCompatibility.test_host_awaits_fingerprints_and_filesystem_work_is_off_loop) ... ok
+test_loader_legacy_and_canonical_pass_validation_and_filtering (tests.test_file_host_compat.HostFileCompatibility.test_loader_legacy_and_canonical_pass_validation_and_filtering) ... ok
+test_agent_compaction_never_summarizes_or_persists_files (tests.test_file_integration.FileIntegrationTests.test_agent_compaction_never_summarizes_or_persists_files) ... ok
+test_agent_direct_reference_all_registration_and_protocol_modes (tests.test_file_integration.FileIntegrationTests.test_agent_direct_reference_all_registration_and_protocol_modes) ... ok
+test_agent_session_rolls_back_on_provider_failure (tests.test_file_integration.FileIntegrationTests.test_agent_session_rolls_back_on_provider_failure) ... ok
+test_auto_fallback_reattaches_files_once (tests.test_file_integration.FileIntegrationTests.test_auto_fallback_reattaches_files_once) ... ok
+test_auto_native_preflight_does_not_require_json_capacity (tests.test_file_integration.FileIntegrationTests.test_auto_native_preflight_does_not_require_json_capacity) ... ok
+test_chat_multimodal_files_memory_and_failure_rollback (tests.test_file_integration.FileIntegrationTests.test_chat_multimodal_files_memory_and_failure_rollback) ... ok
+test_literal_descriptor_fingerprints_track_files_and_embedding_model (tests.test_file_integration.FileIntegrationTests.test_literal_descriptor_fingerprints_track_files_and_embedding_model) ... ok
+test_default_mode_does_not_collect_or_clear_workflow_cache (tests.test_free_models.FreeModelsTests.test_default_mode_does_not_collect_or_clear_workflow_cache) ... ok
+test_each_run_invalidates_cache (tests.test_free_models.FreeModelsTests.test_each_run_invalidates_cache) ... ok
+test_errors_are_not_reported_as_success (tests.test_free_models.FreeModelsTests.test_errors_are_not_reported_as_success) ... ok
+test_invalid_mode_has_no_side_effects (tests.test_free_models.FreeModelsTests.test_invalid_mode_has_no_side_effects) ... ok
+test_old_ram_mode_still_runs (tests.test_free_models.FreeModelsTests.test_old_ram_mode_still_runs) ... ok
+test_ram_mode_collects_after_unload_before_cache (tests.test_free_models.FreeModelsTests.test_ram_mode_collects_after_unload_before_cache) ... ok
+test_schema_matches_input_and_output_type (tests.test_free_models.FreeModelsTests.test_schema_matches_input_and_output_type) ... ok
+test_unloads_before_returning_unchanged_data (tests.test_free_models.FreeModelsTests.test_unloads_before_returning_unchanged_data) ... ok
+test_cancelled_turn_does_not_commit (tests.test_generate.GenerateTests.test_cancelled_turn_does_not_commit) ... ok
+test_competing_persistent_branches_fail_before_inference (tests.test_generate.GenerateTests.test_competing_persistent_branches_fail_before_inference) ... ERROR:core.execution_events:[LLMClient #_ e7383190] Generation failed | Memory not committed
+ok
+test_connected_prompts_override_local_drafts_in_both_modes (tests.test_generate.GenerateTests.test_connected_prompts_override_local_drafts_in_both_modes) ... ok
+test_direct_has_no_registry_or_agent_loop (tests.test_generate.GenerateTests.test_direct_has_no_registry_or_agent_loop) ... ok
+test_external_change_and_deleted_session_are_not_resurrected (tests.test_generate.GenerateTests.test_external_change_and_deleted_session_are_not_resurrected) ... ERROR:core.execution_events:[LLMClient #_ b1d39e4d] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 1ba0da00] Generation failed | Memory not committed
+ok
+test_failed_turn_does_not_commit_and_disconnected_off_touches_no_storage (tests.test_generate.GenerateTests.test_failed_turn_does_not_commit_and_disconnected_off_touches_no_storage) ... ERROR:core.execution_events:[LLMClient #_ 3a7cef9b] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 454a5f8d] Generation failed | Memory not committed
+ok
+test_generate_fingerprint_never_reuses_session_snapshots (tests.test_generate.GenerateTests.test_generate_fingerprint_never_reuses_session_snapshots) ... ok
+test_generate_preserves_agent_checkpoint_for_permission_changes (tests.test_generate.GenerateTests.test_generate_preserves_agent_checkpoint_for_permission_changes) ... ok
+test_inherited_native_tools_are_projected_only_for_direct_request (tests.test_generate.GenerateTests.test_inherited_native_tools_are_projected_only_for_direct_request) ... ok
+test_inherited_persistent_identity_and_transient_turns (tests.test_generate.GenerateTests.test_inherited_persistent_identity_and_transient_turns) ... ERROR:core.execution_events:[LLMClient #_ 03d154d6] Generation failed | Memory not committed
+ok
+test_inherited_tool_history_does_not_authorize_revoked_tool (tests.test_generate.GenerateTests.test_inherited_tool_history_does_not_authorize_revoked_tool) ... ok
+test_invalid_agent_config_rejected (tests.test_generate.GenerateTests.test_invalid_agent_config_rejected) ... ERROR:core.execution_events:[LLMClient #_ 897399c2] Generation failed | Memory not committed
+ok
+test_invalid_structured_output_preserves_existing_file (tests.test_generate.GenerateTests.test_invalid_structured_output_preserves_existing_file) ... ERROR:core.execution_events:[LLMClient #_ 458538d6] Generation failed | Memory not committed
+ok
+test_mixed_modes_long_chain_and_checkpoint_exclusion (tests.test_generate.GenerateTests.test_mixed_modes_long_chain_and_checkpoint_exclusion) ... ok
+test_moved_fields_shared_by_direct_and_agent (tests.test_generate.GenerateTests.test_moved_fields_shared_by_direct_and_agent) ... ok
+test_native_inspection_history_keeps_historical_guidance_in_direct_mode (tests.test_generate.GenerateTests.test_native_inspection_history_keeps_historical_guidance_in_direct_mode) ... ok
+test_oversize_and_restart_signature_rejected_before_inference (tests.test_generate.GenerateTests.test_oversize_and_restart_signature_rejected_before_inference) ... ERROR:core.execution_events:[LLMClient #_ 77c2d11a] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 4aaea4c9] Generation failed | Memory not committed
+ok
+test_oversized_output_does_not_commit (tests.test_generate.GenerateTests.test_oversized_output_does_not_commit) ... ERROR:core.execution_events:[LLMClient #_ 6bc243fa] Generation failed | Memory not committed
+ok
+test_permission_changes_preserve_outer_signature_but_mode_does_not (tests.test_generate.GenerateTests.test_permission_changes_preserve_outer_signature_but_mode_does_not) ... ok
+test_runtime_metadata_is_not_exported (tests.test_generate.GenerateTests.test_runtime_metadata_is_not_exported) ... ok
+test_saved_json_tool_history_remains_meaningful_in_direct_mode (tests.test_generate.GenerateTests.test_saved_json_tool_history_remains_meaningful_in_direct_mode) ... ok
+test_saved_session_switch_projects_history_and_invalidates_state (tests.test_generate.GenerateTests.test_saved_session_switch_projects_history_and_invalidates_state) ... ok
+test_schema_and_canonical_ownership (tests.test_generate.GenerateTests.test_schema_and_canonical_ownership) ... ok
+test_temporary_promotion_and_tampering (tests.test_generate.GenerateTests.test_temporary_promotion_and_tampering) ... ERROR:core.execution_events:[LLMClient #_ bf47ed22] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 22e9e7f5] Generation failed | Memory not committed
+ok
+test_text_signature_ignores_inactive_json_settings (tests.test_generate.GenerateTests.test_text_signature_ignores_inactive_json_settings) ... ok
+test_agent_images_survive_tool_all_nine_protocol_registration_pairs (tests.test_image_integration.ImageIntegrationTests.test_agent_images_survive_tool_all_nine_protocol_registration_pairs) ... ok
+test_chat_three_images_files_memory_reopen (tests.test_image_integration.ImageIntegrationTests.test_chat_three_images_files_memory_reopen) ... ok
+test_forced_compaction_preserves_current_three_images_and_documents (tests.test_image_integration.ImageIntegrationTests.test_forced_compaction_preserves_current_three_images_and_documents) ... ok
+test_generate_default_reasoning_and_original_dimensions_for_large_batch (tests.test_image_integration.ImageIntegrationTests.test_generate_default_reasoning_and_original_dimensions_for_large_batch) ... ok
+test_native_counter_receives_all_transmitted_images_or_unavailable (tests.test_image_integration.ImageIntegrationTests.test_native_counter_receives_all_transmitted_images_or_unavailable) ... ok
+test_provider_image_rejection_never_retries_with_fewer_images (tests.test_image_integration.ImageIntegrationTests.test_provider_image_rejection_never_retries_with_fewer_images) ... ok
+test_storage_limit_preserves_existing_file (tests.test_image_integration.ImageIntegrationTests.test_storage_limit_preserves_existing_file) ... ok
+test_cancellation_and_cross_execution_isolation (tests.test_images.ImageTests.test_cancellation_and_cross_execution_isolation) ... ok
+test_capability_known_unknown_and_overrides (tests.test_images.ImageTests.test_capability_known_unknown_and_overrides) ... ok
+test_count_payload_and_configuration_limits (tests.test_images.ImageTests.test_count_payload_and_configuration_limits) ... ok
+test_estimator_accumulates_transmitted_dimensions_not_base64 (tests.test_images.ImageTests.test_estimator_accumulates_transmitted_dimensions_not_base64) ... ok
+test_large_images_have_no_fixed_pixel_ceiling (tests.test_images.ImageTests.test_large_images_have_no_fixed_pixel_ceiling) ... ok
+test_malformed_shapes_dtype_values (tests.test_images.ImageTests.test_malformed_shapes_dtype_values) ... ok
+test_order_labels_prompt_and_determinism (tests.test_images.ImageTests.test_order_labels_prompt_and_determinism) ... ok
+test_resize_aspect_no_upscale_and_channels (tests.test_images.ImageTests.test_resize_aspect_no_upscale_and_channels) ... ok
+test_single_image_legacy_shape_and_labels_off (tests.test_images.ImageTests.test_single_image_legacy_shape_and_labels_off) ... ok
+test_stats_no_contents (tests.test_images.ImageTests.test_stats_no_contents) ... ok
+test_tensor_cpu_and_gpu_when_available (tests.test_images.ImageTests.test_tensor_cpu_and_gpu_when_available) ... ok
+test_compaction_and_tool_logs_only_safe_metadata (tests.test_inference_logging.InferenceLoggingTests.test_compaction_and_tool_logs_only_safe_metadata) ... ok
+test_debug_frequency_bounded_and_state_constant (tests.test_inference_logging.InferenceLoggingTests.test_debug_frequency_bounded_and_state_constant) ... ok
+test_headless_failure_cancellation_and_nested_tracking (tests.test_inference_logging.InferenceLoggingTests.test_headless_failure_cancellation_and_nested_tracking) ... ok
+test_lifecycle_once_and_private_content_excluded (tests.test_inference_logging.InferenceLoggingTests.test_lifecycle_once_and_private_content_excluded) ... ok
+test_tool_dispatch_logs_duration_outcome_not_payload (tests.test_inference_logging.InferenceLoggingTests.test_tool_dispatch_logs_duration_outcome_not_payload) ... ok
+test_warnings_once_no_unknown_reason_payload (tests.test_inference_logging.InferenceLoggingTests.test_warnings_once_no_unknown_reason_payload) ... ok
+test_focused_configs_and_bounded_metadata_sink (tests.test_live_interval_benchmark.LiveIntervalBenchmarkTests.test_focused_configs_and_bounded_metadata_sink) ... ok
+test_delete_rejects_other_owners_and_unknown_sessions (tests.test_memory.MemoryTests.test_delete_rejects_other_owners_and_unknown_sessions) ... ok
+test_delete_removes_only_target_and_prevents_resurrection (tests.test_memory.MemoryTests.test_delete_removes_only_target_and_prevents_resurrection) ... ok
+test_delete_waits_for_active_run (tests.test_memory.MemoryTests.test_delete_waits_for_active_run) ... ok
+test_failed_delete_leaves_session_available (tests.test_memory.MemoryTests.test_failed_delete_leaves_session_available) ... ok
+test_failed_run_does_not_save (tests.test_memory.MemoryTests.test_failed_run_does_not_save) ... ok
+test_fixed_seed_uses_normal_comfy_cache (tests.test_memory.MemoryTests.test_fixed_seed_uses_normal_comfy_cache) ... ok
+test_generate_namespace_preserves_legacy_sessions (tests.test_memory.MemoryTests.test_generate_namespace_preserves_legacy_sessions) ... ok
+test_legacy_session_is_preserved (tests.test_memory.MemoryTests.test_legacy_session_is_preserved) ... ok
+test_persistence_and_isolation (tests.test_memory.MemoryTests.test_persistence_and_isolation) ... ok
+test_serializes_same_session (tests.test_memory.MemoryTests.test_serializes_same_session) ... ok
+test_session_listing_is_scoped_to_owner (tests.test_memory.MemoryTests.test_session_listing_is_scoped_to_owner) ... ok
+test_session_path_rejects_traversal (tests.test_memory.MemoryTests.test_session_path_rejects_traversal) ... ok
+test_sessions_listed_by_last_activity (tests.test_memory.MemoryTests.test_sessions_listed_by_last_activity) ... ok
+test_all_four_modes_and_debug_variants (tests.test_monitoring_benchmarks.ReplayInfrastructureTests.test_all_four_modes_and_debug_variants) ... ok
+test_comparison_uses_minimal_not_first_row (tests.test_monitoring_benchmarks.ReplayInfrastructureTests.test_comparison_uses_minimal_not_first_row) ... ok
+test_identical_fixture_and_boundaries (tests.test_monitoring_benchmarks.ReplayInfrastructureTests.test_identical_fixture_and_boundaries) ... ok
+test_interval_matrix_cli_exercises_actual_deferred_work (tests.test_monitoring_benchmarks.ReplayInfrastructureTests.test_interval_matrix_cli_exercises_actual_deferred_work) ... ok
+test_actual_reporting_websocket_and_nested_artifact (tests.test_monitoring_benchmarks.ReplayRuntimeTests.test_actual_reporting_websocket_and_nested_artifact) ... ok
+test_calibration_caps_construction_before_next_allocation (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_calibration_caps_construction_before_next_allocation) ... ok
+test_calibration_rejects_implausible_counts_before_reconstruction (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_calibration_rejects_implausible_counts_before_reconstruction) ... ok
+test_calibration_uses_native_counts_before_generation (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_calibration_uses_native_counts_before_generation) ... ok
+test_caps_and_resources_are_explicit (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_caps_and_resources_are_explicit) ... usage: python.exe -m unittest [-h] [--host HOST] [--interval-comparison]
+                              --provider PROVIDER
+                              --approved-max-context APPROVED_MAX_CONTEXT
+                              [--resources-confirmed]
+                              [--targets TARGETS [TARGETS ...]]
+                              [--outputs OUTPUTS [OUTPUTS ...]]
+                              [--blocks BLOCKS] [--artifact ARTIFACT]
+python.exe -m unittest: error: Contexts above 32k require --resources-confirmed.
+usage: python.exe -m unittest [-h] [--host HOST] [--interval-comparison]
+                              --provider PROVIDER
+                              --approved-max-context APPROVED_MAX_CONTEXT
+                              [--resources-confirmed]
+                              [--targets TARGETS [TARGETS ...]]
+                              [--outputs OUTPUTS [OUTPUTS ...]]
+                              [--blocks BLOCKS] [--artifact ARTIFACT]
+python.exe -m unittest: error: Invalid matrix or approved context cap (includes output allowance).
+ok
+test_comparisons_are_paired_only_against_minimal_and_identity_observational (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_comparisons_are_paired_only_against_minimal_and_identity_observational) ... ok
+test_measurement_requires_provider_usage_and_preserves_unknown_cache (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_measurement_requires_provider_usage_and_preserves_unknown_cache) ... ok
+test_missing_usage_continues_matrix_and_reports_blocked (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_missing_usage_continues_matrix_and_reports_blocked) ... ok
+test_preflight_failure_is_redacted_and_creates_nested_artifact (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_preflight_failure_is_redacted_and_creates_nested_artifact) ... ok
+test_sustained_workload_requests_long_content_not_just_a_higher_limit (tests.test_monitoring_live_benchmark.LiveBenchmarkTests.test_sustained_workload_requests_long_content_not_just_a_higher_limit) ... ok
+test_disabled_logging_keeps_errors_and_cancellation_propagates (tests.test_monitoring_options.MonitoringOptionsTests.test_disabled_logging_keeps_errors_and_cancellation_propagates) ... ok
+test_disabled_logs_skip_tool_duration_measurement (tests.test_monitoring_options.MonitoringOptionsTests.test_disabled_logs_skip_tool_duration_measurement) ... ok
+test_generate_options_and_execution_local_isolation (tests.test_monitoring_options.MonitoringOptionsTests.test_generate_options_and_execution_local_isolation) ... ok
+test_headless_phase_transitions_across_requests (tests.test_monitoring_options.MonitoringOptionsTests.test_headless_phase_transitions_across_requests) ... ok
+test_logging_only_tracks_request_identity_without_stale_usage (tests.test_monitoring_options.MonitoringOptionsTests.test_logging_only_tracks_request_identity_without_stale_usage) ... ok
+test_real_generate_repair_payloads_and_stats_match_options (tests.test_monitoring_options.MonitoringOptionsTests.test_real_generate_repair_payloads_and_stats_match_options) ... ok
+test_native_precedence_and_transformed_view (tests.test_native_count.NativeCompactorTests.test_native_precedence_and_transformed_view) ... ok
+test_auth_failure_is_sanitized_and_temporary (tests.test_native_count.NativeCountTests.test_auth_failure_is_sanitized_and_temporary) ... ok
+test_chat_records_capacity_when_native_count_unavailable (tests.test_native_count.NativeCountTests.test_chat_records_capacity_when_native_count_unavailable) ... ok
+test_compatibility_retry_recounts_actual_body (tests.test_native_count.NativeCountTests.test_compatibility_retry_recounts_actual_body) ... ok
+test_malformed_models_are_safe_and_do_not_abort_generation (tests.test_native_count.NativeCountTests.test_malformed_models_are_safe_and_do_not_abort_generation) ... ok
+test_modern_llama_props_enable_count_with_per_slot_context (tests.test_native_count.NativeCountTests.test_modern_llama_props_enable_count_with_per_slot_context) ... ok
+test_strata_capacity_survives_media_fallback_and_is_scoped (tests.test_native_count.NativeCountTests.test_strata_capacity_survives_media_fallback_and_is_scoped) ... ok
+test_text_blocks_are_counted_and_redirects_not_followed (tests.test_native_count.NativeCountTests.test_text_blocks_are_counted_and_redirects_not_followed) ... ok
+test_timeout_falls_back (tests.test_native_count.NativeCountTests.test_timeout_falls_back) ... ok
+test_unsupported_and_transient_and_invalid (tests.test_native_count.NativeCountTests.test_unsupported_and_transient_and_invalid) ... ok
+test_verified_cache_auth_and_request_changes (tests.test_native_count.NativeCountTests.test_verified_cache_auth_and_request_changes) ... ok
+test_vllm_model_card_identifies_without_sleep_endpoint (tests.test_native_count.NativeCountTests.test_vllm_model_card_identifies_without_sleep_endpoint) ... ok
+test_vllm_structured_count_and_unsafe_fallback (tests.test_native_count.NativeCountTests.test_vllm_structured_count_and_unsafe_fallback) ... ok
+test_text_tools_and_tool_history (tests.test_native_count.StrataTranslationTests.test_text_tools_and_tool_history) ... ok
+test_unrepresentable_falls_back (tests.test_native_count.StrataTranslationTests.test_unrepresentable_falls_back) ... ok
+test_strata_precedence_and_llama_router_never_model_props (tests.test_native_video_inventory.InventoryRequestTests.test_strata_precedence_and_llama_router_never_model_props) ... ok
+test_unknown_or_malformed_router_metadata_never_authorizes_props (tests.test_native_video_inventory.InventoryRequestTests.test_unknown_or_malformed_router_metadata_never_authorizes_props) ... ok
+test_allowlist_excludes_secrets_paths_and_arbitrary_configuration (tests.test_native_video_inventory.InventoryTests.test_allowlist_excludes_secrets_paths_and_arbitrary_configuration) ... ok
+test_bounded_strings_and_lists (tests.test_native_video_inventory.InventoryTests.test_bounded_strings_and_lists) ... ok
+test_refresh_rejects_added_source_before_creating_manifest (tests.test_native_video_investigation_integrity.InvestigationIntegrityTests.test_refresh_rejects_added_source_before_creating_manifest) ... ok
+test_strict_verification_rejects_added_source (tests.test_native_video_investigation_integrity.InvestigationIntegrityTests.test_strict_verification_rejects_added_source) ... ok
+test_embedding_download_rejects_unlisted_models (tests.test_provider_names.ProviderNameTests.test_embedding_download_rejects_unlisted_models) ... ok
+test_embedding_download_reports_progress_to_requesting_client (tests.test_provider_names.ProviderNameTests.test_embedding_download_reports_progress_to_requesting_client) ... ok
+test_embedding_download_with_disabled_progress_bar (tests.test_provider_names.ProviderNameTests.test_embedding_download_with_disabled_progress_bar) ... ok
+test_names_are_optional_persistent_and_removed_with_key (tests.test_provider_names.ProviderNameTests.test_names_are_optional_persistent_and_removed_with_key) ... ok
+test_searxng_configuration_validates_and_resets_search_cache (tests.test_provider_names.ProviderNameTests.test_searxng_configuration_validates_and_resets_search_cache) ... ok
+test_session_delete_route_validates_owner (tests.test_provider_names.ProviderNameTests.test_session_delete_route_validates_owner) ... ok
+test_config_sentinels_skipped (tests.test_providers.BuildPayloadTests.test_config_sentinels_skipped) ... ok
+test_config_values_and_seed (tests.test_providers.BuildPayloadTests.test_config_values_and_seed) ... ok
+test_config_without_reasoning_effort_key (tests.test_providers.BuildPayloadTests.test_config_without_reasoning_effort_key) ... ok
+test_no_config_provider_defaults (tests.test_providers.BuildPayloadTests.test_no_config_provider_defaults) ... ok
+test_all_three_unsupported_fields_are_retried (tests.test_providers.ChatStreamTests.test_all_three_unsupported_fields_are_retried) ... ok
+test_chat_stream_interrupt_stops_generation (tests.test_providers.ChatStreamTests.test_chat_stream_interrupt_stops_generation) ... ok
+test_chat_stream_refuses_redirects_for_credentialed_requests (tests.test_providers.ChatStreamTests.test_chat_stream_refuses_redirects_for_credentialed_requests) ... ok
+test_chat_stream_sse (tests.test_providers.ChatStreamTests.test_chat_stream_sse) ... ok
+test_default_config_sentinels_never_reach_provider (tests.test_providers.ChatStreamTests.test_default_config_sentinels_never_reach_provider) ... ok
+test_provider_rejecting_reasoning_history_retries_without_mutating_transcript (tests.test_providers.ChatStreamTests.test_provider_rejecting_reasoning_history_retries_without_mutating_transcript) ... ok
+test_reasoning_effort_validation_error_is_not_retried (tests.test_providers.ChatStreamTests.test_reasoning_effort_validation_error_is_not_retried) ... ok
+test_reasoning_validation_error_is_not_retried (tests.test_providers.ChatStreamTests.test_reasoning_validation_error_is_not_retried) ... ok
+test_unsupported_usage_option_retries_without_it (tests.test_providers.ChatStreamTests.test_unsupported_usage_option_retries_without_it) ... ok
+test_usage_chunks_are_recorded_without_changing_text (tests.test_providers.ChatStreamTests.test_usage_chunks_are_recorded_without_changing_text) ... ok
+test_cache_directory_override_and_default (tests.test_providers.ConfigTests.test_cache_directory_override_and_default) ... ok
+test_cache_round_trip (tests.test_providers.ConfigTests.test_cache_round_trip) ... ok
+test_cache_write_error_is_not_silenced (tests.test_providers.ConfigTests.test_cache_write_error_is_not_silenced) ... ok
+test_legacy_cache_is_read_until_new_cache_exists (tests.test_providers.ConfigTests.test_legacy_cache_is_read_until_new_cache_exists) ... ok
+test_legacy_migration_failure_preserves_read_access (tests.test_providers.ConfigTests.test_legacy_migration_failure_preserves_read_access) ... ok
+test_probe_accepts_json_with_nonstandard_content_type (tests.test_providers.ProbeTests.test_probe_accepts_json_with_nonstandard_content_type) ... ok
+test_probe_catchall_endpoints_stay_generic (tests.test_providers.ProbeTests.test_probe_catchall_endpoints_stay_generic) ... ok
+test_probe_generic (tests.test_providers.ProbeTests.test_probe_generic) ... ok
+test_probe_llamacpp (tests.test_providers.ProbeTests.test_probe_llamacpp) ... ok
+test_probe_preserves_only_advertised_reasoning_modes (tests.test_providers.ProbeTests.test_probe_preserves_only_advertised_reasoning_modes) ... ok
+test_probe_refuses_redirects_for_credentialed_requests (tests.test_providers.ProbeTests.test_probe_refuses_redirects_for_credentialed_requests) ... ok
+test_probe_strata_before_llamacpp (tests.test_providers.ProbeTests.test_probe_strata_before_llamacpp) ... ok
+test_probe_vllm (tests.test_providers.ProbeTests.test_probe_vllm) ... ok
+test_strata_unload_and_reject_wake (tests.test_providers.ProbeTests.test_strata_unload_and_reject_wake) ... ok
+test_no_key_stored_returns_empty (tests.test_providers.ResolveKeyTests.test_no_key_stored_returns_empty) ... ok
+test_private_and_vpn_plaintext_hosts_accept_vault_key (tests.test_providers.ResolveKeyTests.test_private_and_vpn_plaintext_hosts_accept_vault_key) ... ok
+test_public_literal_ip_rejected_plaintext (tests.test_providers.ResolveKeyTests.test_public_literal_ip_rejected_plaintext) ... ok
+test_transport_is_safe_matrix (tests.test_providers.ResolveKeyTests.test_transport_is_safe_matrix) ... ok
+test_vault_key_allowed_on_loopback_http (tests.test_providers.ResolveKeyTests.test_vault_key_allowed_on_loopback_http) ... ok
+test_vault_key_on_plaintext_public_host_raises (tests.test_providers.ResolveKeyTests.test_vault_key_on_plaintext_public_host_raises) ... ok
+test_vault_key_used (tests.test_providers.ResolveKeyTests.test_vault_key_used) ... ok
+test_unload_sleep_post_refuses_redirects (tests.test_providers.UnloadTests.test_unload_sleep_post_refuses_redirects) ... C:\Users\ahmed\ComfyUI\venv\Lib\site-packages\aiohttp\web_urldispatcher.py:192: DeprecationWarning: Bare functions are deprecated, use async ones
+  warnings.warn(
+ok
+test_unload_unsupported_profile (tests.test_providers.UnloadTests.test_unload_unsupported_profile) ... ok
+test_unload_vllm_sleep (tests.test_providers.UnloadTests.test_unload_vllm_sleep) ... ok
+test_identifiers_are_digest_only (tests.test_qualification_metadata.QualificationMetadataTests.test_identifiers_are_digest_only) ... ok
+test_metadata_rejects_nested_secrets_and_unbounded_values (tests.test_qualification_metadata.QualificationMetadataTests.test_metadata_rejects_nested_secrets_and_unbounded_values) ... ok
+test_chunk_overlap_and_empty_collection (tests.test_rag.DocumentSearchTests.test_chunk_overlap_and_empty_collection) ... WARNING:services.documents:Document coverage: 0 readable files, 0 readable text sections, 1 excluded files, 0 unavailable pages; exclusions: 'empty.txt' (no extractable text)
+ok
+test_collection_cap_and_descriptor_conflicts (tests.test_rag.DocumentSearchTests.test_collection_cap_and_descriptor_conflicts) ... ok
+test_complete_extraction_uses_relative_names_and_rejects_empty_member (tests.test_rag.DocumentSearchTests.test_complete_extraction_uses_relative_names_and_rejects_empty_member) ... WARNING:services.documents:Excluded 1 unsupported files: 'ignored.bin'
+WARNING:services.documents:Document coverage: 1 readable files, 1 readable text sections, 1 excluded files, 0 unavailable pages; exclusions: 'ignored.bin' (unsupported type)
+ok
+test_directory_junctions_are_pruned_and_explicit_paths_rejected (tests.test_rag.DocumentSearchTests.test_directory_junctions_are_pruned_and_explicit_paths_rejected) ... ok
+test_directory_skips_only_categorized_unreadable_documents (tests.test_rag.DocumentSearchTests.test_directory_skips_only_categorized_unreadable_documents) ... ok
+test_downloaded_preset_marked_only_when_complete (tests.test_rag.DocumentSearchTests.test_downloaded_preset_marked_only_when_complete) ... ok
+test_embedding_model_is_released_after_index_and_query (tests.test_rag.DocumentSearchTests.test_embedding_model_is_released_after_index_and_query) ... ok
+test_encode_cleans_cache_on_failure (tests.test_rag.DocumentSearchTests.test_encode_cleans_cache_on_failure) ... ok
+test_encode_device_and_cleanup_without_retaining_model (tests.test_rag.DocumentSearchTests.test_encode_device_and_cleanup_without_retaining_model) ... ok
+test_fingerprint_changes_with_file (tests.test_rag.DocumentSearchTests.test_fingerprint_changes_with_file) ... ok
+test_index_cache_distinguishes_embedding_devices (tests.test_rag.DocumentSearchTests.test_index_cache_distinguishes_embedding_devices) ... ok
+test_index_cache_includes_extraction_policy_version (tests.test_rag.DocumentSearchTests.test_index_cache_includes_extraction_policy_version) ... ok
+test_index_reused_and_rebuilt_when_content_changes (tests.test_rag.DocumentSearchTests.test_index_reused_and_rebuilt_when_content_changes) ... ok
+test_invalid_text_encoding_has_actionable_error (tests.test_rag.DocumentSearchTests.test_invalid_text_encoding_has_actionable_error) ... ok
+test_malformed_docx_parser_and_no_readable_collection (tests.test_rag.DocumentSearchTests.test_malformed_docx_parser_and_no_readable_collection) ... ok
+test_missing_embedding_model_has_config_guidance (tests.test_rag.DocumentSearchTests.test_missing_embedding_model_has_config_guidance) ... ok
+test_missing_model_path (tests.test_rag.DocumentSearchTests.test_missing_model_path) ... ok
+test_mixed_pdf_page_77_is_skipped_and_later_text_is_retrievable (tests.test_rag.DocumentSearchTests.test_mixed_pdf_page_77_is_skipped_and_later_text_is_retrievable) ... ok
+test_model_discovery_and_safe_selection (tests.test_rag.DocumentSearchTests.test_model_discovery_and_safe_selection) ... ok
+test_model_released_when_encoding_fails (tests.test_rag.DocumentSearchTests.test_model_released_when_encoding_fails) ... ok
+test_nested_docx_and_expansion_limit (tests.test_rag.DocumentSearchTests.test_nested_docx_and_expansion_limit) ... ok
+test_pdf_invisible_white_paint_pages_count_as_blank (tests.test_rag.DocumentSearchTests.test_pdf_invisible_white_paint_pages_count_as_blank) ... ok
+test_pdf_non_extractable_paint_annotations_and_scans_fail_closed (tests.test_rag.DocumentSearchTests.test_pdf_non_extractable_paint_annotations_and_scans_fail_closed) ... WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+WARNING:services.documents:PDF 'scanned.pdf' has 1 unreadable pages (1); OCR may be needed.
+ok
+test_pdf_page_parse_failure_skips_only_that_page (tests.test_rag.DocumentSearchTests.test_pdf_page_parse_failure_skips_only_that_page) ... ok
+test_pdf_pages_empty_and_read_change_are_detected (tests.test_rag.DocumentSearchTests.test_pdf_pages_empty_and_read_change_are_detected) ... WARNING:services.documents:PDF 'a.pdf' has 1 unreadable pages (1); OCR may be needed.
+ok
+test_real_pdf_blank_pages_preserve_numbering_for_direct_and_rag (tests.test_rag.DocumentSearchTests.test_real_pdf_blank_pages_preserve_numbering_for_direct_and_rag) ... ok
+test_rejects_empty_path_and_unsupported_file (tests.test_rag.DocumentSearchTests.test_rejects_empty_path_and_unsupported_file) ... ok
+test_search_ranks_sources_and_handles_empty_query (tests.test_rag.DocumentSearchTests.test_search_ranks_sources_and_handles_empty_query) ... ok
+test_source_and_extracted_limits_and_file_count (tests.test_rag.DocumentSearchTests.test_source_and_extracted_limits_and_file_count) ... ok
+test_unsupported_membership_change_during_indexing_rejects_cache (tests.test_rag.DocumentSearchTests.test_unsupported_membership_change_during_indexing_rejects_cache) ... ok
+test_unsupported_membership_refreshes_cached_coverage (tests.test_rag.DocumentSearchTests.test_unsupported_membership_refreshes_cached_coverage) ... ok
+test_uploaded_path_is_contained (tests.test_rag.DocumentSearchTests.test_uploaded_path_is_contained) ... ok
+test_vector_search_filters_nonfinite_and_keeps_tie_order (tests.test_rag.DocumentSearchTests.test_vector_search_filters_nonfinite_and_keeps_tie_order) ... ok
+test_failed_and_blocked_reports_have_nonzero_exit_contract (tests.test_real_capabilities_fixture.RealCapabilityFixtureTests.test_failed_and_blocked_reports_have_nonzero_exit_contract) ... ok
+test_compacted_requests_restore_policy_and_preserve_permission_changed_checkpoint (tests.test_registration_http.RegistrationHTTPTests.test_compacted_requests_restore_policy_and_preserve_permission_changed_checkpoint) ... ok
+test_nine_combinations_and_stable_catalogs (tests.test_registration_http.RegistrationHTTPTests.test_nine_combinations_and_stable_catalogs) ... ok
+test_nine_combinations_dispatch_and_auto_fallback_over_http (tests.test_registration_http.RegistrationHTTPTests.test_nine_combinations_dispatch_and_auto_fallback_over_http) ... ok
+test_policy_events_append_only_across_persistent_turns (tests.test_registration_http.RegistrationHTTPTests.test_policy_events_append_only_across_persistent_turns) ... ok
+test_auto_without_schemas_projects_saved_native_history (tests.test_registration_scenarios.RegistrationScenarios.test_auto_without_schemas_projects_saved_native_history) ... ok
+test_discovery_direct_regular_call_is_not_exposed (tests.test_registration_scenarios.RegistrationScenarios.test_discovery_direct_regular_call_is_not_exposed) ... ok
+test_discovery_history_restores_workflow_guidance_after_switch (tests.test_registration_scenarios.RegistrationScenarios.test_discovery_history_restores_workflow_guidance_after_switch) ... ok
+test_discovery_inspection_is_historical (tests.test_registration_scenarios.RegistrationScenarios.test_discovery_inspection_is_historical) ... ok
+test_discovery_lists_only_current_tools_and_denies_stale_details_and_execution (tests.test_registration_scenarios.RegistrationScenarios.test_discovery_lists_only_current_tools_and_denies_stale_details_and_execution) ... ok
+test_document_connection_changes_do_not_leak_configuration (tests.test_registration_scenarios.RegistrationScenarios.test_document_connection_changes_do_not_leak_configuration) ... ok
+test_history_detection_requires_valid_discovery_exchanges (tests.test_registration_scenarios.RegistrationScenarios.test_history_detection_requires_valid_discovery_exchanges) ... ok
+test_history_detection_uses_react_parser_semantics (tests.test_registration_scenarios.RegistrationScenarios.test_history_detection_uses_react_parser_semantics) ... ok
+test_invalid_native_json_and_react_arguments_never_execute (tests.test_registration_scenarios.RegistrationScenarios.test_invalid_native_json_and_react_arguments_never_execute) ... ok
+test_json_compaction_projects_native_history_in_summary_and_request (tests.test_registration_scenarios.RegistrationScenarios.test_json_compaction_projects_native_history_in_summary_and_request) ... ok
+test_json_projection_budget_excludes_checkpointed_native_history (tests.test_registration_scenarios.RegistrationScenarios.test_json_projection_budget_excludes_checkpointed_native_history) ... ok
+test_persistent_inspection_permission_changes_keep_prefix (tests.test_registration_scenarios.RegistrationScenarios.test_persistent_inspection_permission_changes_keep_prefix) ... ok
+test_public_surface_enforced_across_protocols_and_strategies (tests.test_registration_scenarios.RegistrationScenarios.test_public_surface_enforced_across_protocols_and_strategies) ... ok
+test_real_compaction_after_policy_change_preserves_denial_and_exchanges (tests.test_registration_scenarios.RegistrationScenarios.test_real_compaction_after_policy_change_preserves_denial_and_exchanges) ... ok
+test_saved_session_checkpoint_survives_permission_and_dependency_changes (tests.test_registration_scenarios.RegistrationScenarios.test_saved_session_checkpoint_survives_permission_and_dependency_changes) ... ok
+test_strategy_protocol_switches_and_fallback_do_not_persist_protocol (tests.test_registration_scenarios.RegistrationScenarios.test_strategy_protocol_switches_and_fallback_do_not_persist_protocol) ... ok
+test_disconnected_status_delivery_does_not_leak_timer (tests.test_retry_diagnostics.RetryHTTPTests.test_disconnected_status_delivery_does_not_leak_timer) ... ok
+test_exhaustion_and_cancellation_release_request (tests.test_retry_diagnostics.RetryHTTPTests.test_exhaustion_and_cancellation_release_request) ... ok
+test_retry_matrix_purpose_payload_logs_and_next_request (tests.test_retry_diagnostics.RetryHTTPTests.test_retry_matrix_purpose_payload_logs_and_next_request) ... ok
+test_boundary_forces_current_data_and_cancels_timer (tests.test_retry_diagnostics.SchedulingTests.test_boundary_forces_current_data_and_cancels_timer) ... ok
+test_intervals_gate_calculation_and_flush_fresh_data (tests.test_retry_diagnostics.SchedulingTests.test_intervals_gate_calculation_and_flush_fresh_data) ... ok
+test_long_display_interval_preserves_speed_but_content_gap_clears_it (tests.test_retry_diagnostics.SchedulingTests.test_long_display_interval_preserves_speed_but_content_gap_clears_it) ... ok
+test_off_path_has_no_timer_and_terminal_is_minimal (tests.test_retry_diagnostics.SchedulingTests.test_off_path_has_no_timer_and_terminal_is_minimal) ... ok
+test_purpose_consumed_once (tests.test_retry_diagnostics.SchedulingTests.test_purpose_consumed_once) ... ok
+test_reasoning_to_response_is_immediate (tests.test_retry_diagnostics.SchedulingTests.test_reasoning_to_response_is_immediate) ... ok
+test_session_recipes (tests.test_session_examples.SessionExampleTests.test_session_recipes) ... ok
+test_api_only_promotion_creates_fallback_and_persistent_identity_wins (tests.test_session_promotion.SessionPromotionTests.test_api_only_promotion_creates_fallback_and_persistent_identity_wins) ... ERROR:core.execution_events:[LLMClient #_ 22fc2e2a] Generation failed | Memory not committed
+ok
+test_complete_temporary_chains_preserve_metadata_on_empty_promotion (tests.test_session_promotion.SessionPromotionTests.test_complete_temporary_chains_preserve_metadata_on_empty_promotion) ... ok
+test_connected_instruction_socket_precedence_and_inheritance (tests.test_session_promotion.SessionPromotionTests.test_connected_instruction_socket_precedence_and_inheritance) ... ok
+test_incompatible_receiving_request_invalidates_promoted_metadata (tests.test_session_promotion.SessionPromotionTests.test_incompatible_receiving_request_invalidates_promoted_metadata) ... ok
+test_instruction_provenance_across_memory_matrix (tests.test_session_promotion.SessionPromotionTests.test_instruction_provenance_across_memory_matrix) ... ok
+test_legacy_standalone_persistence_does_not_inherit_run_instructions (tests.test_session_promotion.SessionPromotionTests.test_legacy_standalone_persistence_does_not_inherit_run_instructions) ... ok
+test_mixed_memory_excludes_temporary_only_metadata_from_disk (tests.test_session_promotion.SessionPromotionTests.test_mixed_memory_excludes_temporary_only_metadata_from_disk) ... ok
+test_monitoring_changes_preserve_all_memory_transitions (tests.test_session_promotion.SessionPromotionTests.test_monitoring_changes_preserve_all_memory_transitions) ... ok
+test_nonempty_target_keeps_destination_and_invalidates_inherited_metadata (tests.test_session_promotion.SessionPromotionTests.test_nonempty_target_keeps_destination_and_invalidates_inherited_metadata) ... ok
+test_baseline_does_not_warm_the_chained_long_prefix (tests.test_session_qualification.SessionQualificationTests.test_baseline_does_not_warm_the_chained_long_prefix) ... ok
+test_eligible_reuse_requires_valid_compatible_provider_evidence (tests.test_session_qualification.SessionQualificationTests.test_eligible_reuse_requires_valid_compatible_provider_evidence) ... ok
+test_metrics_retain_unknowns_and_do_not_infer_cache_from_speed (tests.test_session_qualification.SessionQualificationTests.test_metrics_retain_unknowns_and_do_not_infer_cache_from_speed) ... ok
+test_statistics_parser_and_independent_test_ids (tests.test_session_qualification.SessionQualificationTests.test_statistics_parser_and_independent_test_ids) ... ok
+test_exact_utf8_envelope_boundary_includes_signature (tests.test_session_transport.SessionTransportTests.test_exact_utf8_envelope_boundary_includes_signature) ... ok
+test_rejects_malformed_json_duplicates_and_invalid_signed_shape (tests.test_session_transport.SessionTransportTests.test_rejects_malformed_json_duplicates_and_invalid_signed_shape) ... ok
+test_hidden_alias_and_canonical_precedence (tests.test_settings_migration.ChatLegacySettingsTests.test_hidden_alias_and_canonical_precedence) ... ok
+test_agent_config_schema_and_legacy_precedence (tests.test_settings_migration.SettingsMigrationTests.test_agent_config_schema_and_legacy_precedence) ... ok
+test_legacy_extraction_accepts_only_local_typed_constants (tests.test_settings_migration.SettingsMigrationTests.test_legacy_extraction_accepts_only_local_typed_constants) ... ok
+test_agent_mixed_measured_native_and_incremental_inputs (tests.test_stats.RunStatsTests.test_agent_mixed_measured_native_and_incremental_inputs) ... ok
+test_anchor_skips_requests_without_completed_usage (tests.test_stats.RunStatsTests.test_anchor_skips_requests_without_completed_usage) ... ok
+test_capacity_is_available_without_native_count (tests.test_stats.RunStatsTests.test_capacity_is_available_without_native_count) ... ok
+test_disjoint_input_output_without_cache_details_remain_partial (tests.test_stats.RunStatsTests.test_disjoint_input_output_without_cache_details_remain_partial) ... ok
+test_exact_compact_normal_output (tests.test_stats.RunStatsTests.test_exact_compact_normal_output) ... ok
+test_explicit_capacity_wins_and_invalid_native_values_are_ignored (tests.test_stats.RunStatsTests.test_explicit_capacity_wins_and_invalid_native_values_are_ignored) ... ok
+test_inconsistent_cache_does_not_subtract_from_input_or_produce_rate (tests.test_stats.RunStatsTests.test_inconsistent_cache_does_not_subtract_from_input_or_produce_rate) ... ok
+test_mixed_exact_and_estimated_counts_are_marked (tests.test_stats.RunStatsTests.test_mixed_exact_and_estimated_counts_are_marked) ... ok
+test_native_input_cache_reconciliation_and_actual_precedence (tests.test_stats.RunStatsTests.test_native_input_cache_reconciliation_and_actual_precedence) ... ok
+test_native_plan_does_not_fabricate_completed_usage (tests.test_stats.RunStatsTests.test_native_plan_does_not_fabricate_completed_usage) ... ok
+test_native_prompt_incompatible_with_measured_disjoint_input_is_not_reconciled (tests.test_stats.RunStatsTests.test_native_prompt_incompatible_with_measured_disjoint_input_is_not_reconciled) ... ok
+test_non_ascii_fallback_counts_characters_not_utf8_bytes (tests.test_stats.RunStatsTests.test_non_ascii_fallback_counts_characters_not_utf8_bytes) ... ok
+test_normalizes_cumulative_usage_and_separates_compaction (tests.test_stats.RunStatsTests.test_normalizes_cumulative_usage_and_separates_compaction) ... ok
+test_openai_inclusive_breakdowns_are_disjoint_and_total_not_billing (tests.test_stats.RunStatsTests.test_openai_inclusive_breakdowns_are_disjoint_and_total_not_billing) ... ok
+test_output_estimate_excludes_tool_call_tokens (tests.test_stats.RunStatsTests.test_output_estimate_excludes_tool_call_tokens) ... ok
+test_partial_disjoint_usage_does_not_invent_prompt_total (tests.test_stats.RunStatsTests.test_partial_disjoint_usage_does_not_invent_prompt_total) ... ok
+test_provenance_never_appears_in_normal_statistics (tests.test_stats.RunStatsTests.test_provenance_never_appears_in_normal_statistics) ... ok
+test_provider_total_and_completion_recover_missing_inclusive_input (tests.test_stats.RunStatsTests.test_provider_total_and_completion_recover_missing_inclusive_input) ... ok
+test_streamed_text_estimates_missing_breakdown (tests.test_stats.RunStatsTests.test_streamed_text_estimates_missing_breakdown) ... ok
+test_tool_only_turn_does_not_hide_later_output (tests.test_stats.RunStatsTests.test_tool_only_turn_does_not_hide_later_output) ... ok
+test_unfinished_last_request_has_its_own_plan (tests.test_stats.RunStatsTests.test_unfinished_last_request_has_its_own_plan) ... ok
+test_unknown_breakdowns_do_not_become_zero (tests.test_stats.RunStatsTests.test_unknown_breakdowns_do_not_become_zero) ... ok
+test_unverified_native_uses_estimate_without_subtracting_cache (tests.test_stats.RunStatsTests.test_unverified_native_uses_estimate_without_subtracting_cache) ... ok
+test_usage_normalizes_cache_and_reasoning_without_double_counting (tests.test_stats.RunStatsTests.test_usage_normalizes_cache_and_reasoning_without_double_counting) ... ok
+test_usage_provenance_separates_completed_measurement_and_outbound_plan (tests.test_stats.RunStatsTests.test_usage_provenance_separates_completed_measurement_and_outbound_plan) ... ok
+test_auto_fallback_and_other_error (tests.test_structured_output.AgentSchemaTests.test_auto_fallback_and_other_error) ... ok
+test_cancel_during_native_finalization_does_not_persist_preliminary_answer (tests.test_structured_output.AgentSchemaTests.test_cancel_during_native_finalization_does_not_persist_preliminary_answer) ... ok
+test_cancel_prevents_repair (tests.test_structured_output.AgentSchemaTests.test_cancel_prevents_repair) ... ok
+test_compactor_rejects_nonequivalent_native_count (tests.test_structured_output.AgentSchemaTests.test_compactor_rejects_nonequivalent_native_count) ... ok
+test_explicit_native_rejection_does_not_fallback (tests.test_structured_output.AgentSchemaTests.test_explicit_native_rejection_does_not_fallback) ... ok
+test_final_context_error_is_actionable (tests.test_structured_output.AgentSchemaTests.test_final_context_error_is_actionable) ... ok
+test_invalid_envelope_repair_is_bounded_and_preserves_numeric_text (tests.test_structured_output.AgentSchemaTests.test_invalid_envelope_repair_is_bounded_and_preserves_numeric_text) ... ok
+test_local_repair_budget_and_no_tools (tests.test_structured_output.AgentSchemaTests.test_local_repair_budget_and_no_tools) ... ok
+test_native_finalization_and_optional_repairs_have_separate_budgets (tests.test_structured_output.AgentSchemaTests.test_native_finalization_and_optional_repairs_have_separate_budgets) ... ok
+test_native_finalization_and_repair_use_real_turn_statistics (tests.test_structured_output.AgentSchemaTests.test_native_finalization_and_repair_use_real_turn_statistics) ... ok
+test_native_finalization_fallback_is_only_for_explicit_auto_rejection (tests.test_structured_output.AgentSchemaTests.test_native_finalization_fallback_is_only_for_explicit_auto_rejection) ... ok
+test_native_finalization_never_dispatches_returned_tool_calls (tests.test_structured_output.AgentSchemaTests.test_native_finalization_never_dispatches_returned_tool_calls) ... ok
+test_native_finalization_requires_remaining_iteration_budget (tests.test_structured_output.AgentSchemaTests.test_native_finalization_requires_remaining_iteration_budget) ... ok
+test_native_lossy_schema_with_tools_rejected_before_generation (tests.test_structured_output.AgentSchemaTests.test_native_lossy_schema_with_tools_rejected_before_generation) ... ok
+test_native_without_tools_does_not_regenerate_valid_output (tests.test_structured_output.AgentSchemaTests.test_native_without_tools_does_not_regenerate_valid_output) ... ok
+test_nine_tool_combinations_keep_schema_out_of_tool_rounds (tests.test_structured_output.AgentSchemaTests.test_nine_tool_combinations_keep_schema_out_of_tool_rounds) ... ok
+test_no_tools_retry_limit_counts_first_invalid_output (tests.test_structured_output.AgentSchemaTests.test_no_tools_retry_limit_counts_first_invalid_output) ... ok
+test_schema_anchor_includes_native_response_format (tests.test_structured_output.AgentSchemaTests.test_schema_anchor_includes_native_response_format) ... ok
+test_schema_free_local_and_native_finalization (tests.test_structured_output.AgentSchemaTests.test_schema_free_local_and_native_finalization) ... ok
+test_schema_free_native_finalization_budget (tests.test_structured_output.AgentSchemaTests.test_schema_free_native_finalization_budget) ... ok
+test_schema_free_repairs_and_strict_rejection (tests.test_structured_output.AgentSchemaTests.test_schema_free_repairs_and_strict_rejection) ... ok
+test_schema_string_and_null_final_envelopes (tests.test_structured_output.AgentSchemaTests.test_schema_string_and_null_final_envelopes) ... ok
+test_strict_final_documents_and_envelopes_across_protocols (tests.test_structured_output.AgentSchemaTests.test_strict_final_documents_and_envelopes_across_protocols) ... ok
+test_structured_context_recovery_counts_toward_iteration_budget (tests.test_structured_output.AgentSchemaTests.test_structured_context_recovery_counts_toward_iteration_budget) ... ok
+test_unsupported_fallback_respects_iteration_budget (tests.test_structured_output.AgentSchemaTests.test_unsupported_fallback_respects_iteration_budget) ... ok
+test_valid_preliminary_answer_follows_selected_enforcement (tests.test_structured_output.AgentSchemaTests.test_valid_preliminary_answer_follows_selected_enforcement) ... ok
+test_agent_compactor_counts_native_final_request (tests.test_structured_output.ChatSchemaTests.test_agent_compactor_counts_native_final_request) ... ok
+test_agent_node_all_registration_and_tool_protocols (tests.test_structured_output.ChatSchemaTests.test_agent_node_all_registration_and_tool_protocols) ... ok
+test_chat_auto_falls_back_only_for_explicit_unsupported (tests.test_structured_output.ChatSchemaTests.test_chat_auto_falls_back_only_for_explicit_unsupported) ... ok
+test_chat_native_repair_with_images_files_and_memory (tests.test_structured_output.ChatSchemaTests.test_chat_native_repair_with_images_files_and_memory) ... ok
+test_duplicate_node_finals_all_registrations_and_protocol_fallback (tests.test_structured_output.ChatSchemaTests.test_duplicate_node_finals_all_registrations_and_protocol_fallback) ... ok
+test_invalid_chat_does_not_write_memory (tests.test_structured_output.ChatSchemaTests.test_invalid_chat_does_not_write_memory) ... ok
+test_native_compaction_counts_exact_format_and_repair_reprepares (tests.test_structured_output.ChatSchemaTests.test_native_compaction_counts_exact_format_and_repair_reprepares) ... ok
+test_provider_error_classification_is_narrow (tests.test_structured_output.ChatSchemaTests.test_provider_error_classification_is_narrow) ... ok
+test_provider_errors_redact_reflected_image_data_before_truncation (tests.test_structured_output.ChatSchemaTests.test_provider_errors_redact_reflected_image_data_before_truncation) ... ok
+test_repair_rechecks_authoritative_budget_before_generation (tests.test_structured_output.ChatSchemaTests.test_repair_rechecks_authoritative_budget_before_generation) ... ok
+test_schema_change_invalidates_agent_checkpoint (tests.test_structured_output.ChatSchemaTests.test_schema_change_invalidates_agent_checkpoint) ... ok
+test_schema_change_invalidates_chat_checkpoint (tests.test_structured_output.ChatSchemaTests.test_schema_change_invalidates_chat_checkpoint) ... ok
+test_valid_agent_node_final_requires_native_request_across_registrations_and_protocols (tests.test_structured_output.ChatSchemaTests.test_valid_agent_node_final_requires_native_request_across_registrations_and_protocols) ... ok
+test_count_rejects_before_probe_or_network (tests.test_structured_output.RequestSizeTests.test_count_rejects_before_probe_or_network) ... ok
+test_discovered_image_limit_survives_cache_and_rejects_batch (tests.test_structured_output.RequestSizeTests.test_discovered_image_limit_survives_cache_and_rejects_batch) ... WARNING:asyncio:Executing <Task finished name='Task-6546' coro=<RequestSizeTests.test_discovered_image_limit_survives_cache_and_rejects_batch() done, defined at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_structured_output.py:272> result=None created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 3.622 seconds
+ok
+test_history_image_limit_count_unavailable_but_generation_strict (tests.test_structured_output.RequestSizeTests.test_history_image_limit_count_unavailable_but_generation_strict) ... ok
+test_serialized_payload_checked_before_network (tests.test_structured_output.RequestSizeTests.test_serialized_payload_checked_before_network) ... ok
+test_diagnostics_do_not_reveal_input (tests.test_structured_output.StructuredOutputTests.test_diagnostics_do_not_reveal_input) ... ok
+test_exact_decimal_constraints_and_comparisons (tests.test_structured_output.StructuredOutputTests.test_exact_decimal_constraints_and_comparisons) ... ok
+test_limits_and_rejected_keywords (tests.test_structured_output.StructuredOutputTests.test_limits_and_rejected_keywords) ... ok
+test_lossy_native_schema_is_never_transmitted (tests.test_structured_output.StructuredOutputTests.test_lossy_native_schema_is_never_transmitted) ... ok
+test_native_number_fidelity_check_preserves_valid_unicode_schema_limit (tests.test_structured_output.StructuredOutputTests.test_native_number_fidelity_check_preserves_valid_unicode_schema_limit) ... ok
+test_native_subset_is_conservative (tests.test_structured_output.StructuredOutputTests.test_native_subset_is_conservative) ... ok
+test_numeric_complexity_bounds (tests.test_structured_output.StructuredOutputTests.test_numeric_complexity_bounds) ... ok
+test_schema_free_final_envelope_preserves_string_values_and_lexemes (tests.test_structured_output.StructuredOutputTests.test_schema_free_final_envelope_preserves_string_values_and_lexemes) ... ok
+test_schema_free_validation_uses_strict_parser (tests.test_structured_output.StructuredOutputTests.test_schema_free_validation_uses_strict_parser) ... ok
+test_supported_constraint_matrix (tests.test_structured_output.StructuredOutputTests.test_supported_constraint_matrix) ... ok
+test_unified_settings_and_native_capabilities (tests.test_structured_output.StructuredOutputTests.test_unified_settings_and_native_capabilities) ... ok
+test_untrusted_json_and_schema_rejected (tests.test_structured_output.StructuredOutputTests.test_untrusted_json_and_schema_rejected) ... ok
+test_validation_and_native_format (tests.test_structured_output.StructuredOutputTests.test_validation_and_native_format) ... ok
+test_escaped_wire_payload_is_bounded (tests.test_text_preview.PreviewTests.test_escaped_wire_payload_is_bounded) ... ok
+test_limit_is_valid_prefix_and_metadata_is_complete (tests.test_text_preview.PreviewTests.test_limit_is_valid_prefix_and_metadata_is_complete) ... ok
+test_passthrough_and_metadata (tests.test_text_preview.PreviewTests.test_passthrough_and_metadata) ... ok
+test_agent_config_defaults_local_web_off_for_old_calls (tests.test_timeouts.TimeoutNodeTests.test_agent_config_defaults_local_web_off_for_old_calls) ... ok
+test_agent_image_input_and_vision_override (tests.test_timeouts.TimeoutNodeTests.test_agent_image_input_and_vision_override) ... ok
+test_agent_local_web_requires_explicit_config (tests.test_timeouts.TimeoutNodeTests.test_agent_local_web_requires_explicit_config) ... ok
+test_agent_memory_replays_per_turn_reasoning (tests.test_timeouts.TimeoutNodeTests.test_agent_memory_replays_per_turn_reasoning) ... ok
+test_agent_persists_tool_calls_and_results (tests.test_timeouts.TimeoutNodeTests.test_agent_persists_tool_calls_and_results) ... ok
+test_asset_guidance_and_tools_are_conditional (tests.test_timeouts.TimeoutNodeTests.test_asset_guidance_and_tools_are_conditional) ... ok
+test_blank_reasoning_effort_defaults_to_medium (tests.test_timeouts.TimeoutNodeTests.test_blank_reasoning_effort_defaults_to_medium) ... ok
+test_chat_and_agent_memory_conversations (tests.test_timeouts.TimeoutNodeTests.test_chat_and_agent_memory_conversations) ... ok
+test_chat_and_agent_use_configured_and_legacy_timeouts (tests.test_timeouts.TimeoutNodeTests.test_chat_and_agent_use_configured_and_legacy_timeouts) ... ok
+test_chat_compaction_persists_checkpoint_without_losing_history (tests.test_timeouts.TimeoutNodeTests.test_chat_compaction_persists_checkpoint_without_losing_history) ... ok
+test_chat_files_are_transient_and_budgeted (tests.test_timeouts.TimeoutNodeTests.test_chat_files_are_transient_and_budgeted) ... ok
+test_chat_memory_replays_reasoning_with_its_assistant_turn (tests.test_timeouts.TimeoutNodeTests.test_chat_memory_replays_reasoning_with_its_assistant_turn) ... ok
+test_config_schema_and_old_execute (tests.test_timeouts.TimeoutNodeTests.test_config_schema_and_old_execute) ... ok
+test_context_buffer_defaults_to_percentage (tests.test_timeouts.TimeoutNodeTests.test_context_buffer_defaults_to_percentage) ... ok
+test_document_loading_propagates_host_interrupt (tests.test_timeouts.TimeoutNodeTests.test_document_loading_propagates_host_interrupt) ... ok
+test_documents_input_enables_search_tool (tests.test_timeouts.TimeoutNodeTests.test_documents_input_enables_search_tool) ... ok
+test_documents_without_rag_are_direct (tests.test_timeouts.TimeoutNodeTests.test_documents_without_rag_are_direct) ... ok
+test_files_invalid_rag_never_falls_back (tests.test_timeouts.TimeoutNodeTests.test_files_invalid_rag_never_falls_back) ... ok
+test_model_config_default_does_not_limit_output (tests.test_timeouts.TimeoutNodeTests.test_model_config_default_does_not_limit_output) ... ok
+test_model_config_uses_canonical_output_limit (tests.test_timeouts.TimeoutNodeTests.test_model_config_uses_canonical_output_limit) ... ok
+test_non_dynamic_missing_rag_is_unavailable_not_authorized (tests.test_timeouts.TimeoutNodeTests.test_non_dynamic_missing_rag_is_unavailable_not_authorized) ... ok
+test_stats_output_is_appended_to_existing_outputs (tests.test_timeouts.TimeoutNodeTests.test_stats_output_is_appended_to_existing_outputs) ... ok
+test_streaming_total_timeout_for_chat_and_agent (tests.test_timeouts.TimeoutNodeTests.test_streaming_total_timeout_for_chat_and_agent) ... ok
+test_custom_definition_registry_is_execution_local (tests.test_tool_registry.RegistryTests.test_custom_definition_registry_is_execution_local) ... ok
+test_definition_display_policies_and_smaller_limits (tests.test_tool_registry.RegistryTests.test_definition_display_policies_and_smaller_limits) ... ok
+test_discovery_filters_permission_availability_and_paginates (tests.test_tool_registry.RegistryTests.test_discovery_filters_permission_availability_and_paginates) ... ok
+test_errors_schema_and_additional_properties (tests.test_tool_registry.RegistryTests.test_errors_schema_and_additional_properties) ... ok
+test_execution_local_context_and_legacy_allowed (tests.test_tool_registry.RegistryTests.test_execution_local_context_and_legacy_allowed) ... ok
+test_inspection_invalid_unavailable_and_interrupts (tests.test_tool_registry.RegistryTests.test_inspection_invalid_unavailable_and_interrupts) ... ok
+test_malformed_json_sentinel_and_nonserializable_arguments (tests.test_tool_registry.RegistryTests.test_malformed_json_sentinel_and_nonserializable_arguments) ... ok
+test_permissions_availability_and_no_information_in_errors (tests.test_tool_registry.RegistryTests.test_permissions_availability_and_no_information_in_errors) ... ok
+test_registration_immutable_schemas_and_determinism (tests.test_tool_registry.RegistryTests.test_registration_immutable_schemas_and_determinism) ... ok
+test_safety_guidance_matches_schemas_discovery_and_details (tests.test_tool_registry.RegistryTests.test_safety_guidance_matches_schemas_discovery_and_details) ... ok
+test_schema_budget_and_global_bound (tests.test_tool_registry.RegistryTests.test_schema_budget_and_global_bound) ... ok
+test_strategy_surface_and_extension_definitions (tests.test_tool_registry.RegistryTests.test_strategy_surface_and_extension_definitions) ... ok
+test_validation_results_limits_and_secrets (tests.test_tool_registry.RegistryTests.test_validation_results_limits_and_secrets) ... ok
+test_duplicate_keys_and_unpaired_surrogates_rejected_anywhere (tests.test_typed_extract.TypedExtractTests.test_duplicate_keys_and_unpaired_surrogates_rejected_anywhere) ... ok
+test_duplicate_names_and_slot_overflow_rejected (tests.test_typed_extract.TypedExtractTests.test_duplicate_names_and_slot_overflow_rejected) ... ok
+test_empty_string_and_zero_are_valid (tests.test_typed_extract.TypedExtractTests.test_empty_string_and_zero_are_valid) ... ok
+test_fixed_order_real_types_and_nested_array (tests.test_typed_extract.TypedExtractTests.test_fixed_order_real_types_and_nested_array) ... ok
+test_input_and_patterns_have_utf8_byte_limits (tests.test_typed_extract.TypedExtractTests.test_input_and_patterns_have_utf8_byte_limits) ... ok
+test_missing_null_and_wrong_type_never_default (tests.test_typed_extract.TypedExtractTests.test_missing_null_and_wrong_type_never_default) ... ok
+test_only_complete_strict_json_and_no_regex (tests.test_typed_extract.TypedExtractTests.test_only_complete_strict_json_and_no_regex) ... ok
+test_optional_repeated_slots_and_integral_decimal_policy (tests.test_typed_extract.TypedExtractTests.test_optional_repeated_slots_and_integral_decimal_policy) ... ok
+test_paths_and_declarations_are_bounded (tests.test_typed_extract.TypedExtractTests.test_paths_and_declarations_are_bounded) ... ok
+test_whole_document_strictness_including_unselected_nested_values (tests.test_typed_extract.TypedExtractTests.test_whole_document_strictness_including_unselected_nested_values) ... ok
+test_failure_does_not_return_passthrough (tests.test_unload.UnloadTests.test_failure_does_not_return_passthrough) ... ok
+test_release_and_offload_need_no_text (tests.test_unload.UnloadTests.test_release_and_offload_need_no_text) ... ok
+test_schema_preserves_existing_sockets (tests.test_unload.UnloadTests.test_schema_preserves_existing_sockets) ... ok
+test_text_returned_only_after_unload_completes (tests.test_unload.UnloadTests.test_text_returned_only_after_unload_completes) ... ok
+test_detect_cold_router_and_unload_only_selected_model (tests.test_unload_lifecycle.RouterLifecycleTests.test_detect_cold_router_and_unload_only_selected_model) ... ok
+test_false_acknowledgement_fails (tests.test_unload_lifecycle.RouterLifecycleTests.test_false_acknowledgement_fails) ... ok
+test_failed_weight_reload_blocks_further_generation (tests.test_unload_lifecycle.VllmLifecycleTests.test_failed_weight_reload_blocks_further_generation) ... ok
+test_sleep_and_restore_both_levels (tests.test_unload_lifecycle.VllmLifecycleTests.test_sleep_and_restore_both_levels) ... ok
+test_defaults_and_public_append_only_schema (tests.test_video_config.VideoConfigTests.test_defaults_and_public_append_only_schema) ... ok
+test_exact_historical_signature_and_checkpoint_compatibility (tests.test_video_config.VideoConfigTests.test_exact_historical_signature_and_checkpoint_compatibility) ... ok
+test_node_and_consumption_boundaries_validate (tests.test_video_config.VideoConfigTests.test_node_and_consumption_boundaries_validate) ... ok
+test_shared_config_and_concurrent_execution_local_resolution (tests.test_video_config.VideoConfigTests.test_shared_config_and_concurrent_execution_local_resolution) ... ok
+test_strict_validation_and_numeric_boundaries (tests.test_video_config.VideoConfigTests.test_strict_validation_and_numeric_boundaries) ... ok
+test_shared_model_two_generate_nodes_text_image_and_agent_payloads (tests.test_video_config.VideoProviderSeparationTests.test_shared_model_two_generate_nodes_text_image_and_agent_payloads) ... ok
+test_video_changes_preserve_live_continuation_and_execution_checkpoints (tests.test_video_config.VideoProviderSeparationTests.test_video_changes_preserve_live_continuation_and_execution_checkpoints) ... ok
+test_early_selection_closes_without_decoding_later_packets (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_early_selection_closes_without_decoding_later_packets) ... ok
+test_explicit_decoder_close_releases_current_frame_before_handle_close (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_explicit_decoder_close_releases_current_frame_before_handle_close) ... ok
+test_failure_and_cancellation_close_boundaries (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_failure_and_cancellation_close_boundaries) ... ok
+test_no_eligible_chunk_and_multiple_preroll_chunks (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_no_eligible_chunk_and_multiple_preroll_chunks) ... ok
+test_one_frame_unique_accounting_and_selection (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_one_frame_unique_accounting_and_selection) ... ok
+test_preroll_empty_packet_end_and_exhaustion (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_preroll_empty_packet_end_and_exhaustion) ... ok
+test_real_raw_limit_includes_discarded_preroll (tests.test_video_decoder_lifetime.DecoderLifetimeTests.test_real_raw_limit_includes_discarded_preroll) ... ok
+test_agent_overflow_retains_media_after_recovery (tests.test_video_generation.GenerateVideoTests.test_agent_overflow_retains_media_after_recovery) ... ok
+test_agent_structured_repair_and_native_finalization_keep_media (tests.test_video_generation.GenerateVideoTests.test_agent_structured_repair_and_native_finalization_keep_media) ... ok
+test_cancellation_during_preparation (tests.test_video_generation.GenerateVideoTests.test_cancellation_during_preparation) ... ERROR:core.execution_events:[LLMClient #_ 61382f11] Generation failed | Memory not committed
+ok
+test_compatibility_retry_reuses_actual_preparation (tests.test_video_generation.GenerateVideoTests.test_compatibility_retry_reuses_actual_preparation) ... ok
+test_count_original_and_transformed_byte_gates_before_post (tests.test_video_generation.GenerateVideoTests.test_count_original_and_transformed_byte_gates_before_post) ... ok
+test_direct_real_frames_references_and_inherited_session (tests.test_video_generation.GenerateVideoTests.test_direct_real_frames_references_and_inherited_session) ... ok
+test_file_frame_pixels_and_predecode_rejections (tests.test_video_generation.GenerateVideoTests.test_file_frame_pixels_and_predecode_rejections) ... ERROR:core.execution_events:[LLMClient #_ 4db77379] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ c9ab8b02] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ f855948d] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ b778490f] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 47045ad6] Generation failed | Memory not committed
+ok
+test_fixed_fps_limit_and_known_content_byte_budget (tests.test_video_generation.GenerateVideoTests.test_fixed_fps_limit_and_known_content_byte_budget) ... ERROR:core.execution_events:[LLMClient #_ 8e1d6fe8] Generation failed | Memory not committed
+ok
+test_history_budget_and_checkpoint_projection (tests.test_video_generation.GenerateVideoTests.test_history_budget_and_checkpoint_projection) ... ok
+test_multiple_references_document_and_system (tests.test_video_generation.GenerateVideoTests.test_multiple_references_document_and_system) ... ok
+test_native_and_json_agent_reuse_frames (tests.test_video_generation.GenerateVideoTests.test_native_and_json_agent_reuse_frames) ... ok
+test_overflow_compaction_reuses_current_frames (tests.test_video_generation.GenerateVideoTests.test_overflow_compaction_reuses_current_frames) ... ok
+test_oversized_video_session_does_not_change_persistent_file (tests.test_video_generation.GenerateVideoTests.test_oversized_video_session_does_not_change_persistent_file) ... ERROR:core.execution_events:[LLMClient #_ 8c1d7f9c] Generation failed | Memory not committed
+ok
+test_persistent_session_keeps_actual_frames (tests.test_video_generation.GenerateVideoTests.test_persistent_session_keeps_actual_frames) ... ok
+test_structured_repair_reuses_frames (tests.test_video_generation.GenerateVideoTests.test_structured_repair_reuses_frames) ... ok
+test_timestamp_disabled_content_is_deterministic (tests.test_video_generation.GenerateVideoTests.test_timestamp_disabled_content_is_deterministic) ... ok
+test_allowances_include_references_history_and_serialized_request (tests.test_video_generation.VideoContentTests.test_allowances_include_references_history_and_serialized_request) ... ok
+test_content_preserves_order_labels_and_base64_stats (tests.test_video_generation.VideoContentTests.test_content_preserves_order_labels_and_base64_stats) ... ok
+test_native_mode_rejected_before_source_inspection (tests.test_video_generation.VideoContentTests.test_native_mode_rejected_before_source_inspection) ... ok
+test_nearby_frame_timestamps_remain_distinct (tests.test_video_generation.VideoContentTests.test_nearby_frame_timestamps_remain_distinct) ... ok
+test_24fps_to_10fps_real_entry_point (tests.test_video_preparation.VideoPreparationTests.test_24fps_to_10fps_real_entry_point) ... ok
+test_actual_decoder_chunk_boundary_lifetime (tests.test_video_preparation.VideoPreparationTests.test_actual_decoder_chunk_boundary_lifetime) ... ok
+test_actual_decoder_empty_multi_and_invalid_pts_packets (tests.test_video_preparation.VideoPreparationTests.test_actual_decoder_empty_multi_and_invalid_pts_packets) ... ok
+test_actual_live_decoded_frames_never_exceed_two (tests.test_video_preparation.VideoPreparationTests.test_actual_live_decoded_frames_never_exceed_two) ... ok
+test_budget_and_fixed_grid (tests.test_video_preparation.VideoPreparationTests.test_budget_and_fixed_grid) ... ok
+test_bytesio_real_media_trim_crop_and_independent_cursor (tests.test_video_preparation.VideoPreparationTests.test_bytesio_real_media_trim_crop_and_independent_cursor) ... ok
+test_cancel_between_frames_and_chunks (tests.test_video_preparation.VideoPreparationTests.test_cancel_between_frames_and_chunks) ... ok
+test_cancel_inside_probe_and_discarded_preroll_closes_source (tests.test_video_preparation.VideoPreparationTests.test_cancel_inside_probe_and_discarded_preroll_closes_source) ... ok
+test_components_contents_determinism_immutable_and_alpha (tests.test_video_preparation.VideoPreparationTests.test_components_contents_determinism_immutable_and_alpha) ... ok
+test_composed_timeline_and_no_materialization (tests.test_video_preparation.VideoPreparationTests.test_composed_timeline_and_no_materialization) ... ok
+test_decoder_container_closed_on_encode_base_exception_and_wire_failure (tests.test_video_preparation.VideoPreparationTests.test_decoder_container_closed_on_encode_base_exception_and_wire_failure) ... ok
+test_decoder_error_closes_container_and_preserves_buffer (tests.test_video_preparation.VideoPreparationTests.test_decoder_error_closes_container_and_preserves_buffer) ... ok
+test_decoder_releases_invalid_frame_before_container_close (tests.test_video_preparation.VideoPreparationTests.test_decoder_releases_invalid_frame_before_container_close) ... ok
+test_file_tensor_chunk_transitions (tests.test_video_preparation.VideoPreparationTests.test_file_tensor_chunk_transitions) ... ok
+test_float_color_rejected_at_preparation_entry (tests.test_video_preparation.VideoPreparationTests.test_float_color_rejected_at_preparation_entry) ... ok
+test_hdr_tensor_color_rejected_before_transfer (tests.test_video_preparation.VideoPreparationTests.test_hdr_tensor_color_rejected_before_transfer) ... ok
+test_heterogeneous_chunk_metadata (tests.test_video_preparation.VideoPreparationTests.test_heterogeneous_chunk_metadata) ... ok
+test_interframe_gop_preroll_and_crop_content (tests.test_video_preparation.VideoPreparationTests.test_interframe_gop_preroll_and_crop_content) ... ok
+test_invalid_sources_cancel_and_native (tests.test_video_preparation.VideoPreparationTests.test_invalid_sources_cancel_and_native) ... ok
+test_open_keyboard_interrupt_closes_owned_cursor (tests.test_video_preparation.VideoPreparationTests.test_open_keyboard_interrupt_closes_owned_cursor) ... ok
+test_per_frame_cpu_transfer_fractional_rate_and_unchanged_source (tests.test_video_preparation.VideoPreparationTests.test_per_frame_cpu_transfer_fractional_rate_and_unchanged_source) ... ok
+test_raw_candidate_limit_and_cleanup (tests.test_video_preparation.VideoPreparationTests.test_raw_candidate_limit_and_cleanup) ... ok
+test_real_odd_dimensions (tests.test_video_preparation.VideoPreparationTests.test_real_odd_dimensions) ... ok
+test_real_paletted_gif_alpha (tests.test_video_preparation.VideoPreparationTests.test_real_paletted_gif_alpha) ... ok
+test_real_path_audio_only_and_probe_limits (tests.test_video_preparation.VideoPreparationTests.test_real_path_audio_only_and_probe_limits) ... ok
+test_real_rotation_crop_and_audio (tests.test_video_preparation.VideoPreparationTests.test_real_rotation_crop_and_audio) ... ok
+test_resize_before_png_and_early_wire_failure (tests.test_video_preparation.VideoPreparationTests.test_resize_before_png_and_early_wire_failure) ... ok
+test_single_channel_rgba_and_scan_limit (tests.test_video_preparation.VideoPreparationTests.test_single_channel_rgba_and_scan_limit) ... ok
+test_small_gpu_tensor_selected_frames (tests.test_video_preparation.VideoPreparationTests.test_small_gpu_tensor_selected_frames) ... ok
+test_tensor_resource_and_invalid_values (tests.test_video_preparation.VideoPreparationTests.test_tensor_resource_and_invalid_values) ... ok
+test_unknown_concrete_subclass_never_materializes (tests.test_video_preparation.VideoPreparationTests.test_unknown_concrete_subclass_never_materializes) ... ok
+test_vfr_nonzero_pts_and_keyframes (tests.test_video_preparation.VideoPreparationTests.test_vfr_nonzero_pts_and_keyframes) ... ok
+test_actual_archive_checks_all_enrolled_hashes_and_excludes_unrelated_media (tests.test_video_review_export.VideoReviewExportTests.test_actual_archive_checks_all_enrolled_hashes_and_excludes_unrelated_media) ... ok
+test_exact_screenshot_enrollment_not_directory_wide (tests.test_video_review_export.VideoReviewExportTests.test_exact_screenshot_enrollment_not_directory_wide) ... ok
+test_failed_integrity_preserves_existing_archive (tests.test_video_review_export.VideoReviewExportTests.test_failed_integrity_preserves_existing_archive) ... ok
+test_git_ignored_or_missing_required_evidence_cannot_silently_disappear (tests.test_video_review_export.VideoReviewExportTests.test_git_ignored_or_missing_required_evidence_cannot_silently_disappear) ... ok
+test_missing_screenshots_still_fail_for_phase4_acceptance (tests.test_video_review_export.VideoReviewExportTests.test_missing_screenshots_still_fail_for_phase4_acceptance) ... ok
+test_new_source_after_phase4_gate_rejects_export_atomically (tests.test_video_review_export.VideoReviewExportTests.test_new_source_after_phase4_gate_rejects_export_atomically) ... ok
+test_phase3_preserves_historical_evidence_but_validates_current_source (tests.test_video_review_export.VideoReviewExportTests.test_phase3_preserves_historical_evidence_but_validates_current_source) ... ok
+test_phase4_investigation_receipt_does_not_claim_native_acceptance (tests.test_video_review_export.VideoReviewExportTests.test_phase4_investigation_receipt_does_not_claim_native_acceptance) ... ok
+test_runtime_json_changed_after_phase4_gate_rejects_export (tests.test_video_review_export.VideoReviewExportTests.test_runtime_json_changed_after_phase4_gate_rejects_export) ... ok
+test_24fps_to_10fps_and_vfr_ties (tests.test_video_sampling.VideoSamplingTests.test_24fps_to_10fps_and_vfr_ties) ... ok
+test_fixed_grid_is_rational_exclusive_and_rejects_over_budget (tests.test_video_sampling.VideoSamplingTests.test_fixed_grid_is_rational_exclusive_and_rejects_over_budget) ... ok
+test_input_closed_on_close_and_base_exception (tests.test_video_sampling.VideoSamplingTests.test_input_closed_on_close_and_base_exception) ... ok
+test_interruption_for_discarded_preroll (tests.test_video_sampling.VideoSamplingTests.test_interruption_for_discarded_preroll) ... ok
+test_missing_and_nonmonotonic_pts_rejected (tests.test_video_sampling.VideoSamplingTests.test_missing_and_nonmonotonic_pts_rejected) ... ok
+test_nearest_ties_dedup_and_exclusive_endpoint (tests.test_video_sampling.VideoSamplingTests.test_nearest_ties_dedup_and_exclusive_endpoint) ... ok
+test_no_eligible_and_targets_at_end (tests.test_video_sampling.VideoSamplingTests.test_no_eligible_and_targets_at_end) ... ok
+test_uniform_budget_spreads_and_midpoint (tests.test_video_sampling.VideoSamplingTests.test_uniform_budget_spreads_and_midpoint) ... ok
+test_overflow_then_tool_iteration_preserves_current_video (tests.test_video_session_continuity.AgentRecoveryTests.test_overflow_then_tool_iteration_preserves_current_video) ... ok
+test_anchor_uses_exact_media_and_checkpoint_pins (tests.test_video_session_continuity.StructuralContinuityTests.test_anchor_uses_exact_media_and_checkpoint_pins) ... ok
+test_media_and_timestamp_are_structural_and_boundaries_conservative (tests.test_video_session_continuity.StructuralContinuityTests.test_media_and_timestamp_are_structural_and_boundaries_conservative) ... ok
+test_checkpoint_and_measured_anchor_survive_unused_video_config (tests.test_video_session_continuity.VideoContinuityTests.test_checkpoint_and_measured_anchor_survive_unused_video_config) ... ok
+test_checkpoint_pinned_video_counts_in_actual_projection (tests.test_video_session_continuity.VideoContinuityTests.test_checkpoint_pinned_video_counts_in_actual_projection) ... ok
+test_config_fields_monitoring_and_instruction_inheritance (tests.test_video_session_continuity.VideoContinuityTests.test_config_fields_monitoring_and_instruction_inheritance) ... ok
+test_historical_media_capability_and_cache_miss (tests.test_video_session_continuity.VideoContinuityTests.test_historical_media_capability_and_cache_miss) ... ERROR:core.execution_events:[LLMClient #_ 0c36434c] Generation failed | Memory not committed
+ok
+test_lifecycle_change_with_real_video (tests.test_video_session_continuity.VideoContinuityTests.test_lifecycle_change_with_real_video) ... ok
+test_projected_history_vision_policy_direct_and_agent (tests.test_video_session_continuity.VideoContinuityTests.test_projected_history_vision_policy_direct_and_agent) ... ERROR:core.execution_events:[LLMClient #_ a21e4231] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 34543565] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 6381a0c2] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ eebfd62b] Generation failed | Memory not committed
+ok
+test_real_debug_config_does_not_change_video_continuation (tests.test_video_session_continuity.VideoContinuityTests.test_real_debug_config_does_not_change_video_continuation) ... ok
+test_all_direct_agent_pairs_capture_every_real_http_request (tests.test_video_session_live_audit.LiveRequestObserverTests.test_all_direct_agent_pairs_capture_every_real_http_request) ... ok
+test_actual_persistent_branch_revision_and_repeated_stale_execution (tests.test_video_sessions.VideoSessionQualification.test_actual_persistent_branch_revision_and_repeated_stale_execution) ... ERROR:core.execution_events:[LLMClient #_ de91600e] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 5fb2a43e] Generation failed | Memory not committed
+ok
+test_all_cross_mode_pairs_and_timestamp_disabled_order (tests.test_video_sessions.VideoSessionQualification.test_all_cross_mode_pairs_and_timestamp_disabled_order) ... ok
+test_authenticated_envelope_tampering_restart_and_limits (tests.test_video_sessions.VideoSessionQualification.test_authenticated_envelope_tampering_restart_and_limits) ... ERROR:core.execution_events:[LLMClient #_ 81cd77cd] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ a5b24920] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 6924c38f] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 405f0e13] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 8152dd0e] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ fe22298a] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ 8b44769a] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ e02aed0f] Generation failed | Memory not committed
+WARNING:asyncio:Executing <Task finished name='Task-7565' coro=<VideoSessionQualification.test_authenticated_envelope_tampering_restart_and_limits() done, defined at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_video_sessions.py:200> result=None created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.171 seconds
+ok
+test_branch_chain_new_video_and_reference_order (tests.test_video_sessions.VideoSessionQualification.test_branch_chain_new_video_and_reference_order) ... ok
+test_digest_conflict_and_concurrent_independent_sessions_are_atomic (tests.test_video_sessions.VideoSessionQualification.test_digest_conflict_and_concurrent_independent_sessions_are_atomic) ... ERROR:core.execution_events:[LLMClient #_ ca4aba0a] Generation failed | Memory not committed
+ok
+test_direct_agent_protocols_retries_and_inherited_media (tests.test_video_sessions.VideoSessionQualification.test_direct_agent_protocols_retries_and_inherited_media) ... ok
+test_inherited_media_obeys_reduced_image_and_request_limits (tests.test_video_sessions.VideoSessionQualification.test_inherited_media_obeys_reduced_image_and_request_limits) ... ERROR:core.execution_events:[LLMClient #_ 9b28ad19] Generation failed | Memory not committed
+ERROR:core.execution_events:[LLMClient #_ d26101a8] Generation failed | Memory not committed
+ok
+test_memory_modes_and_exact_session_media_positions (tests.test_video_sessions.VideoSessionQualification.test_memory_modes_and_exact_session_media_positions)
+OFF/OFF, ON/OFF, OFF/ON, ON/ON and ON/OFF/ON histories. ... ok
+test_multiple_video_promotion_is_deduplicated_and_headless (tests.test_video_sessions.VideoSessionQualification.test_multiple_video_promotion_is_deduplicated_and_headless) ... ok
+test_nonempty_destination_promotion_preserves_target_identity (tests.test_video_sessions.VideoSessionQualification.test_nonempty_destination_promotion_preserves_target_identity) ... ok
+test_persistent_file_video_reopens_after_source_deletion (tests.test_video_sessions.VideoSessionQualification.test_persistent_file_video_reopens_after_source_deletion) ... WARNING:asyncio:Executing <Task finished name='Task-7807' coro=<VideoSessionQualification.test_persistent_file_video_reopens_after_source_deletion() done, defined at C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_video_sessions.py:263> result=None created at C:\Users\ahmed\AppData\Local\Programs\Python\Python313\Lib\asyncio\runners.py:100> took 0.179 seconds
+ok
+test_persistent_reopen_after_source_removal_and_atomic_size_failure (tests.test_video_sessions.VideoSessionQualification.test_persistent_reopen_after_source_removal_and_atomic_size_failure) ... ERROR:core.execution_events:[LLMClient #_ f1e4bc25] Generation failed | Memory not committed
+ok
+test_prepare_and_png_encode_once_for_agent_iterations_and_inheritance (tests.test_video_sessions.VideoSessionQualification.test_prepare_and_png_encode_once_for_agent_iterations_and_inheritance) ... ok
+test_revision_conflict_rejected_before_transport (tests.test_video_sessions.VideoSessionQualification.test_revision_conflict_rejected_before_transport) ... ERROR:core.execution_events:[LLMClient #_ 3bfc800e] Generation failed | Memory not committed
+ok
+test_all_engines_unavailable_returns_string_no_raise (tests.test_websearch.WebSearchResilienceTests.test_all_engines_unavailable_returns_string_no_raise) ... ok
+test_backoff_growth_across_repeated_failures (tests.test_websearch.WebSearchResilienceTests.test_backoff_growth_across_repeated_failures) ... ok
+test_cache_same_query_single_http_call (tests.test_websearch.WebSearchResilienceTests.test_cache_same_query_single_http_call) ... ok
+test_ddg_202_blocks_with_lite_chain_intact (tests.test_websearch.WebSearchResilienceTests.test_ddg_202_blocks_with_lite_chain_intact) ... ok
+test_saved_searxng_url_takes_priority_over_environment (tests.test_websearch.WebSearchResilienceTests.test_saved_searxng_url_takes_priority_over_environment) ... ok
+test_searxng_403_hint_and_cooldown (tests.test_websearch.WebSearchResilienceTests.test_searxng_403_hint_and_cooldown) ... ok
+test_searxng_json_mapping_without_auth_header (tests.test_websearch.WebSearchResilienceTests.test_searxng_json_mapping_without_auth_header) ... ok
+test_tavily_first_then_skipped_while_in_cooldown (tests.test_websearch.WebSearchResilienceTests.test_tavily_first_then_skipped_while_in_cooldown) ... ok
+test_tavily_redirect_not_followed_falls_through_with_cooldown (tests.test_websearch.WebSearchResilienceTests.test_tavily_redirect_not_followed_falls_through_with_cooldown) ... ok
+test_tavily_success_sends_bearer_and_maps_results (tests.test_websearch.WebSearchResilienceTests.test_tavily_success_sends_bearer_and_maps_results) ... ok
+test_timeout_feeds_cooldown_and_unavailable_message (tests.test_websearch.WebSearchResilienceTests.test_timeout_feeds_cooldown_and_unavailable_message) ... ok
+test_empty_query_rejected (tests.test_websearch.WebSearchTests.test_empty_query_rejected) ... ok
+test_falls_back_to_lite (tests.test_websearch.WebSearchTests.test_falls_back_to_lite) ... ok
+test_http_error (tests.test_websearch.WebSearchTests.test_http_error) ... ok
+test_no_results_message (tests.test_websearch.WebSearchTests.test_no_results_message) ... ok
+test_parses_and_decodes_uddg (tests.test_websearch.WebSearchTests.test_parses_and_decodes_uddg) ... ok
+test_query_param_sent (tests.test_websearch.WebSearchTests.test_query_param_sent) ... ok
+test_schema_registered (tests.test_websearch.WebSearchTests.test_schema_registered) ... ok
+test_install_only_replaces_matching_original_once (tests.test_windows_asyncio.WindowsAsyncioBackportTests.test_install_only_replaces_matching_original_once) ... ok
+test_install_skips_other_python_versions (tests.test_windows_asyncio.WindowsAsyncioBackportTests.test_install_skips_other_python_versions) ... ok
+test_protocol_reset_is_not_suppressed (tests.test_windows_asyncio.WindowsAsyncioBackportTests.test_protocol_reset_is_not_suppressed) ... ok
+test_shutdown_reset_still_completes_cleanup (tests.test_windows_asyncio.WindowsAsyncioBackportTests.test_shutdown_reset_still_completes_cleanup) ... ok
+test_unexpected_shutdown_error_is_not_suppressed (tests.test_windows_asyncio.WindowsAsyncioBackportTests.test_unexpected_shutdown_error_is_not_suppressed) ... ok
+test_advanced_guider_and_clip_branch (tests.test_workflow.WorkflowTests.test_advanced_guider_and_clip_branch) ... ok
+test_bounded_snapshot_and_sections (tests.test_workflow.WorkflowTests.test_bounded_snapshot_and_sections) ... ok
+test_checkpoint_only_clip_and_split_lora_channels (tests.test_workflow.WorkflowTests.test_checkpoint_only_clip_and_split_lora_channels) ... ok
+test_class_schema_fallback (tests.test_workflow.WorkflowTests.test_class_schema_fallback) ... ok
+test_classify_image_and_video_from_links (tests.test_workflow.WorkflowTests.test_classify_image_and_video_from_links) ... ok
+test_custom_lora_filename_combo_safe_order (tests.test_workflow.WorkflowTests.test_custom_lora_filename_combo_safe_order) ... ok
+test_dynamic_prompt_and_cycle_bound (tests.test_workflow.WorkflowTests.test_dynamic_prompt_and_cycle_bound) ... ok
+test_filename_profile_is_explicitly_inferred (tests.test_workflow.WorkflowTests.test_filename_profile_is_explicitly_inferred) ... ok
+test_fingerprint_only_sanitized_and_snapshot (tests.test_workflow.WorkflowTests.test_fingerprint_only_sanitized_and_snapshot) ... ok
+test_generation_profiles_ignore_encoder_and_deduplicate_branches (tests.test_workflow.WorkflowTests.test_generation_profiles_ignore_encoder_and_deduplicate_branches) ... ok
+test_gguf_registry_and_custom_patch_confidence (tests.test_workflow.WorkflowTests.test_gguf_registry_and_custom_patch_confidence) ... ok
+test_invalid_output_slot_type_and_literal_arrays (tests.test_workflow.WorkflowTests.test_invalid_output_slot_type_and_literal_arrays) ... ok
+test_linked_numeric_setting_unresolved (tests.test_workflow.WorkflowTests.test_linked_numeric_setting_unresolved) ... ok
+test_lora_strength_and_application_order (tests.test_workflow.WorkflowTests.test_lora_strength_and_application_order) ... ok
+test_metadata_hint_whitelist_and_snapshot (tests.test_workflow.WorkflowTests.test_metadata_hint_whitelist_and_snapshot) ... ok
+test_metadata_io_budget (tests.test_workflow.WorkflowTests.test_metadata_io_budget) ... ok
+test_metadata_reads_only_related_and_bounded_cache (tests.test_workflow.WorkflowTests.test_metadata_reads_only_related_and_bounded_cache) ... ok
+test_missing_loader_filename_and_partial_branches (tests.test_workflow.WorkflowTests.test_missing_loader_filename_and_partial_branches) ... ok
+test_missing_model_identity_reports_each_affected_sampler (tests.test_workflow.WorkflowTests.test_missing_model_identity_reports_each_affected_sampler) ... ok
+test_node_links_stay_inside_selected_scope (tests.test_workflow.WorkflowTests.test_node_links_stay_inside_selected_scope) ... ok
+test_node_scope_boundaries (tests.test_workflow.WorkflowTests.test_node_scope_boundaries) ... ok
+test_node_section_only_one_and_private_widgets (tests.test_workflow.WorkflowTests.test_node_section_only_one_and_private_widgets) ... ok
+test_output_cap_marks_truncated (tests.test_workflow.WorkflowTests.test_output_cap_marks_truncated) ... ok
+test_output_slot_and_latent_do_not_propagate (tests.test_workflow.WorkflowTests.test_output_slot_and_latent_do_not_propagate) ... ok
+test_projection_cap_marks_truncated (tests.test_workflow.WorkflowTests.test_projection_cap_marks_truncated) ... ok
+test_prompting_profiles_include_sources_and_revision (tests.test_workflow.WorkflowTests.test_prompting_profiles_include_sources_and_revision) ... ok
+test_relative_windows_model_names (tests.test_workflow.WorkflowTests.test_relative_windows_model_names) ... ok
+test_request_limit_counts_public_only (tests.test_workflow.WorkflowTests.test_request_limit_counts_public_only) ... ok
+test_safe_filenames_and_unresolved_links (tests.test_workflow.WorkflowTests.test_safe_filenames_and_unresolved_links) ... ok
+test_scopes_validation_and_unavailable (tests.test_workflow.WorkflowTests.test_scopes_validation_and_unavailable) ... ok
+test_semantic_related_branch_and_private_values (tests.test_workflow.WorkflowTests.test_semantic_related_branch_and_private_values) ... ok
+test_setting_and_unknown_widget_privacy (tests.test_workflow.WorkflowTests.test_setting_and_unknown_widget_privacy) ... ok
+test_status_and_profile_toggle (tests.test_workflow.WorkflowTests.test_status_and_profile_toggle) ... ok
+test_summary_encoders_dimensions_and_two_stage (tests.test_workflow.WorkflowTests.test_summary_encoders_dimensions_and_two_stage) ... ok
+test_two_branches_not_ambiguous_but_model_switch_is (tests.test_workflow.WorkflowTests.test_two_branches_not_ambiguous_but_model_switch_is) ... ok
+test_typed_custom_nodes_are_inferred (tests.test_workflow.WorkflowTests.test_typed_custom_nodes_are_inferred) ... ok
+test_unknown_prompt_path_marks_inferred (tests.test_workflow.WorkflowTests.test_unknown_prompt_path_marks_inferred) ... ok
+test_video_dimensions_and_model_branch_roles (tests.test_workflow.WorkflowTests.test_video_dimensions_and_model_branch_roles) ... ok
+test_bad_links_widgets_privacy_and_snapshot (tests.test_workflow_frontend.FrontendTests.test_bad_links_widgets_privacy_and_snapshot) ... ok
+test_bypassed_branch_and_unrelated_loader (tests.test_workflow_frontend.FrontendTests.test_bypassed_branch_and_unrelated_loader) ... ok
+test_configured_lora_strengths_and_status (tests.test_workflow_frontend.FrontendTests.test_configured_lora_strengths_and_status) ... ok
+test_configured_profiles_and_section_paths (tests.test_workflow_frontend.FrontendTests.test_configured_profiles_and_section_paths) ... ok
+test_converted_named_and_custom_widgets_do_not_guess (tests.test_workflow_frontend.FrontendTests.test_converted_named_and_custom_widgets_do_not_guess) ... ok
+test_executable_node_authority_and_scope (tests.test_workflow_frontend.FrontendTests.test_executable_node_authority_and_scope) ... ok
+test_execution_authoritative_and_independent_snapshots (tests.test_workflow_frontend.FrontendTests.test_execution_authoritative_and_independent_snapshots) ... ok
+test_individual_inactive_nodes_respect_scope_and_privacy (tests.test_workflow_frontend.FrontendTests.test_individual_inactive_nodes_respect_scope_and_privacy) ... ok
+test_isolated_bypass_with_executable_sampler (tests.test_workflow_frontend.FrontendTests.test_isolated_bypass_with_executable_sampler) ... ok
+test_link_validation_matrix (tests.test_workflow_frontend.FrontendTests.test_link_validation_matrix) ... ok
+test_lora_relationships_and_public_annotations (tests.test_workflow_frontend.FrontendTests.test_lora_relationships_and_public_annotations) ... ok
+test_merged_truncation_and_sampler_counts (tests.test_workflow_frontend.FrontendTests.test_merged_truncation_and_sampler_counts) ... ok
+test_modes_and_unavailable (tests.test_workflow_frontend.FrontendTests.test_modes_and_unavailable) ... ok
+test_muted_shared_and_partial_execution (tests.test_workflow_frontend.FrontendTests.test_muted_shared_and_partial_execution) ... ok
+test_named_and_seed_widget_settings (tests.test_workflow_frontend.FrontendTests.test_named_and_seed_widget_settings) ... ok
+test_privacy_resources_and_subgraphs (tests.test_workflow_frontend.FrontendTests.test_privacy_resources_and_subgraphs) ... ok
+test_shared_active_and_inactive_conditioning (tests.test_workflow_frontend.FrontendTests.test_shared_active_and_inactive_conditioning) ... ok
+test_public_schema_ids_are_mapped_to_classes (tests.test_workflow_http_fixture.WorkflowHttpFixtureTests.test_public_schema_ids_are_mapped_to_classes) ... ok
+test_broken_custom_schema_fails_closed_without_aborting_execution (tests.test_workflow_integration.ContextHelpers.test_broken_custom_schema_fails_closed_without_aborting_execution) ... ok
+test_canonical_setting_precedence (tests.test_workflow_integration.ContextHelpers.test_canonical_setting_precedence) ... ok
+test_chat_without_system_prompt_keeps_execution_instructions_before_user (tests.test_workflow_integration.ContextHelpers.test_chat_without_system_prompt_keeps_execution_instructions_before_user) ... ok
+test_historical_results_preserved_as_complete_exchanges (tests.test_workflow_integration.ContextHelpers.test_historical_results_preserved_as_complete_exchanges) ... ok
+test_legacy_filtered_checkpoints_are_invalidated_once (tests.test_workflow_integration.ContextHelpers.test_legacy_filtered_checkpoints_are_invalidated_once) ... ok
+test_lora_context_deduplication_sorting_and_budget (tests.test_workflow_integration.ContextHelpers.test_lora_context_deduplication_sorting_and_budget) ... ok
+test_opt_in_cache_fallback_preserves_disabled_memory (tests.test_workflow_integration.ContextHelpers.test_opt_in_cache_fallback_preserves_disabled_memory) ... ok
+test_automatic_context_ignores_seed (tests.test_workflow_integration.WorkflowIntegration.test_automatic_context_ignores_seed) ... ok
+test_automatic_frontend_context_semantic_stability (tests.test_workflow_integration.WorkflowIntegration.test_automatic_frontend_context_semantic_stability) ... ok
+test_canonical_awareness_combinations (tests.test_workflow_integration.WorkflowIntegration.test_canonical_awareness_combinations) ... ok
+test_canonical_opt_out_overrides_legacy_agent_settings (tests.test_workflow_integration.WorkflowIntegration.test_canonical_opt_out_overrides_legacy_agent_settings) ... ok
+test_captured_lora_context_preserves_branch_relationships (tests.test_workflow_integration.WorkflowIntegration.test_captured_lora_context_preserves_branch_relationships) ... ok
+test_chat_auto_manual_disabled_preserves_prompt (tests.test_workflow_integration.WorkflowIntegration.test_chat_auto_manual_disabled_preserves_prompt) ... ok
+test_compaction_reserves_transient_context_without_summarizing_it (tests.test_workflow_integration.WorkflowIntegration.test_compaction_reserves_transient_context_without_summarizing_it) ... ok
+test_context_not_duplicated_during_native_tool_iterations (tests.test_workflow_integration.WorkflowIntegration.test_context_not_duplicated_during_native_tool_iterations) ... ok
+test_disabled_does_not_inspect_or_force_tools (tests.test_workflow_integration.WorkflowIntegration.test_disabled_does_not_inspect_or_force_tools) ... ok
+test_execution_context_not_persisted_and_model_switch (tests.test_workflow_integration.WorkflowIntegration.test_execution_context_not_persisted_and_model_switch) ... ok
+test_explicit_node_inspection_cannot_expose_custom_widget_secrets (tests.test_workflow_integration.WorkflowIntegration.test_explicit_node_inspection_cannot_expose_custom_widget_secrets) ... ok
+test_frontend_capture_privacy_and_snapshot_isolation (tests.test_workflow_integration.WorkflowIntegration.test_frontend_capture_privacy_and_snapshot_isolation) ... ok
+test_invalid_native_arguments_and_failure_recovery (tests.test_workflow_integration.WorkflowIntegration.test_invalid_native_arguments_and_failure_recovery) ... ok
+test_json_and_auto_fallback (tests.test_workflow_integration.WorkflowIntegration.test_json_and_auto_fallback) ... ok
+test_memory_preserves_native_history_and_refreshes_current_inspection (tests.test_workflow_integration.WorkflowIntegration.test_memory_preserves_native_history_and_refreshes_current_inspection) ... ok
+test_missing_graph_and_inspection_exception_are_recoverable (tests.test_workflow_integration.WorkflowIntegration.test_missing_graph_and_inspection_exception_are_recoverable) ... ok
+test_native_tool_and_privacy (tests.test_workflow_integration.WorkflowIntegration.test_native_tool_and_privacy) ... ok
+test_parallel_executions_are_isolated (tests.test_workflow_integration.WorkflowIntegration.test_parallel_executions_are_isolated) ... ok
+test_tool_only_initial_prefix_is_independent_of_workflow (tests.test_workflow_integration.WorkflowIntegration.test_tool_only_initial_prefix_is_independent_of_workflow) ... ok
+test_wire_serialization_matches_engine_size_accounting (tests.test_workflow_integration.WorkflowWireBudget.test_wire_serialization_matches_engine_size_accounting) ... ok
+test_architecture_strings_match_families (tests.test_workflow_profiles.WorkflowProfilesTests.test_architecture_strings_match_families) ... ok
+test_bad_manifest_and_invalid_records_are_ignored (tests.test_workflow_profiles.WorkflowProfilesTests.test_bad_manifest_and_invalid_records_are_ignored) ... ok
+test_copy_and_revision (tests.test_workflow_profiles.WorkflowProfilesTests.test_copy_and_revision) ... ok
+test_matching_and_ambiguity (tests.test_workflow_profiles.WorkflowProfilesTests.test_matching_and_ambiguity) ... ok
+test_requested_profiles_and_version_boundaries (tests.test_workflow_profiles.WorkflowProfilesTests.test_requested_profiles_and_version_boundaries) ... ok
+test_shipped_profiles_and_moss_sources (tests.test_workflow_profiles.WorkflowProfilesTests.test_shipped_profiles_and_moss_sources) ... ok
+
+----------------------------------------------------------------------
+Ran 847 tests in 80.262s
+
+OK (skipped=1)

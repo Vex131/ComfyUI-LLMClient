@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import subprocess
+import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,10 +55,10 @@ def selected(name, screenshots):
 
 
 def manifests(root, phase="phase-02"):
-    if phase not in ("phase-02", "phase-03"):
+    if phase not in ("phase-02", "phase-03", "phase-04"):
         raise ValueError("Unsupported review phase.")
     required, screenshots = {}, set(PHASE1_PNG)
-    phases = ("phase-01", "phase-02") + (("phase-03",) if phase == "phase-03" else ())
+    phases = ("phase-01", "phase-02", "phase-03", "phase-04")[:int(phase[-2:])]
     for current in phases:
         prefix = f"{EVIDENCE}/{current}"
         manifest_name = prefix + "/integrity.json"
@@ -69,7 +70,10 @@ def manifests(root, phase="phase-02"):
             required[prefix + "/" + name] = record["sha256"]
         if current != "phase-01":
             enrolled = manifest["required_screenshots"]
-            if not enrolled:
+            investigation = (current == phase == "phase-04"
+                             and manifest.get("scope") == "investigation-only"
+                             and manifest.get("status") == "blocked-at-investigation")
+            if not enrolled and not investigation:
                 raise ValueError(current + " browser screenshots have not been qualified.")
             for name in enrolled:
                 if not safe_relative(name) or not name.startswith("browser-") or not name.endswith(".png"):
@@ -98,6 +102,14 @@ def export(root, destination, phase="phase-02"):
     missing = set(required) - set(names)
     if missing:
         raise ValueError("Required evidence/source excluded or Git-ignored: " + ", ".join(sorted(missing)))
+    if phase == "phase-04":
+        # Import lazily: the inventory helper reuses this module's selection
+        # policy. New source paths are significant, not just changed old hashes.
+        sys.path.insert(0, str(ROOT))
+        from tests.video_review_sources import fingerprints
+        manifest = json.loads((root / EVIDENCE / phase / "integrity.json").read_text(encoding="utf-8"))
+        if fingerprints(root) != manifest["source_inventory_sha256"]:
+            raise ValueError("Source inventory or content differs from final manifest.")
     # Validate before writing; a failed validation must not replace a good ZIP.
     for name, digest in required.items():
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != digest:
@@ -119,7 +131,7 @@ def export(root, destination, phase="phase-02"):
         temporary.replace(destination)
     finally:
         temporary.unlink(missing_ok=True)
-    return {
+    report = {
         "archive_name": destination.name,
         "archive_sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
         "archive_bytes": destination.stat().st_size,
@@ -129,11 +141,15 @@ def export(root, destination, phase="phase-02"):
         "phase": phase,
         "policy": "Git-listed nonignored source/document allowlist; all other formats excluded except exact manifested permanent browser PNGs",
     }
+    if phase == "phase-04":
+        manifest = json.loads((root / EVIDENCE / phase / "integrity.json").read_text(encoding="utf-8"))
+        report.update(scope=manifest.get("scope"), qualification_status=manifest.get("status"))
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("phase-02", "phase-03"), default="phase-02")
+    parser.add_argument("--phase", choices=("phase-02", "phase-03", "phase-04"), default="phase-02")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     output = args.output or Path(os.environ["LOCALAPPDATA"]) / ("Temp/opencode/" + args.phase + "-review.zip")

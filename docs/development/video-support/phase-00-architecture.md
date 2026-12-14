@@ -6,6 +6,41 @@ Scope: establish the implementation contract for video support before any
 public node interface or generation behaviour changes. No code in this
 repository was modified by this phase.
 
+## Phase 4 investigation correction — 2026-12-15
+
+The original section 10.2 incorrectly classified Strata PR #1327 as merged and
+PR #1609 as closed. These historical research errors are **not capability
+evidence**. The original claims were “merged 2026-10-12” and “a second video PR
+(#1609, Qwen3-VL layout) was closed unmerged”; they are retained here as the
+correction audit trail, not as current facts.
+
+- [PR #1327](https://github.com/Niko1221/Strata/pull/1327) was **closed without
+  merging on 2026-10-12**, explicitly in favor of #1609. Its last listed branch
+  revision is `6e717759911a7e245e9362c622d817b6b90d7246`. The opt-in
+  `vision.video.enabled` / `qwen4_exp_16x2x2_2560_v1` design and budgets below
+  describe that proposal, not installed or released Strata support.
+- [PR #1609](https://github.com/Niko1221/Strata/pull/1609) is **open**, following
+  reopening on 2026-12-10. Its listed head is
+  `b72405241a9a4cd537c71df9b46f2f0e13b8e26a`, rebased on main `7db50583`.
+  It proposes a different temporal-pair path and processing controls. Neither
+  proposal may be treated as the installed provider contract.
+- [Issue #9027](https://github.com/Niko1221/Strata/issues/9027), opened
+  2026-12-09, reports `video_url` silently ignored with HTTP 200 on image-enabled
+  Qwen4. The report identifies terminal 0.1.78 at
+  `3c18849d1ec6a9d737c05a691b0f339f502da6e5` and engine 0.1.77. This is
+  external failure evidence, **not a reproduction on this user's runtime**.
+
+Sources were rechecked on 2026-12-15. The read-only installed probe reports
+`build_info: "Strata 0.1.77"`, image support, and no advertised native-video
+profile, configuration, formats or budgets. Application/engine versions cannot
+be separated from that build string. No native inference was submitted.
+See `phase-04-native-providers.md`,
+`evidence/phase-04/installed-strata-initial.json` (initial build/model observation)
+and `evidence/phase-04/installed-inventory.json` (final safe probe;
+models/props unavailable).
+Phase 4 stops at investigation; the accepted sampled-frame implementation is
+unchanged.
+
 ## Independent-review amendments — Phase 1 governing contract
 
 The following corrections result from independent Phase 0 review. They supersede
@@ -493,7 +528,7 @@ Rules:
 
 | Provider | Video transport evidence | Status for this feature |
 | --- | --- | --- |
-| **Strata** | Upstream PR #1327 "serve: opt-in finite video input" **merged 2026-10-12**. Opt-in via `vision.video.enabled`; requires both encoder and engine to advertise the `qwen4_exp_16x2x2_2560_v1` profile. Accepts OpenAI `video_url`, Anthropic/Responses `input_video`, Qwen `video` in user messages. Needs `ffmpeg`/`ffprobe` executables and Pillow. Samples by actual presentation timestamps on a fixed time grid; budgets fail closed (defaults: 2 FPS, 600 s clip, 1024 frames, 32768 source frames, 256 MiB source/RGB, 4 GiB decoder output, 65536 visual rows, 512 MiB wire, 600 s deadline); per-request sampling/resolution overrides rejected; `count_tokens` does not estimate video expansion. A second video PR (#1609, Qwen3-VL layout) was closed unmerged. | Promising native candidate **only if** the installed Strata build advertises the video profile. The host's Strata serves `qwen4-35b-a3b-ud-q6_k_xl`; installed version/config not yet verified. Phase 4 must qualify against the actual server. The repo's Strata count adapter already documents that media is not exactly counted there. |
+| **Strata — historical proposal, corrected in Phase 4** | PR #1327 "serve: opt-in finite video input" was **closed without merging on 2026-10-12** in favor of #1609, which is **open as rechecked 2026-12-15**. The following are #1327 proposal details only: opt-in `vision.video.enabled`; encoder/engine profile `qwen4_exp_16x2x2_2560_v1`; OpenAI `video_url`, Anthropic/Responses `input_video`, Qwen `video`; FFmpeg/FFprobe executables and Pillow; fixed timestamp grid; proposed defaults 2 FPS, 600 s clip, 1024 frames, 32768 source frames, 256 MiB source/RGB, 4 GiB decoder output, 65536 visual rows, 512 MiB wire, 600 s deadline; no per-request sampling/resolution override or expanded video count estimate. | **Not an established released or installed native contract.** See the correction above, PR #1609 and silent-drop issue #9027. Do not implement speculative Strata transport or infer support from images/model/HTTP 200. |
 | **vLLM** | OpenAI-compatible server accepts a `video_url` content part (a vLLM extension to the Chat Completions schema) with a remote URL or base64 data URL; optional media UUID caching; fetch failures return HTTP 422; video decoding requires server-side dependencies; the model must support video. Documented at docs.vllm.ai (stable + latest, retrieved 2026-12-14). | Documented native transport shape; **not configured on this host**. Phase 4 qualification would need a running vLLM with a video-capable model. |
 | **llama.cpp** | libmtmd supports image/audio/video. llama-server chat accepts an `input_video` content part (`data` raw base64 or `url`); the OpenAI-standard `video_url` alias and `data:video/*` URIs were **merged 2026-09-23** (PR #27921, commit `057494f`). Video decoding is an external FFmpeg subprocess (user-installed `ffmpeg` or `--video-ffmpeg-dir`); multimodal remains experimental and requires an mmproj with video support. Server README documents the part shapes. | Transport shape confirmed upstream; the host has several llama.cpp endpoints but their builds/versions and mmproj presence are unverified. Phase 4 must probe the installed servers; older builds reject `video_url` (pre-PR behaviour) and would need `input_video` with raw base64. |
 | **NInfer** | Requires `--vision` at server start. Accepts image and video data URLs (HTTP(S) URLs only with `--media-urls`); video containers MP4/MOV/WebM/Matroska/animated GIF; codecs H.264/HEVC/AV1/VP8/VP9/MPEG-4 Part 2. Server-side sampling defaults: 2.0 FPS, min 4 / max 768 frames, 600 s max duration, bounded encoded-media bytes. Per-model processors differ (Gemma 4: 32 evenly sampled frames at 70 soft tokens each; DeepSeek-V4.1 accepts images only). Documented in ninfer-all docs (retrieved 2026-12-14). | Documented native transport with server-controlled sampling; **not configured on this host**. Client-requested FPS/frame control is not established — Phase 4 must not pretend client sampling settings were obeyed. |
@@ -614,8 +649,9 @@ Rules:
   `nodes/{config,generate,registry}.py`, `web/nodes/layouts.mjs`,
   `web/modules/{generate-layout,migration}.mjs`,
   `tests/test_architecture.py`.
-- Provider research (retrieved 2026-12-14): Strata PR #1327 (merged
-  2026-10-12) and PR #1609 (closed); vLLM multimodal docs (stable/latest);
+- Provider research (retrieved 2026-12-14): original Strata PR #1327/#1609
+  status classifications were incorrect; see the preserved claims and verified
+  2026-12-15 correction above. vLLM multimodal docs (stable/latest);
   llama.cpp multimodal docs, server README, PR #27921 (merged 2026-09-23,
   commit `057494f`); NInfer serving/CLI/Gemma-4 docs.
 - Local provider capability cache inspected with secrets redacted; only

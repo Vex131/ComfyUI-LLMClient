@@ -9,10 +9,91 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from tests.export_video_review import EVIDENCE, PHASE1_PNG, export, selected
+from tests.export_video_review import EVIDENCE, PHASE1_PNG, export, manifests, selected
 
 
 class VideoReviewExportTests(unittest.TestCase):
+    def investigation_fixture(self, root):
+        names = self.fixture(root)
+        for phase in ("phase-03", "phase-04"):
+            prefix = f"{EVIDENCE}/{phase}"
+            (root / prefix).mkdir(parents=True)
+            manifest = {"files": {}, "source_sha256": {}, "required_screenshots": []}
+            if phase == "phase-03":
+                name = prefix + "/browser-session-chain.png"
+                original = root / next(iter(PHASE1_PNG))
+                (root / name).write_bytes(original.read_bytes())
+                names.add(name)
+                manifest["files"] = {"browser-session-chain.png": {
+                    "sha256": hashlib.sha256(original.read_bytes()).hexdigest()}}
+                manifest["required_screenshots"] = ["browser-session-chain.png"]
+            else:
+                manifest.update(scope="investigation-only", status="blocked-at-investigation")
+                manifest["source_sha256"] = {
+                    "source.py": hashlib.sha256((root / "source.py").read_bytes()).hexdigest()}
+                manifest["source_inventory_sha256"] = dict(manifest["source_sha256"])
+            name = prefix + "/integrity.json"
+            (root / name).write_text(json.dumps(manifest), encoding="utf-8")
+            names.add(name)
+        return names
+
+    def test_phase4_investigation_receipt_does_not_claim_native_acceptance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            names = self.investigation_fixture(root)
+            with patch("tests.export_video_review.subprocess.check_output",
+                       return_value=("\0".join(names) + "\0").encode()):
+                result = export(root, root / "review.zip", "phase-04")
+            self.assertEqual(result["scope"], "investigation-only")
+            self.assertEqual(result["qualification_status"], "blocked-at-investigation")
+            self.assertEqual(len(result["screenshots"]), 5)
+
+    def test_missing_screenshots_still_fail_for_phase4_acceptance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.investigation_fixture(root)
+            path = root / EVIDENCE / "phase-04/integrity.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["status"] = "accepted"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "screenshots have not been qualified"):
+                manifests(root, "phase-04")
+
+    def test_new_source_after_phase4_gate_rejects_export_atomically(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            names = self.investigation_fixture(root)
+            (root / "new_source.py").write_text("changed = True\n", encoding="utf-8")
+            names.add("new_source.py")
+            destination = root / "review.zip"
+            destination.write_bytes(b"previous archive")
+            with patch("tests.export_video_review.subprocess.check_output",
+                       return_value=("\0".join(names) + "\0").encode()):
+                with self.assertRaisesRegex(ValueError, "Source inventory"):
+                    export(root, destination, "phase-04")
+            self.assertEqual(destination.read_bytes(), b"previous archive")
+
+    def test_runtime_json_changed_after_phase4_gate_rejects_export(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            names = self.investigation_fixture(root)
+            name = "resources/workflow_profiles/manifest.json"
+            resource = root / name
+            resource.parent.mkdir(parents=True)
+            resource.write_text('{"profiles": []}\n', encoding="utf-8")
+            names.add(name)
+            path = root / EVIDENCE / "phase-04/integrity.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            digest = hashlib.sha256(resource.read_bytes()).hexdigest()
+            manifest["source_inventory_sha256"][name] = digest
+            manifest["source_sha256"][name] = digest
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            resource.write_text('{"profiles": ["changed"]}\n', encoding="utf-8")
+            with patch("tests.export_video_review.subprocess.check_output",
+                       return_value=("\0".join(names) + "\0").encode()):
+                with self.assertRaisesRegex(ValueError, "Source inventory"):
+                    export(root, root / "review.zip", "phase-04")
+
     def test_exact_screenshot_enrollment_not_directory_wide(self):
         phase2 = "docs/development/video-support/evidence/phase-02/browser-video-input.png"
         allowed = PHASE1_PNG | {phase2}

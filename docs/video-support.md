@@ -69,3 +69,21 @@ installed-host qualification is documented with provider-cache and Agent limits.
 
 Implementation and qualification status:
 `docs/development/video-support/phase-03-video-sessions.md`.
+
+## Native-video investigation
+
+Phase 4 stopped at the investigation boundary: no available installed
+provider/model has positively established native support. Initial Strata
+metadata reported `Strata 0.1.77` and images, but exposed no native-video
+capability/profile/budgets in the inspected metadata. Other configured endpoints
+returned no usable metadata; vLLM and NInfer are not configured. The final safe
+probe returned Strata health only; its model/version observation is preserved
+separately. Missing metadata is unverified, not confirmed unsupported.
+
+Strata PR #1327 was closed, not merged; replacement #1609 remains open.
+HTTP 200 and image support do not prove video consumption (upstream issue #9027).
+No native transport or configuration was enabled. `native` still fails clearly;
+`auto` and `sampled_frames` retain the accepted sampled path.
+
+Findings and exact references:
+`docs/development/video-support/phase-04-native-providers.md`.
