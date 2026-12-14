@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import asdict, dataclass
+from copy import deepcopy
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,5 @@ def copy_model_settings(value):
         raise ValueError("Invalid LLM Model Config.")
     result = dict(value or {})
     if "video_config" in result:
-        if result["video_config"] is None:
-            raise ValueError("Invalid nested LLM Video Config.")
-        result["video_config"] = resolve_video_config(result["video_config"]).as_dict()
+        result["video_config"] = deepcopy(result["video_config"])
     return result

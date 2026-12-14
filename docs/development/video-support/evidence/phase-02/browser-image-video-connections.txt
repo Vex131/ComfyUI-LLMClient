@@ -1,0 +1,24 @@
+{
+  "imageAndVideoConnected": [
+    {
+      "name": "image",
+      "type": "IMAGE",
+      "link": 9
+    },
+    {
+      "name": "video",
+      "type": "VIDEO",
+      "link": 12
+    }
+  ],
+  "createOutput": [
+    {
+      "name": "VIDEO",
+      "type": "VIDEO",
+      "links": [
+        12
+      ]
+    }
+  ],
+  "nodeCount": 12
+}

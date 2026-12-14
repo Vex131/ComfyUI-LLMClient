@@ -34,7 +34,7 @@ DEFAULT_AGENT_CONFIG = {
 
 async def run(model, prompt, agent_config, model_config, reasoning_effort,
                    seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
-                   session_output=False):
+                   session_output=False, video=None):
     cfg = dict(DEFAULT_AGENT_CONFIG)
     if agent_config:
         cfg.update(agent_config)
@@ -49,7 +49,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     include_context = wc.include_context(cfg.get("include_workflow_context"), cfg.get("workflow_context", "disabled"))
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
-                                           entry, run_stats, hidden, include_context, tool_enabled)
+                                           entry, run_stats, hidden, include_context, tool_enabled, video=video)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     api_key = client.resolve_key(base_url)
     reporter = execution_events.current()
@@ -134,6 +134,32 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     previous_authorization = cfg.get("_previous_authorization_signature")
     if previous_authorization and previous_authorization != authorization_signature:
         continuation.invalidate("agent_configuration_changed")
+    if video is not None:
+        prior_representation = entry.get("agent_representation_signature") if entry else None
+        checkpoint_compatible = (prior_representation == representation_signature if prior_representation
+                                 else not active_policy and not (entry and entry.get("agent_policy_signature")))
+        checkpoint = None
+        if context_management and context_management.get("enabled") and entry and checkpoint_compatible:
+            checkpoint = (wc.checkpoint_for(entry) if aware or historical
+                          else entry.get("context_checkpoint"))
+        projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
+        suffix = messages[1 + len(prepared_run.history_view):]
+        projected = messages[:1] + projected_history + suffix + [{"role": "user", "content": content}]
+        budget_view = context.attach_files(
+            policy.outbound(execution_context.attach(projected), active_policy), reference)
+        if schema:
+            budget_view = agent.schema_messages(budget_view, schema, final_request=not schemas,
+                                                json_protocol=cfg["tool_mode"] == "json")
+        if schemas and cfg["tool_mode"] != "native":
+            budget_view = agent._react_messages(budget_view, schemas)
+        budget_payload = client.build_chat_payload(model_id, budget_view, prepared_run.sampling, seed)
+        # Auto mode can retry either representation. Count both tool schemas and
+        # their textual protocol, plus native response-format schema overhead.
+        budget_payload["tools"] = list(schemas)
+        if schema:
+            budget_payload["_schema_reserve"] = schema.schema_text
+        content = preparation.attach_video(prepared_run, video, prompt, projected_history,
+                                           budget_payload, model)
     messages.append({"role": "user", "content": content})
 
     sampling = prepared_run.sampling
@@ -157,8 +183,11 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     timeout = aiohttp.ClientTimeout(total=sampling.get("timeout_seconds", 300))
     async with aiohttp.ClientSession(timeout=timeout) as session:
         await client.ensure_vllm_awake(session, base_url, api_key)
+        discovery_source = (messages[:1] + projected_history +
+                            messages[1 + len(prepared_run.history_view):]
+                            if video is not None else messages)
         discovery_messages = context.attach_files(
-            policy.outbound(execution_context.attach(messages), active_policy), reference)
+            policy.outbound(execution_context.attach(discovery_source), active_policy), reference)
         if schema:
             discovery_messages = agent.schema_messages(
                 discovery_messages, schema, final_request=not schemas,

@@ -49,7 +49,8 @@ class VideoConfigTests(unittest.TestCase):
             "max_output_tokens": -1, "timeout_seconds": 300,
         })
         generate = nodes["generate"].LLMGenerate.define_schema()
-        self.assertNotIn("video", [field.name for field in generate.inputs])
+        self.assertEqual(generate.inputs[-1].name, "video")
+        self.assertTrue(generate.inputs[-1].optional)
         self.assertNotIn("video_config", [field.name for field in generate.inputs])
         self.assertEqual([field.name for field in generate.outputs],
                          ["output", "reasoning", "session", "stats"])
@@ -102,11 +103,12 @@ class VideoConfigTests(unittest.TestCase):
         for boundary in (
             lambda: nodes["video_config"].LLMVideoConfig.execute(**bad),
             lambda: nodes["config"].LLMModelConfig.execute(video_config=bad),
-            lambda: nodes["preparation"].settings({"video_config": bad}, None),
-            lambda: nodes["preparation"].settings({"video_config": None}, None),
             lambda: nodes["preparation"].prepare(
                 {"base_url": "local", "model": "m"}, "", None,
-                {"video_config": bad}, "auto", "default", None, None, None, False),
+                {"video_config": bad}, "auto", "default", None, None, None, False, video=object()),
+            lambda: nodes["preparation"].prepare(
+                {"base_url": "local", "model": "m"}, "", None,
+                {"video_config": None}, "auto", "default", None, None, None, False, video=object()),
         ):
             with self.assertRaises(ValueError):
                 boundary()

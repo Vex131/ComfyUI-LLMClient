@@ -1,0 +1,29 @@
+{
+  "roundtripExact": true,
+  "duplicate": {
+    "id": "15",
+    "videoCount": 1,
+    "outputs": [
+      {
+        "name": "output",
+        "type": "STRING"
+      },
+      {
+        "name": "reasoning",
+        "type": "STRING"
+      },
+      {
+        "name": "session",
+        "type": "STRING"
+      },
+      {
+        "name": "stats",
+        "type": "STRING"
+      }
+    ],
+    "prompt": "Phase 2 local draft \u2014 do not queue",
+    "system": "Phase 2 local instruction draft"
+  },
+  "sharedConfigOutputs": 2,
+  "nodeCount": 14
+}

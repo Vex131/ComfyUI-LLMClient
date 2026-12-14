@@ -1,0 +1,245 @@
+{
+  "case": "B-reference-create-video",
+  "provider": "Strata",
+  "model": "qwen4-35b-a3b-ud-q6_k_xl",
+  "status": "success",
+  "answer": "The blue\u2011square scene (frames at 2.5 s and 3.5 s) matches the reference.\n\nOther visible shapes in order: red circle (0\u20131 s), then green triangle (5\u20135.5 s). All on a white background with black top/bottom borders.",
+  "stats": "Context:    722 / N/A\nSteps:      1\nInput:      722\nOutput:     63\nReasoning:  286\nCache Read: 0\nCache Rate: 0.0%\nTotal:      1,071\n\nTPS:        164.5 tok/s\nPP:         661.3 tok/s\nTTFT:       1.42 s\nRun Time:   00:00:03\nImages:     7 current attachments, 10,324 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+  "canonicalMedia": [
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Compare the reference image with the sampled video. Which scene matches the reference, and what are the other visible shapes and colors in order? Be concise."
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Reference images:"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes."
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 0 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "2c46bdabc69abb6b4a15202a0ded690908210c427d9470c709239a07633e16e9",
+      "png_bytes": 1289,
+      "base64_bytes": 1720,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 1 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "2c46bdabc69abb6b4a15202a0ded690908210c427d9470c709239a07633e16e9",
+      "png_bytes": 1289,
+      "base64_bytes": 1720,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 2.5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "f6c5ff643ccacfa6fa7cc2c2421d57d8e1f79f007d646280311a597682a6154f",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 3.5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "f6c5ff643ccacfa6fa7cc2c2421d57d8e1f79f007d646280311a597682a6154f",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "17be19b4c148737bcf062af2b9208ecf973118ec144205807ecefe020bad9fc0",
+      "png_bytes": 1362,
+      "base64_bytes": 1816,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 5.5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "17be19b4c148737bcf062af2b9208ecf973118ec144205807ecefe020bad9fc0",
+      "png_bytes": 1362,
+      "base64_bytes": 1816,
+      "dimensions": [
+        320,
+        240
+      ]
+    }
+  ],
+  "sessionBytes": 15515,
+  "stages": [
+    {
+      "node_id": "5",
+      "stage": "preparing",
+      "elapsed_ms": 0,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "images",
+      "elapsed_ms": 1,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "video",
+      "elapsed_ms": 15,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "counting",
+      "elapsed_ms": 23,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "waiting_prompt",
+      "elapsed_ms": 29,
+      "request_index": 1,
+      "input_tokens": 3763,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "waiting_prompt",
+      "elapsed_ms": 1038,
+      "request_index": 1,
+      "input_tokens": 3763,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "reasoning",
+      "elapsed_ms": 1449,
+      "request_index": 1,
+      "input_tokens": 3763,
+      "generated_tokens": 1
+    },
+    {
+      "node_id": "5",
+      "stage": "reasoning",
+      "elapsed_ms": 2455,
+      "request_index": 1,
+      "input_tokens": 3763,
+      "generated_tokens": 130
+    },
+    {
+      "node_id": "5",
+      "stage": "response",
+      "elapsed_ms": 3237,
+      "request_index": 1,
+      "input_tokens": 3763,
+      "generated_tokens": 291
+    },
+    {
+      "node_id": "5",
+      "stage": "response",
+      "elapsed_ms": 3569,
+      "request_index": 1,
+      "input_tokens": 722,
+      "generated_tokens": 349
+    },
+    {
+      "node_id": "5",
+      "stage": "finalizing",
+      "elapsed_ms": 3570,
+      "request_index": 1,
+      "input_tokens": 722,
+      "generated_tokens": 349
+    },
+    {
+      "node_id": "5",
+      "stage": "completed",
+      "elapsed_ms": 3571,
+      "request_index": 1,
+      "input_tokens": 722,
+      "generated_tokens": 349
+    }
+  ],
+  "submittedClasses": [
+    "LLMProvider",
+    "LLMVideoConfig",
+    "LLMModelConfig",
+    "LoadVideo",
+    "LLMGenerate",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMDebugConfig",
+    "LoadImage",
+    "GetVideoComponents",
+    "CreateVideo"
+  ]
+}

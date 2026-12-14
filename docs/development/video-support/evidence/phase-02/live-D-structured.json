@@ -1,0 +1,170 @@
+{
+  "case": "D-structured-live-off",
+  "provider": "Strata",
+  "model": "qwen4-35b-a3b-ud-q6_k_xl",
+  "status": "success",
+  "answer": "{\n  \"observations\": [\n    {\n      \"description\": \"A red filled circle centered on a white background.\",\n      \"timestamp\": 0\n    },\n    {\n      \"description\": \"A blue filled square centered on a white background.\",\n      \"timestamp\": 2.5\n    },\n    {\n      \"description\": \"A green filled triangle (apex up) centered on a white background.\",\n      \"timestamp\": 5\n    }\n  ]\n}",
+  "stats": "Context:    715 / N/A\nSteps:      1\nInput:      715\nOutput:     107\nReasoning:  138\nCache Read: 0\nCache Rate: 0.0%\nTotal:      960\n\nTPS:        185.6 tok/s\nPP:         645.1 tok/s\nTTFT:       1.16 s\nRun Time:   00:00:02\nImages:     6 current attachments, 9,240 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+  "canonicalMedia": [
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Return the three main visible states in chronological order. For each, describe the observed shape and color and give the first actual sampled timestamp showing it."
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes."
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 0 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+      "png_bytes": 1288,
+      "base64_bytes": 1720,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 1 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+      "png_bytes": 1288,
+      "base64_bytes": 1720,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 2.5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 3.5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+      "png_bytes": 1361,
+      "base64_bytes": 1816,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 0,
+      "type": "text",
+      "text": "Video frame at 5.5 seconds"
+    },
+    {
+      "turn": 0,
+      "type": "image_url",
+      "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+      "png_bytes": 1361,
+      "base64_bytes": 1816,
+      "dimensions": [
+        320,
+        240
+      ]
+    }
+  ],
+  "sessionBytes": 14254,
+  "stages": [
+    {
+      "node_id": "5",
+      "stage": "completed",
+      "elapsed_ms": 2611
+    }
+  ],
+  "submittedClasses": [
+    "LLMProvider",
+    "LLMVideoConfig",
+    "LLMModelConfig",
+    "LoadVideo",
+    "LLMGenerate",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMDebugConfig",
+    "LoadImage",
+    "GetVideoComponents",
+    "CreateVideo",
+    "LLMAgentConfig"
+  ],
+  "liveStatsOff": {
+    "before": [
+      400,
+      -4
+    ],
+    "savedHeight": 608,
+    "active": [
+      400,
+      -4
+    ],
+    "after": [
+      400,
+      -4
+    ]
+  },
+  "parsedAnswer": {
+    "observations": [
+      {
+        "description": "A red filled circle centered on a white background.",
+        "timestamp": 0
+      },
+      {
+        "description": "A blue filled square centered on a white background.",
+        "timestamp": 2.5
+      },
+      {
+        "description": "A green filled triangle (apex up) centered on a white background.",
+        "timestamp": 5
+      }
+    ]
+  }
+}

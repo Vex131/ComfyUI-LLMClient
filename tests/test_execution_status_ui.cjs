@@ -12,6 +12,14 @@ function canvas(text = [], boxes = [], fills = []) {
             align: this.textAlign }); } };
 }
 
+test("video preparation has a bounded lifecycle label and stays invisible with Live stats OFF", () => {
+    const event = { stage: "video", elapsed_ms: 0, live_stats: false };
+    assert.equal(statusText({ running: true, received: 0, event }, 0)[0], "Preparing video");
+    const text = [], boxes = [], fills = [];
+    drawStatus(canvas(text, boxes, fills), { running: true, received: 0, event }, 400, 0, 0);
+    assert.deepEqual([text, boxes, fills], [[], [], []]);
+});
+
 test("agent iteration does not leak right alignment into cache labels", () => {
     const text = [];
     drawStatus(canvas(text), { running: true, received: 0, event: {

@@ -18,10 +18,10 @@ from . import preparation
 async def run(model, system_prompt, prompt, image, model_config, vision,
                    reasoning_effort, seed, entry, context_management=None, run_stats=None,
                    workflow_context="disabled", target_model="", files=None, schema=None,
-                   json_enforcement="auto", json_retries=1, hidden=None, session_output=False):
+                   json_enforcement="auto", json_retries=1, hidden=None, session_output=False, video=None):
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
-                                           entry, run_stats, hidden, workflow_context, direct=True)
+                                           entry, run_stats, hidden, workflow_context, direct=True, video=video)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     original_system_prompt = system_prompt
     schema_signature = hashlib.sha256(schema.schema_text.encode("utf-8")).hexdigest() if schema else None
@@ -53,12 +53,28 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
 
     reference = await preparation.full_document_reference(files)
+    if video is not None:
+        checkpoint = None
+        if context_management and context_management.get("enabled") and entry and schema_checkpoint_compatible:
+            checkpoint = (wc.checkpoint_for(entry) if aware or historical
+                          else entry.get("context_checkpoint"))
+        projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
+        budget_messages = ([messages[0]] if system_prompt else []) + projected_history + [messages[-1]]
+        budget_messages = context.attach_files(execution_context.attach(budget_messages), reference)
+        budget_payload = client.build_chat_payload(model_id, budget_messages, sampling, seed)
+        if response_format is not None:
+            budget_payload["response_format"] = response_format
+        content = preparation.attach_video(prepared_run, video, prompt, projected_history,
+                                           budget_payload, model)
+        messages[-1] = {"role": "user", "content": content}
     mandatory = messages[:1] + messages[-1:] if messages and messages[0]["role"] == "system" else messages[-1:]
     context.validate_request(context.attach_files(execution_context.attach(mandatory), reference),
                              None, sampling, context_management, reference, history_compactable)
 
     with execution_events.profile("request_construction"):
-        payload = client.build_chat_payload(model_id, execution_context.attach(messages), sampling, seed)
+        discovery_messages = (([messages[0]] if system_prompt else []) + projected_history + [messages[-1]]
+                              if video is not None else messages)
+        payload = client.build_chat_payload(model_id, execution_context.attach(discovery_messages), sampling, seed)
     if native_schema:
         payload["response_format"] = response_format
     def on_chunk(text_len):

@@ -24,6 +24,35 @@ user-confirmed restart gate; never stop or restart ComfyUI automatically.
 Generate has no VIDEO socket in Phase 1, and none of these checks needs real LLM
 inference.
 
+Phase 2 integration checks (same host interpreter):
+
+```text
+host-python -m unittest tests.test_video_generation tests.test_video_review_export -v
+host-python tests/qualify_video_generation.py
+host-python tests/qualify_video_generation_regressions.py
+```
+
+The actual-media runner uses real supported host VIDEO objects and the bounded
+preparation service, but captures requests with a local synthetic HTTP responder.
+It does not establish model understanding. Results are stored under
+`docs/development/video-support/evidence/phase-02/`. After independent review,
+request restart confirmation through the question tool before installed-host
+and live-provider acceptance. Never restart the host or inference server.
+
+After browser/live evidence is complete:
+
+```text
+host-python tests/verify_video_generation_evidence.py --refresh
+host-python tests/verify_video_generation_evidence.py
+host-python tests/export_video_review.py
+```
+
+Use the narrow exporter, not the ordinary source ZIP exporter. It includes the
+three original Phase 1 screenshots and only explicitly manifested Phase 2
+browser PNGs; other media remains excluded. It verifies actual ZIP entries
+against source/evidence manifests and writes a detached archive-hash receipt.
+Do not refresh the historical Phase 1 manifests to match Phase 2 source changes.
+
 Monitoring isolation adds `tests/test_monitoring_options.py`,
 `tests/test_monitoring_benchmarks.py` and
 `tests/test_monitoring_live_benchmark.py`. Run the complete suites after the

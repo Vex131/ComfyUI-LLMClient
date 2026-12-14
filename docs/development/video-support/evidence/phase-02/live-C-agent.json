@@ -1,0 +1,286 @@
+{
+  "case": "C-agent-video",
+  "provider": "Strata",
+  "model": "qwen4-35b-a3b-ud-q6_k_xl",
+  "status": "success",
+  "answer": "**Workflow inspection:** I ran `inspect_workflow` once on the full workflow graph. The summary came back *unresolved* \u2014 13 nodes total, no sampler, no target model, no generation/conditioning chain detected (it's a non-generative, isolated workflow). So no dedicated \"video producer\" node (e.g., an image-to-video or sampler node) could be identified; the visible frames are consistent with procedurally drawn/synthetic content rather than a diffusion model output.\n\n**Chronological shape and color changes (based on the 6 sampled frames, effective 1.000000 fps \u2014 a reduced, non-continuous sample):**\n\n1. **0 s \u2013 1 s:** A large **red circle** centered on a white background. No visible change between these two frames \u2014 the red disc is static.\n2. **~2.5 s \u2013 3.5 s:** The shape has changed to a **blue square**, same central placement and roughly comparable size on the white background. The transition from circle\u2192square and red\u2192blue happens somewhere between 1 s and 2.5 s (unobserved due to sparse sampling). The two sampled frames show the blue square is static.\n3. **5 s \u2013 5.5 s:** The shape is now a **green triangle** (apex up), again centered on the white background. The square\u2192triangle morph and blue\u2192green shift occur between 3.5 s and 5 s, which the uniform sampling strategy missed.\n\n**Summary:** The sequence is three discrete static states \u2014 red circle \u2192 blue square \u2192 green triangle \u2014 each held steady over its sampled interval, with the transitions occurring in the gaps between sampled frames. Because only 6 frames were captured at 1 fps out of a 6-second segment, the exact timing and any intermediate morphing/animation of the transitions cannot be confirmed from this sampling.",
+  "stats": "Context:    1,940 / N/A\nSteps:      2\nInput:      1,857\nOutput:     437\nReasoning:  195\nCache Read: 1,813\nCache Rate: 49.4%\nTotal:      4,302\n\nTPS:        157.0 tok/s\nPP:         1098.0 tok/s\nTTFT:       1.36 s\nRun Time:   00:00:05\nImages:     6 current attachments, 9,240 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+  "canonicalMedia": [
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Before answering, use inspect_workflow once to identify the video producer in this isolated workflow. Then briefly describe the visible shape and color changes in chronological order. Do not repeat tool requests."
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Sampled video segment 0\u20136 seconds: 6 selected frames only, not continuous observation; strategy uniform; requested 2.000000 fps, effective 1.000000 fps; frame budget reduced: yes."
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Video frame at 0 seconds"
+    },
+    {
+      "turn": 1,
+      "type": "image_url",
+      "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+      "png_bytes": 1288,
+      "base64_bytes": 1720,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Video frame at 1 seconds"
+    },
+    {
+      "turn": 1,
+      "type": "image_url",
+      "png_sha256": "4d08626a3f4569e21cd4b0004a882780fa1fb5872b36842e166dcd074e3de29e",
+      "png_bytes": 1288,
+      "base64_bytes": 1720,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Video frame at 2.5 seconds"
+    },
+    {
+      "turn": 1,
+      "type": "image_url",
+      "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Video frame at 3.5 seconds"
+    },
+    {
+      "turn": 1,
+      "type": "image_url",
+      "png_sha256": "c2985eab07711ce229e10f0ebba343c68655be3edb593a4a3a03da6ae465bc0d",
+      "png_bytes": 811,
+      "base64_bytes": 1084,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Video frame at 5 seconds"
+    },
+    {
+      "turn": 1,
+      "type": "image_url",
+      "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+      "png_bytes": 1361,
+      "base64_bytes": 1816,
+      "dimensions": [
+        320,
+        240
+      ]
+    },
+    {
+      "turn": 1,
+      "type": "text",
+      "text": "Video frame at 5.5 seconds"
+    },
+    {
+      "turn": 1,
+      "type": "image_url",
+      "png_sha256": "61ad6e094a612e9081ed21f0c794d8b4446802e4b3a3bf09565fea73d2bad573",
+      "png_bytes": 1361,
+      "base64_bytes": 1816,
+      "dimensions": [
+        320,
+        240
+      ]
+    }
+  ],
+  "sessionBytes": 17837,
+  "stages": [
+    {
+      "node_id": "5",
+      "stage": "preparing",
+      "elapsed_ms": 0,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "video",
+      "elapsed_ms": 46,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "counting",
+      "elapsed_ms": 140,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "preparing",
+      "elapsed_ms": 141,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "waiting_prompt",
+      "elapsed_ms": 144,
+      "request_index": 1,
+      "input_tokens": 4222,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "waiting_prompt",
+      "elapsed_ms": 1159,
+      "request_index": 1,
+      "input_tokens": 4222,
+      "generated_tokens": null
+    },
+    {
+      "node_id": "5",
+      "stage": "reasoning",
+      "elapsed_ms": 1498,
+      "request_index": 1,
+      "input_tokens": 4222,
+      "generated_tokens": 1
+    },
+    {
+      "node_id": "5",
+      "stage": "tool_call",
+      "elapsed_ms": 1888,
+      "request_index": 1,
+      "input_tokens": 4222,
+      "generated_tokens": 62
+    },
+    {
+      "node_id": "5",
+      "stage": "tool_call",
+      "elapsed_ms": 2091,
+      "request_index": 1,
+      "input_tokens": 1730,
+      "generated_tokens": 84
+    },
+    {
+      "node_id": "5",
+      "stage": "preparing",
+      "elapsed_ms": 2092,
+      "request_index": 1,
+      "input_tokens": 1730,
+      "generated_tokens": 84
+    },
+    {
+      "node_id": "5",
+      "stage": "waiting_prompt",
+      "elapsed_ms": 2094,
+      "request_index": 2,
+      "input_tokens": 1983,
+      "generated_tokens": 84
+    },
+    {
+      "node_id": "5",
+      "stage": "reasoning",
+      "elapsed_ms": 2565,
+      "request_index": 2,
+      "input_tokens": 1983,
+      "generated_tokens": 85
+    },
+    {
+      "node_id": "5",
+      "stage": "reasoning",
+      "elapsed_ms": 3576,
+      "request_index": 2,
+      "input_tokens": 1983,
+      "generated_tokens": 242
+    },
+    {
+      "node_id": "5",
+      "stage": "response",
+      "elapsed_ms": 3614,
+      "request_index": 2,
+      "input_tokens": 1983,
+      "generated_tokens": 250
+    },
+    {
+      "node_id": "5",
+      "stage": "response",
+      "elapsed_ms": 4621,
+      "request_index": 2,
+      "input_tokens": 1983,
+      "generated_tokens": 436
+    },
+    {
+      "node_id": "5",
+      "stage": "response",
+      "elapsed_ms": 5628,
+      "request_index": 2,
+      "input_tokens": 1983,
+      "generated_tokens": 636
+    },
+    {
+      "node_id": "5",
+      "stage": "response",
+      "elapsed_ms": 5998,
+      "request_index": 2,
+      "input_tokens": 1940,
+      "generated_tokens": 632
+    },
+    {
+      "node_id": "5",
+      "stage": "finalizing",
+      "elapsed_ms": 5998,
+      "request_index": 2,
+      "input_tokens": 1940,
+      "generated_tokens": 632
+    },
+    {
+      "node_id": "5",
+      "stage": "completed",
+      "elapsed_ms": 5999,
+      "request_index": 2,
+      "input_tokens": 1940,
+      "generated_tokens": 632
+    }
+  ],
+  "submittedClasses": [
+    "LLMProvider",
+    "LLMVideoConfig",
+    "LLMModelConfig",
+    "LoadVideo",
+    "LLMGenerate",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMDebugConfig",
+    "LoadImage",
+    "GetVideoComponents",
+    "CreateVideo",
+    "LLMAgentConfig"
+  ]
+}

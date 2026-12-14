@@ -1,0 +1,113 @@
+{
+  "case": "A-direct",
+  "status": {
+    "status_str": "success",
+    "completed": true,
+    "messages": [
+      [
+        "execution_start",
+        {
+          "prompt_id": "7b6acd47-bca2-4798-ae35-58f4650bbba3",
+          "timestamp": 1797270401679
+        }
+      ],
+      [
+        "execution_cached",
+        {
+          "nodes": [],
+          "prompt_id": "7b6acd47-bca2-4798-ae35-58f4650bbba3",
+          "timestamp": 1797270401709
+        }
+      ],
+      [
+        "execution_success",
+        {
+          "prompt_id": "7b6acd47-bca2-4798-ae35-58f4650bbba3",
+          "timestamp": 1797270415780
+        }
+      ]
+    ]
+  },
+  "answer": "The video shows three shapes on a white background with black bars at the top and bottom.\n\n- 0\u20131 seconds: a red circle centered on the white field.\n- 2.5\u20133.5 seconds: the red circle is replaced by a blue square in the same central position.\n- 5\u20135.5 seconds: the blue square is replaced by a green triangle, also centered.\n\nThe white background and black border remain unchanged throughout; only the central shape and its color change, transitioning from circle (red) to square (blue) to triangle (green).",
+  "stats": "Context:    631 / N/A\nSteps:      1\nInput:      631\nOutput:     122\nReasoning:  93\nCache Read: 0\nCache Rate: 0.0%\nTotal:      846\n\nTPS:        157.6 tok/s\nPP:         672.3 tok/s\nTTFT:       12.44 s\nRun Time:   00:00:13\nImages:     6 current attachments, 9,240 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+  "sessionPresent": true,
+  "stages": [
+    {
+      "stage": "preparing",
+      "elapsed_ms": 0,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "stage": "video",
+      "elapsed_ms": 2,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "stage": "counting",
+      "elapsed_ms": 147,
+      "request_index": 0,
+      "input_tokens": null,
+      "generated_tokens": null
+    },
+    {
+      "stage": "waiting_prompt",
+      "elapsed_ms": 161,
+      "request_index": 1,
+      "input_tokens": 3233,
+      "generated_tokens": null
+    },
+    {
+      "stage": "waiting_prompt",
+      "elapsed_ms": 1177,
+      "request_index": 1,
+      "input_tokens": 3233,
+      "generated_tokens": null
+    },
+    {
+      "stage": "reasoning",
+      "elapsed_ms": 12596,
+      "request_index": 1,
+      "input_tokens": 3233,
+      "generated_tokens": 1
+    },
+    {
+      "stage": "response",
+      "elapsed_ms": 13296,
+      "request_index": 1,
+      "input_tokens": 3233,
+      "generated_tokens": 101
+    },
+    {
+      "stage": "response",
+      "elapsed_ms": 13960,
+      "request_index": 1,
+      "input_tokens": 631,
+      "generated_tokens": 215
+    },
+    {
+      "stage": "finalizing",
+      "elapsed_ms": 13961,
+      "request_index": 1,
+      "input_tokens": 631,
+      "generated_tokens": 215
+    },
+    {
+      "stage": "completed",
+      "elapsed_ms": 13962,
+      "request_index": 1,
+      "input_tokens": 631,
+      "generated_tokens": 215
+    }
+  ],
+  "outputs": [
+    "4",
+    "5",
+    "6",
+    "7",
+    "8"
+  ]
+}

@@ -21,7 +21,8 @@ output. Video preparation settings are not provider sampling parameters.
 ID: `LLMVideoConfig`; category **LLM Client**; one output `video_config`
 (`LLM_VIDEO_CONFIG`). Connect to Model Config, not Generate. Configuration can be
 shared without sharing mutable execution state. This node does not accept or
-decode video. **Video inference is not yet available; Generate has no VIDEO input.**
+decode video. Generate accepts the native VIDEO separately and submits selected
+frames to image-capable models; no native video or audio transport is supported.
 
 | Setting | Default | Range / meaning |
 | --- | --- | --- |
@@ -32,7 +33,7 @@ decode video. **Video inference is not yet available; Generate has no VIDEO inpu
 | `max_resolution` | 768 | 64–4096; longest transmitted edge, aspect preserved, no upscaling |
 | `start_time` | 0.0 | Inclusive nonnegative logical seconds after upstream transforms |
 | `end_time` | -1.0 | Exclusive logical end, greater than start; -1 means video end |
-| `frame_timestamps` | true | Future timestamp labels; internal timestamps are always preserved |
+| `frame_timestamps` | true | Logical timestamp labels before frames; internal timestamps are always preserved |
 
 Uniform sampling preserves complete-segment coverage when limited by the effective
 frame budget. Fixed-FPS preserves its requested target grid and rejects insufficient
@@ -41,7 +42,7 @@ density may differ from the requested grid.
 
 ### LLM Generate
 
-ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, `session`, and `debug` (`LLM_DEBUG_CONFIG`). The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
+ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, `session`, `debug` (`LLM_DEBUG_CONFIG`), and the appended `video` (native `VIDEO`). The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
 
 The socket-only `session` input inherits canonical conversation state and identity
 from another Generate node. It is distinct from the local `sessions` selector.
@@ -59,6 +60,13 @@ through opaque STRING sources leaves a clearly labeled editable fallback target
 when memory is enabled; runtime persistent identity overrides it.
 
 Generate can run direct mode or, when Agent Config is connected, the existing agent engine. Direct mode makes generation requests without an agent loop, tools, or agent guidance. Agent Config enables the configured tool loop. In either mode, connected files are complete references unless RAG is configured through Agent Config. Images in a batch are sent together in order; see [Multiple images](multiple-images.md).
+
+Connect Load Video or Create Video directly to `video`; IMAGE and VIDEO may be
+connected together. Optional LLM Video Config connects only through Model Config.
+Without it, video uses automatic sampled-frame defaults. Reference images and
+sampled frames share the 32-current-attachment limit; provider limits can also
+include historical images. Frames are selected visual observations, not
+continuous motion or audio understanding. See [Sampled-frame video](video-support.md).
 
 The session controls provide create/select/list/filter/delete operations. New sessions receive generated timestamp labels; rename is not supported. Memory defaults off, sessions are selected through the session control. Seed defaults to -1 (random/omitted) and supports -1 through 2147483647; `control_after_generate` retains its normal behavior.
 

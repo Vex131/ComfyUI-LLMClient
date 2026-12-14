@@ -18,6 +18,8 @@ from core import execution_events, session_transport, continuation, instructions
 import tools
 from services import images, structured_output
 from services import video_config
+from services import video_content
+from providers import capabilities
 
 
 def load_nodes():
@@ -30,7 +32,7 @@ def load_nodes():
         Float=SimpleNamespace(Input=field), Int=SimpleNamespace(Input=field),
         String=SimpleNamespace(Input=field, Output=field),
         Boolean=SimpleNamespace(Input=field),
-        Image=SimpleNamespace(Input=field), Combo=SimpleNamespace(Input=field),
+        Image=SimpleNamespace(Input=field), Video=SimpleNamespace(Input=field), Combo=SimpleNamespace(Input=field),
         Custom=lambda name: SimpleNamespace(Input=field, Output=field),
         Hidden=SimpleNamespace(unique_id="UNIQUE_ID", prompt="PROMPT", dynprompt="DYNPROMPT",
                                extra_pnginfo="EXTRA_PNGINFO"),
@@ -61,11 +63,13 @@ def load_nodes():
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
     modules["timeout_test.services"].documents = rag
     modules["timeout_test.services"].images = images
+    modules["timeout_test.services"].video_content = video_content
     modules["timeout_test.services"].structured_output = structured_output
     modules["timeout_test.services.video_config"] = video_config
     modules["timeout_test.config"].cached_models = lambda base: []
     modules["timeout_test.tools"] = tools
     modules["timeout_test.providers"].client = client
+    modules["timeout_test.providers"].capabilities = capabilities
     modules["timeout_test.providers"].context = context
     modules["timeout_test.providers"].stats = stats
     modules["timeout_test.providers"].agent = agent

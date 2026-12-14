@@ -1,0 +1,10 @@
+{
+  "case": "negative-native-mode",
+  "error": "Native video is not supported; select sampled_frames or auto.\n",
+  "status": "error",
+  "sessionOutputPresent": false,
+  "stages": [
+    "preparing",
+    "failed"
+  ]
+}

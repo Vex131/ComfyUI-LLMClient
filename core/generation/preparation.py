@@ -7,12 +7,13 @@ from types import SimpleNamespace
 import comfy.model_management
 
 from ... import config
-from ...services import documents, images
+from ...services import documents, images, video_content
+from ...providers import capabilities
 from .. import context, memory, stats, execution_events
 from ..agent import engine, policy
 from ..workflow import context as wc
 from ...services import assets
-from ...services.video_config import copy_model_settings
+from ...services.video_config import copy_model_settings, resolve_video_config
 
 
 def settings(model_config, context_management):
@@ -62,11 +63,23 @@ def user_content(model, prompt, image, sampling, run_stats):
 
 
 def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
-            run_stats, hidden, include_context, tool_enabled=False, direct=False):
+            run_stats, hidden, include_context, tool_enabled=False, direct=False, video=None):
     sampling = copy_model_settings(model_config)
     sampling["reasoning_effort"] = (reasoning_effort or "").strip() or "medium"
     image_settings = dict(sampling)
     image_settings.setdefault("vision", vision)
+    if video is not None:
+        if "video_config" in sampling and sampling["video_config"] is None:
+            raise ValueError("Invalid nested LLM Video Config.")
+        video_settings = resolve_video_config(sampling.get("video_config"))
+        if video_settings.mode == "native":
+            raise ValueError("Native video is not supported; select sampled_frames or auto.")
+        if vision in ("disable", "no"):
+            raise ValueError("Vision override is set to 'disable' but a video is connected.")
+        cached = config.cached_models(model["base_url"])
+        selected = next((item for item in cached if item.get("id") == model["model"]), {})
+        if vision == "auto" and selected.get("vision") is False:
+            raise ValueError("Selected model does not support image input required for sampled video.")
     run_stats = run_stats or stats.RunStats(sampling.get("max_context", -1),
                                            context.model_scope(model, reasoning_effort))
     history = memory.messages(entry) if entry is not None else []
@@ -86,6 +99,21 @@ def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
                            historical=historical, aware=aware, inspection=inspection,
                            automatic=automatic, execution_context=execution_context,
                            content=user_content(model, prompt, image, image_settings, run_stats))
+
+
+def attach_video(prepared, video, prompt, projected_history, request_without_video, model):
+    """Attach sampled frames once, after callers construct their known request."""
+    if video is None:
+        return prepared.content
+    reference_parts = prepared.content[1:] if isinstance(prepared.content, list) else []
+    execution_events.stage("video")
+    content, frame_metadata = video_content.prepare(
+        video, prepared.sampling, prompt, reference_parts, projected_history,
+        request_without_video, capabilities.model_image_limit(model["base_url"], model["model"]),
+        comfy.model_management.throw_exception_if_processing_interrupted)
+    prepared.stats.images.extend(frame_metadata)
+    prepared.content = content
+    return content
 
 
 async def full_document_reference(descriptor):

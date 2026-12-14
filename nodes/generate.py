@@ -47,6 +47,7 @@ class LLMGenerate(io.ComfyNode):
                 io.String.Input("sessions", default="", advanced=True),
                 io.Boolean.Input("live_stats", default=True, optional=True, socketless=True),
                 LLMDebugConfigType.Input("debug", optional=True),
+                io.Video.Input("video", optional=True),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[io.String.Output("output"), io.String.Output("reasoning"),
@@ -60,7 +61,7 @@ class LLMGenerate(io.ComfyNode):
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
                       system_prompt_input=None, prompt_input=None, session=None,
-                      live_stats=True, debug=None, **legacy):
+                      live_stats=True, debug=None, video=None, **legacy):
         if set(legacy) - {"cache_policy", "console_logs"}:
             raise TypeError("Unexpected Generate inputs: " + ", ".join(sorted(set(legacy) - {"cache_policy", "console_logs"})))
         debug = resolve_debug(debug)
@@ -124,7 +125,7 @@ class LLMGenerate(io.ComfyNode):
                     reasoning, seed, entry, management, run_stats,
                     management.get("include_workflow_context", False), files=files, schema=schema,
                      json_enforcement=json_enforcement, json_retries=json_retries, hidden=hidden,
-                     session_output=True)
+                     session_output=True, video=video)
             else:
                 cfg = dict(agent_config)
                 cfg["_previous_representation_signature"] = previous_agent_signature
@@ -135,7 +136,7 @@ class LLMGenerate(io.ComfyNode):
                 result = await agent.run(
                     model, prompt, cfg, sampling, reasoning, seed, image,
                      sampling.get("vision", "auto"), entry, files, management, run_stats, hidden=hidden,
-                     session_output=True)
+                     session_output=True, video=video)
             if entry is not None:
                 entry["generate_signature"] = sig
             return result

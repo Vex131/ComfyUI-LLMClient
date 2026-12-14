@@ -1,0 +1,208 @@
+{
+  "originalSavedPrefix": [
+    [
+      "model",
+      1
+    ],
+    [
+      "model_config",
+      3
+    ],
+    [
+      "agent_config",
+      null
+    ],
+    [
+      "context_management",
+      null
+    ],
+    [
+      "image",
+      null
+    ],
+    [
+      "files",
+      null
+    ],
+    [
+      "system_prompt_input",
+      null
+    ],
+    [
+      "prompt_input",
+      25
+    ],
+    [
+      "session",
+      null
+    ],
+    [
+      "debug",
+      8
+    ],
+    [
+      "system_prompt",
+      null
+    ],
+    [
+      "prompt",
+      null
+    ],
+    [
+      "reasoning_effort",
+      null
+    ],
+    [
+      "seed",
+      26
+    ],
+    [
+      "image_labels",
+      null
+    ],
+    [
+      "output_format",
+      null
+    ],
+    [
+      "json_schema",
+      null
+    ],
+    [
+      "json_enforcement",
+      null
+    ],
+    [
+      "json_retries",
+      null
+    ],
+    [
+      "memory",
+      null
+    ],
+    [
+      "sessions",
+      null
+    ],
+    [
+      "live_stats",
+      null
+    ]
+  ],
+  "actualRestoredPrefix": [
+    [
+      "model",
+      1
+    ],
+    [
+      "model_config",
+      3
+    ],
+    [
+      "agent_config",
+      null
+    ],
+    [
+      "context_management",
+      null
+    ],
+    [
+      "image",
+      null
+    ],
+    [
+      "files",
+      null
+    ],
+    [
+      "system_prompt_input",
+      null
+    ],
+    [
+      "prompt_input",
+      25
+    ],
+    [
+      "session",
+      null
+    ],
+    [
+      "debug",
+      8
+    ],
+    [
+      "system_prompt",
+      null
+    ],
+    [
+      "prompt",
+      null
+    ],
+    [
+      "reasoning_effort",
+      null
+    ],
+    [
+      "seed",
+      26
+    ],
+    [
+      "image_labels",
+      null
+    ],
+    [
+      "output_format",
+      null
+    ],
+    [
+      "json_schema",
+      null
+    ],
+    [
+      "json_enforcement",
+      null
+    ],
+    [
+      "json_retries",
+      null
+    ],
+    [
+      "memory",
+      null
+    ],
+    [
+      "sessions",
+      null
+    ],
+    [
+      "live_stats",
+      null
+    ]
+  ],
+  "prefixExact": true,
+  "savedSeedIndex": 13,
+  "actualSeedIndex": 13,
+  "seedLinkTargetSlot": 13,
+  "newVideoIndex": 22,
+  "inputCount": 23,
+  "outputs": [
+    {
+      "name": "output",
+      "type": "STRING"
+    },
+    {
+      "name": "reasoning",
+      "type": "STRING"
+    },
+    {
+      "name": "session",
+      "type": "STRING"
+    },
+    {
+      "name": "stats",
+      "type": "STRING"
+    }
+  ],
+  "promptDraft": "Phase 2 local draft \u2014 do not queue",
+  "systemDraft": "Phase 2 local instruction draft"
+}

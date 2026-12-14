@@ -17,8 +17,8 @@ def validate_request_size(payload, *, maximum=MAX_REQUEST_BYTES):
             raise ValueError("LLM provider request exceeds the maximum serialized request size.")
 
 
-def validate_image_limit(base_url, payload, strict=True):
-    """Check the selected model's advertised limit across the complete request."""
+def model_image_limit(base_url, model_id):
+    """Return the reliable advertised image limit, if one is available."""
     try:
         try:
             from .. import config
@@ -30,7 +30,6 @@ def validate_image_limit(base_url, payload, strict=True):
         if root.startswith("http://"):
             candidates.extend(candidate.removeprefix("http://") for candidate in candidates[1:])
         models = []
-        model_id = payload.get("model")
         for candidate in dict.fromkeys(candidates):
             entries = config.cached_models(candidate)
             if isinstance(entries, list):
@@ -40,14 +39,21 @@ def validate_image_limit(base_url, payload, strict=True):
                     models = [match]
                     break
     except (ImportError, OSError, ValueError, TypeError):
-        return True
-    model_id = payload.get("model")
+        return None
     if not isinstance(model_id, str) or not isinstance(models, list):
-        return True
+        return None
     model = next((entry for entry in models
                   if isinstance(entry, dict) and entry.get("id") == model_id), None)
     limit = model.get("max_images") if model else None
     if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 1_000_000:
+        return None
+    return limit
+
+
+def validate_image_limit(base_url, payload, strict=True):
+    """Check the selected model's advertised limit across the complete request."""
+    limit = model_image_limit(base_url, payload.get("model"))
+    if limit is None:
         return True
     messages = payload.get("messages")
     if not isinstance(messages, list):

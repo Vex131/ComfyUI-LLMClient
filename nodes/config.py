@@ -48,7 +48,7 @@ class LLMModelConfig(io.ComfyNode):
                     tooltip="Maximum seconds for each complete model request, including streaming",
                  ),
                 LLMVideoConfigType.Input("video_config", optional=True,
-                                         tooltip="Optional reusable video preparation settings. Video inference is not yet available."),
+                                         tooltip="Optional reusable sampled-video preparation settings."),
             ],
             outputs=[LLMModelConfigType.Output("model_config", tooltip="Connect to LLM Generate to apply these settings.")],
         )

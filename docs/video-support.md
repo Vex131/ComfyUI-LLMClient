@@ -1,0 +1,56 @@
+# Sampled-frame video
+
+Connect **Load Video** or **Create Video** to LLM Generate's optional native
+**VIDEO** socket. Select an image-capable model. Direct and Agent modes use
+chronological sampled PNG frames; the original video and audio are not sent.
+IMAGE and supported documents can be supplied at the same time.
+
+```text
+LLM Video Config → LLM Model Config → LLM Generate
+Load Video / Create Video ── VIDEO ──→ LLM Generate
+```
+
+Video Config is optional. Defaults are automatic sampled frames, uniform
+sampling at a requested 2 FPS, at most 32 frames, 768-pixel longest transmitted
+edge, whole logical segment, and timestamp labels enabled. Explicit `native`
+mode fails; it never silently falls back. Without connected video, these
+preparation settings have no effect on text/image requests.
+
+## Sampling and limits
+
+- Reference images and new frames share **32 attachments per current turn**.
+  Provider-advertised complete-request image limits can reduce the remaining
+  allowance further, including outgoing historical images.
+- Uniform sampling reduces density before selection while covering the selected
+  segment. Fixed-FPS rejects a requested grid that cannot fit; it never changes
+  sampling strategy, truncates the segment, or duplicates frames.
+- Frames use actual logical timestamps after upstream trims/composition, not raw
+  container timestamps. Existing unique frames are selected; actual density can
+  differ from the requested grid.
+- The concise summary identifies sampled observations, segment and density
+  reductions. Timestamp labels can be disabled without changing frame order.
+- Request and session limits remain **128 MiB** each. Final complete-request
+  validation remains necessary after preparation. Context consumption is a
+  separate resource; visual-token estimates are advisory.
+
+If capacity is exhausted, reduce reference images, requested FPS or duration;
+manage retained context through existing authorized mechanisms; or choose a
+provider/model with a larger supported allowance. Frames are not silently
+discarded to make a request fit.
+
+## Sessions and privacy
+
+Canonical sessions retain inline encoded images, chronological labels and
+sampling text, not decoder objects, video sources or mutable source paths.
+Inherited frames are reused without decoding or encoding them again. Media can
+make sessions much larger, and relevant history is sent to the selected provider.
+Ordinary stats count frames as image attachments without adding video-specific
+lines.
+
+This is sampled visual understanding—not native video transport, audio
+understanding, or continuous motion observation. Basic session integration is
+distinct from full persistent-video-memory and KV-cache qualification, which
+remain deferred.
+
+Implementation and qualification status:
+`docs/development/video-support/phase-02-sampled-generation.md`.

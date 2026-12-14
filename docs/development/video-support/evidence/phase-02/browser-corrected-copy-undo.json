@@ -1,0 +1,19 @@
+{
+  "before": 15,
+  "afterPaste": 16,
+  "afterUndo": 15,
+  "afterRedo": 16,
+  "allGenerateVideoSocketsUnique": true,
+  "originalSeedLink": 26,
+  "duplicate": {
+    "videoIndex": 22,
+    "seedIndex": 13,
+    "prompt": "Phase 2 local draft \u2014 do not queue",
+    "outputNames": [
+      "output",
+      "reasoning",
+      "session",
+      "stats"
+    ]
+  }
+}

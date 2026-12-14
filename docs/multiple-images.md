@@ -25,6 +25,12 @@ These limits are checked separately from context capacity:
 * 128 MiB serialized outbound request, including history and other attachments;
 * 128 MiB serialized session storage.
 
+When VIDEO is also connected, reference images and sampled frames share the
+32-current-attachment limit (four reference images leave at most 28 frames).
+Reliable complete-request provider limits also account for the outgoing
+historical image representation. Video's transmitted-edge/source/decode limits
+are separate from ordinary IMAGE encoding; see [Sampled-frame video](video-support.md).
+
 There is no fixed pixel-dimension or megapixel ceiling. The aggregate encoded
 image data is checked against the outbound request byte budget before sending;
 the full serialized request (including history) is checked separately. The

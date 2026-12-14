@@ -1,0 +1,239 @@
+{
+  nodes: [
+    {
+      id: '1',
+      type: 'LLMProvider'
+    },
+    {
+      id: '2',
+      type: 'LLMVideoConfig'
+    },
+    {
+      id: '3',
+      type: 'LLMModelConfig'
+    },
+    {
+      id: '4',
+      type: 'LoadVideo'
+    },
+    {
+      id: '5',
+      type: 'LLMGenerate'
+    },
+    {
+      id: '6',
+      type: 'LLMTextPreview'
+    },
+    {
+      id: '7',
+      type: 'LLMTextPreview'
+    },
+    {
+      id: '8',
+      type: 'LLMTextPreview'
+    },
+    {
+      id: '9',
+      type: 'LLMDebugConfig'
+    }
+  ],
+  generateInputs: [
+    {
+      index: 0,
+      name: 'model',
+      type: 'LLM_PROVIDER',
+      link: 1
+    },
+    {
+      index: 1,
+      name: 'model_config',
+      type: 'LLM_MODEL_CONFIG',
+      link: 3
+    },
+    {
+      index: 2,
+      name: 'agent_config',
+      type: 'LLM_AGENT_CONFIG',
+      link: null
+    },
+    {
+      index: 3,
+      name: 'context_management',
+      type: 'LLM_CONTEXT_MANAGEMENT',
+      link: null
+    },
+    {
+      index: 4,
+      name: 'image',
+      type: 'IMAGE',
+      link: null
+    },
+    {
+      index: 5,
+      name: 'files',
+      type: 'LLM_DOCUMENTS',
+      link: null
+    },
+    {
+      index: 6,
+      name: 'system_prompt_input',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 7,
+      name: 'prompt_input',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 8,
+      name: 'session',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 9,
+      name: 'debug',
+      type: 'LLM_DEBUG_CONFIG',
+      link: 8
+    },
+    {
+      index: 10,
+      name: 'video',
+      type: 'VIDEO',
+      link: 4
+    },
+    {
+      index: 11,
+      name: 'system_prompt',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 12,
+      name: 'prompt',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 13,
+      name: 'reasoning_effort',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 14,
+      name: 'seed',
+      type: 'INT',
+      link: null
+    },
+    {
+      index: 15,
+      name: 'image_labels',
+      type: 'BOOLEAN',
+      link: null
+    },
+    {
+      index: 16,
+      name: 'output_format',
+      type: 'COMBO',
+      link: null
+    },
+    {
+      index: 17,
+      name: 'json_schema',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 18,
+      name: 'json_enforcement',
+      type: 'COMBO',
+      link: null
+    },
+    {
+      index: 19,
+      name: 'json_retries',
+      type: 'INT',
+      link: null
+    },
+    {
+      index: 20,
+      name: 'memory',
+      type: 'BOOLEAN',
+      link: null
+    },
+    {
+      index: 21,
+      name: 'sessions',
+      type: 'STRING',
+      link: null
+    },
+    {
+      index: 22,
+      name: 'live_stats',
+      type: 'BOOLEAN',
+      link: null
+    }
+  ],
+  widgets: [
+    {
+      name: 'system_prompt',
+      value: ''
+    },
+    {
+      name: 'prompt',
+      value: 'Describe the visible objects and colors in chronological order. Be concise. State what changes, using only what you can see.'
+    },
+    {
+      name: 'reasoning_effort',
+      value: 'default'
+    },
+    {
+      name: 'seed',
+      value: -1
+    },
+    {
+      name: 'control_after_generate',
+      value: 'randomize'
+    },
+    {
+      name: 'image_labels',
+      value: true
+    },
+    {
+      name: 'output_format',
+      value: 'text'
+    },
+    {
+      name: 'json_schema',
+      value: ''
+    },
+    {
+      name: 'json_enforcement',
+      value: 'auto'
+    },
+    {
+      name: 'json_retries',
+      value: 1
+    },
+    {
+      name: 'memory',
+      value: false
+    },
+    {
+      name: 'session_menu',
+      value: ''
+    },
+    {
+      name: 'llm_execution_status',
+      value: undefined
+    },
+    {
+      name: 'live_stats',
+      value: true
+    }
+  ],
+  loadFile: 'llm-phase02/llm-phase02-short.mkv'
+}

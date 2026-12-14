@@ -1,7 +1,8 @@
 import { hookNode } from "../shared/lifecycle.mjs";
 
 const labels = {
-    preparing: "Preparing request", images: "Processing images", documents: "Preparing documents",
+    preparing: "Preparing request", images: "Processing images", video: "Preparing video",
+    documents: "Preparing documents",
     counting: "Counting context", compacting: "Compacting context", waiting: "Waiting for provider",
     waiting_prompt: "Waiting / reading prompt", prefill: "Reading prompt",
     reasoning: "Generating reasoning", response: "Generating response", tool_call: "Generating tool call",

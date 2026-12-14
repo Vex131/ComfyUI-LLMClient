@@ -11,6 +11,61 @@ function extensions() {
 const widget = (name, value) => ({ name, value, type: "text",
     element: { style: { display: "" } }, computeSize: () => [100, 20] });
 
+test("VIDEO appends after saved sockets without changing widgets or links on repeated reload", () => {
+    const ext = extensions()["LLMClient.GenerateLayout"];
+    const saved = [
+        { name: "model", type: "LLM_PROVIDER", link: 10 },
+        { name: "image", type: "IMAGE", link: 11 },
+        { name: "system_prompt_input", type: "STRING", link: null },
+        { name: "prompt_input", type: "STRING", link: 12 },
+        { name: "session", type: "STRING", link: 13 },
+        { name: "seed", type: "INT", widget: { name: "seed" }, link: 14 },
+        { name: "debug", type: "LLM_DEBUG_CONFIG", link: 15 },
+    ];
+    const widgets = [widget("prompt", "kept"), widget("seed", 42)];
+    const node = { comfyClass: "LLMGenerate", properties: {}, widgets,
+        inputs: saved.filter(i => i.name !== "seed").map(i => ({ ...i, link: null })),
+        setDirtyCanvas() {},
+        addInput(name, type) { this.inputs.push({ name, type, link: null }); } };
+    ext.nodeCreated(node);
+    for (let i = 0; i < 3; i++) {
+        node.onConfigure({ inputs: saved, widgets_values_named: { prompt: "kept", seed: 42 } });
+        assert.deepEqual(node.inputs.slice(0, saved.length).map(i => [i.name, i.link]),
+            saved.map(i => [i.name, i.link]));
+        assert.deepEqual(node.inputs.slice(saved.length).map(i => [i.name, i.type]), [["video", "VIDEO"]]);
+        assert.equal(node.inputs.filter(i => i.name === "video").length, 1);
+        assert.deepEqual(node.widgets.map(w => w.name), ["prompt", "seed"]);
+        assert.deepEqual(node.widgets.map(w => w.value), ["kept", 42]);
+    }
+});
+
+test("native configure in-place schema insertion cannot renumber a saved converted-widget prefix", () => {
+    const saved = [
+        { name: "model", link: 1 }, { name: "system_prompt_input", link: null },
+        { name: "prompt_input", link: 2 }, { name: "session", link: null },
+        { name: "debug", type: "LLM_DEBUG_CONFIG", link: null },
+        { name: "seed", type: "INT", widget: { name: "seed" }, link: 3 },
+    ];
+    const node = { comfyClass: "LLMGenerate", widgets: [widget("seed", 47)], properties: {},
+        inputs: structuredClone(saved), setDirtyCanvas() {},
+        addInput(name, type) { this.inputs.push({ name, type, link: null }); },
+        configure(info) {
+            // Actual host configure mutates the caller's saved array before
+            // the extension's onConfigure callback, using current schema order.
+            const savedByName = new Map(info.inputs.map(input => [input.name, input]));
+            info.inputs = this.inputs.map(input => ({ ...input, ...savedByName.get(input.name) }));
+            this.inputs = info.inputs;
+            this.onConfigure(info);
+        } };
+    extensions()["LLMClient.GenerateLayout"].nodeCreated(node);
+    node.configure({ inputs: structuredClone(saved), widgets_values_named: { seed: 47 } });
+    assert.deepEqual(node.inputs.slice(0, saved.length).map(i => [i.name, i.link]),
+        saved.map(i => [i.name, i.link]));
+    assert.equal(node.inputs[5].widget.name, "seed");
+    assert.equal(node.inputs.at(-1).name, "video");
+    assert.equal(node.widgets[0].value, 47);
+});
+
 test("Generate text drafts and inactive linked schema survive connection and serialization", () => {
     const ext = extensions();
     const widgets = [widget("system_prompt", ""), widget("prompt", "draft"),
@@ -314,7 +369,7 @@ test("Generate restores explicit prompt sockets and keeps connected legacy slots
         setDirtyCanvas() {} };
     ext["LLMClient.ConnectedText"].nodeCreated(node);
     ext["LLMClient.GenerateLayout"].nodeCreated(node);
-    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null], ["session", null], ["debug", null]]);
+    assert.deepEqual(node.inputs.map(i => [i.name, i.link]), [["model", 2], ["system_prompt_input", 41], ["prompt_input", null], ["session", null], ["debug", null], ["video", null]]);
     assert.equal(node.widgets[0].options.hidden, true);
     node.inputs[1].link = null; node.onConnectionsChange(1, 1, false);
     assert.equal(node.widgets[0].hidden, false);
@@ -322,7 +377,7 @@ test("Generate restores explicit prompt sockets and keeps connected legacy slots
     node.inputs[2].link = 42; node.onConnectionsChange(1, 2, true);
     assert.equal(node.widgets[1].hidden, true);
     node.onConfigure({ properties: { llmclient_generate_layout: 2 } });
-    assert.equal(node.inputs.length, 5);
+    assert.equal(node.inputs.length, 6);
     assert.equal(node.widgets[1].value, "user draft");
 });
 
@@ -516,7 +571,8 @@ test("Generate appends missing session socket without shifting restored links", 
     assert.deepEqual(node.inputs.slice(0, 2).map(i => i.link), [7, 9]);
     assert.equal(node.inputs.filter(i => i.name === "session").length, 1);
     assert.equal(node.inputs.find(i => i.name === "session").type, "STRING");
-    assert.equal(node.inputs.at(-1).type, "LLM_DEBUG_CONFIG");
+    assert.equal(node.inputs.at(-2).type, "LLM_DEBUG_CONFIG");
+    assert.equal(node.inputs.at(-1).type, "VIDEO");
 });
 
 test("legacy saved widget input slots precede debug even if native schema inserted it earlier", () => {
@@ -563,7 +619,7 @@ test("legacy saved widget input slots precede debug even if native schema insert
     node.onConfigure({ properties: { llmclient_generate_layout: 3 }, inputs: savedInputs });
     assert.deepEqual(node.inputs.slice(0, savedInputs.length).map(input => [input.name, input.link]),
         savedInputs.map(input => [input.name, input.link]));
-    assert.equal(node.inputs.at(-1).name, "debug");
+    assert.deepEqual(node.inputs.slice(-2).map(input => input.name), ["debug", "video"]);
     assert.deepEqual(node.outputs[0].links, [92]);
     node.onConfigure({ properties: { llmclient_generate_layout: 4 }, inputs: structuredClone(node.inputs) });
     assert.equal(node.inputs.filter(input => input.name === "debug").length, 1);

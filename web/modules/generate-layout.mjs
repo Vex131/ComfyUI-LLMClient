@@ -182,6 +182,8 @@ export function register({ app, registerFeature = extension => app.registerExten
                     node.addInput?.("session", "STRING");
                 if (!node.inputs?.some(input => input.name === "debug"))
                     node.addInput?.("debug", "LLM_DEBUG_CONFIG");
+                if (!node.inputs?.some(input => input.name === "video"))
+                    node.addInput?.("video", "VIDEO");
             };
             const restoreInputOrder = info => {
                 const saved = info?.inputs, current = node.inputs;
@@ -205,6 +207,37 @@ export function register({ app, registerFeature = extension => app.registerExten
                     return target;
                 });
                 current.splice(0, current.length, ...ordered, ...remaining);
+            };
+            // The native configure method can insert new schema sockets into
+            // info.inputs in place before onConfigure runs. Capture its original
+            // saved prefix before that mutation, including converted-widget slots.
+            let configuringInputs = null;
+            const configure = node.configure;
+            if (typeof configure === "function") node.configure = function (info, ...args) {
+                const previous = configuringInputs;
+                configuringInputs = Array.isArray(info?.inputs) ?
+                    info.inputs.map(input => ({ ...input, widget: input.widget && { ...input.widget } })) : null;
+                try {
+                    // Native configuration merges schema slots in current order
+                    // before restoring graph links. Set that order first, not
+                    // only in onConfigure after its link remapping has begun.
+                    if (configuringInputs) {
+                        // At this boundary the graph has already assigned saved
+                        // link IDs to native positional slots. Reordering live
+                        // proxied slots can disconnect those links. Seed fresh
+                        // slot records in saved order before native validation.
+                        const current = [...(node.inputs || [])];
+                        const ordered = configuringInputs.map(input => {
+                            const index = current.findIndex(candidate => candidate.name === input.name &&
+                                candidate.widget?.name === input.widget?.name);
+                            const native = index < 0 ? {} : current.splice(index, 1)[0];
+                            return { ...native, ...input, widget: input.widget && { ...input.widget } };
+                        });
+                        node.inputs = [...ordered, ...current.map(input => ({ ...input, link: null }))];
+                    }
+                    return configure.call(this, info, ...args);
+                }
+                finally { configuringInputs = previous; }
             };
             arrange();
             ensurePromptSockets();
@@ -356,7 +389,7 @@ export function register({ app, registerFeature = extension => app.registerExten
                 }
                 node.properties ||= {};
                 node.properties[marker] = 4;
-                restoreInputOrder(info);
+                restoreInputOrder(configuringInputs ? { inputs: configuringInputs } : info);
                 ensurePromptSockets();
                 arrange();
                 refreshLabels();

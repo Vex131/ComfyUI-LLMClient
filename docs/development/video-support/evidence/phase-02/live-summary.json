@@ -1,0 +1,114 @@
+{
+  "cases": [
+    {
+      "case": "A-direct",
+      "status": "success",
+      "answer": "The video shows three shapes on a white background with black bars at the top and bottom.\n\n- 0\u20131 seconds: a red circle centered on the white field.\n- 2.5\u20133.5 seconds: the red circle is replaced by a blue square in the same central position.\n- 5\u20135.5 seconds: the blue square is replaced by a green triangle, also centered.\n\nThe white background and black border remain unchanged throughout; only the central shape and its color change, transitioning from circle (red) to square (blue) to triangle (green).",
+      "stats": "Context:    631 / N/A\nSteps:      1\nInput:      631\nOutput:     122\nReasoning:  93\nCache Read: 0\nCache Rate: 0.0%\nTotal:      846\n\nTPS:        157.6 tok/s\nPP:         672.3 tok/s\nTTFT:       12.44 s\nRun Time:   00:00:13\nImages:     6 current attachments, 9,240 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+      "stages": [
+        "preparing",
+        "video",
+        "counting",
+        "waiting_prompt",
+        "reasoning",
+        "response",
+        "finalizing",
+        "completed"
+      ]
+    },
+    {
+      "case": "B-reference-create-video",
+      "status": "success",
+      "answer": "The blue\u2011square scene (frames at 2.5 s and 3.5 s) matches the reference.\n\nOther visible shapes in order: red circle (0\u20131 s), then green triangle (5\u20135.5 s). All on a white background with black top/bottom borders.",
+      "stats": "Context:    722 / N/A\nSteps:      1\nInput:      722\nOutput:     63\nReasoning:  286\nCache Read: 0\nCache Rate: 0.0%\nTotal:      1,071\n\nTPS:        164.5 tok/s\nPP:         661.3 tok/s\nTTFT:       1.42 s\nRun Time:   00:00:03\nImages:     7 current attachments, 10,324 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+      "sessionBytes": 15515,
+      "images": 7,
+      "frameBase64Bytes": 10324,
+      "stages": [
+        "preparing",
+        "images",
+        "video",
+        "counting",
+        "waiting_prompt",
+        "reasoning",
+        "response",
+        "finalizing",
+        "completed"
+      ]
+    },
+    {
+      "case": "C-agent-video",
+      "status": "success",
+      "answer": "**Workflow inspection:** I ran `inspect_workflow` once on the full workflow graph. The summary came back *unresolved* \u2014 13 nodes total, no sampler, no target model, no generation/conditioning chain detected (it's a non-generative, isolated workflow). So no dedicated \"video producer\" node (e.g., an image-to-video or sampler node) could be identified; the visible frames are consistent with procedurally drawn/synthetic content rather than a diffusion model output.\n\n**Chronological shape and color changes (based on the 6 sampled frames, effective 1.000000 fps \u2014 a reduced, non-continuous sample):**\n\n1. **0 s \u2013 1 s:** A large **red circle** centered on a white background. No visible change between these two frames \u2014 the red disc is static.\n2. **~2.5 s \u2013 3.5 s:** The shape has changed to a **blue square**, same central placement and roughly comparable size on the white background. The transition from circle\u2192square and red\u2192blue happens somewhere between 1 s and 2.5 s (unobserved due to sparse sampling). The two sampled frames show the blue square is static.\n3. **5 s \u2013 5.5 s:** The shape is now a **green triangle** (apex up), again centered on the white background. The square\u2192triangle morph and blue\u2192green shift occur between 3.5 s and 5 s, which the uniform sampling strategy missed.\n\n**Summary:** The sequence is three discrete static states \u2014 red circle \u2192 blue square \u2192 green triangle \u2014 each held steady over its sampled interval, with the transitions occurring in the gaps between sampled frames. Because only 6 frames were captured at 1 fps out of a 6-second segment, the exact timing and any intermediate morphing/animation of the transitions cannot be confirmed from this sampling.",
+      "stats": "Context:    1,940 / N/A\nSteps:      2\nInput:      1,857\nOutput:     437\nReasoning:  195\nCache Read: 1,813\nCache Rate: 49.4%\nTotal:      4,302\n\nTPS:        157.0 tok/s\nPP:         1098.0 tok/s\nTTFT:       1.36 s\nRun Time:   00:00:05\nImages:     6 current attachments, 9,240 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+      "sessionBytes": 17837,
+      "images": 6,
+      "frameBase64Bytes": 9240,
+      "stages": [
+        "preparing",
+        "video",
+        "counting",
+        "waiting_prompt",
+        "reasoning",
+        "tool_call",
+        "response",
+        "finalizing",
+        "completed"
+      ]
+    },
+    {
+      "case": "D-structured-live-off",
+      "status": "success",
+      "answer": "{\n  \"observations\": [\n    {\n      \"description\": \"A red filled circle centered on a white background.\",\n      \"timestamp\": 0\n    },\n    {\n      \"description\": \"A blue filled square centered on a white background.\",\n      \"timestamp\": 2.5\n    },\n    {\n      \"description\": \"A green filled triangle (apex up) centered on a white background.\",\n      \"timestamp\": 5\n    }\n  ]\n}",
+      "stats": "Context:    715 / N/A\nSteps:      1\nInput:      715\nOutput:     107\nReasoning:  138\nCache Read: 0\nCache Rate: 0.0%\nTotal:      960\n\nTPS:        185.6 tok/s\nPP:         645.1 tok/s\nTTFT:       1.16 s\nRun Time:   00:00:02\nImages:     6 current attachments, 9,240 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+      "sessionBytes": 14254,
+      "images": 6,
+      "frameBase64Bytes": 9240,
+      "stages": [
+        "completed"
+      ]
+    },
+    {
+      "case": "E-longer-uniform",
+      "status": "success",
+      "answer": "Across the eight sampled frames, three distinct static scenes appear in sequence on a white background framed by black bars:\n\n- **0\u201326 s (frames 1\u20133):** a solid red circle centered.\n- **39\u201351 s (frames 4\u20135):** a solid blue square centered.\n- **64\u201389 s (frames 6\u20138):** a solid green triangle centered.\n\nEach shape remains unchanged within its group, with the change from red circle to blue square to green triangle occurring between non-consecutive samples.\n\n**Sampling limitation:** This is based on only 8 selected frames, not continuous observation. The requested 2.000000 fps yielded an effective 0.088889 fps, and the frame budget was reduced, so the exact timing and any transitions between these states are not observed.",
+      "stats": "Context:    811 / N/A\nSteps:      1\nInput:      811\nOutput:     182\nReasoning:  179\nCache Read: 0\nCache Rate: 0.0%\nTotal:      1,172\n\nTPS:        135.7 tok/s\nPP:         858.1 tok/s\nTTFT:       1.00 s\nRun Time:   00:00:03\nImages:     8 current attachments, 12,776 encoded bytes\nDimensions: 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240, 320x240 -> 320x240",
+      "sessionBytes": 17812,
+      "images": 8,
+      "frameBase64Bytes": 12776,
+      "stages": [
+        "preparing",
+        "video",
+        "counting",
+        "waiting_prompt",
+        "reasoning",
+        "response",
+        "finalizing",
+        "completed"
+      ]
+    },
+    {
+      "case": "F-inherited-visual-followup",
+      "status": "success",
+      "answer": "First: red circle. Last: green triangle.",
+      "stats": "Context:    695 / N/A\nSteps:      1\nInput:      33\nOutput:     11\nReasoning:  64\nCache Read: 662\nCache Rate: 95.3%\nTotal:      770\n\nTPS:        141.5 tok/s\nPP:         177.5 tok/s\nTTFT:       0.22 s\nRun Time:   00:00:00",
+      "sessionBytes": 12997,
+      "images": 6,
+      "frameBase64Bytes": 9240,
+      "stages": [
+        "preparing",
+        "video",
+        "counting",
+        "waiting_prompt",
+        "reasoning",
+        "response",
+        "finalizing",
+        "completed"
+      ]
+    }
+  ],
+  "limitations": [
+    "Live complete-request serialized byte totals and preparation-only timings were not instrumented; use measured local HTTP qualification separately.",
+    "Live results demonstrate sampled synthetic scenes, not continuous-video understanding or Phase 3 KV-cache acceptance."
+  ]
+}
