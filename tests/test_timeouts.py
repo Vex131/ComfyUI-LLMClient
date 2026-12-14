@@ -17,6 +17,7 @@ from core.agent import policy
 from core import execution_events, session_transport, continuation, instructions
 import tools
 from services import images, structured_output
+from services import video_config
 
 
 def load_nodes():
@@ -61,6 +62,7 @@ def load_nodes():
     modules["timeout_test.services"].documents = rag
     modules["timeout_test.services"].images = images
     modules["timeout_test.services"].structured_output = structured_output
+    modules["timeout_test.services.video_config"] = video_config
     modules["timeout_test.config"].cached_models = lambda base: []
     modules["timeout_test.tools"] = tools
     modules["timeout_test.providers"].client = client
@@ -85,7 +87,8 @@ def load_nodes():
     root = Path(__file__).resolve().parents[1]
     with patch.dict(sys.modules, modules):
         loaded = {}
-        targets = [("config", "nodes", "config"), ("context", "nodes", "context"),
+        targets = [("video_config", "nodes", "video_config"),
+                   ("config", "nodes", "config"), ("context", "nodes", "context"),
                    ("debug_config", "nodes", "debug_config"),
                    ("preparation", "core.generation", "preparation"),
                    ("chat", "core.generation", "direct"), ("agent", "core.generation", "agent"),
@@ -538,7 +541,8 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(timeout.display_name, "timeout")
         self.assertEqual(timeout.default, 300)
         self.assertEqual([field.name for field in fields],
-                         ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"])
+                         ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds",
+                          "video_config"])
         self.assertEqual(node.execute(-1, -1, -1, -1)[0]["timeout_seconds"], 300)
         configured = node.execute(timeout_seconds=900)[0]
         self.assertEqual(configured["timeout_seconds"], 900)

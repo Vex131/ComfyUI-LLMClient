@@ -29,7 +29,8 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(fields["seed"].control_after_generate)
         self.assertEqual(fields["json_enforcement"].options, ["auto", "native", "local"])
         config = {f.name for f in self.nodes["config"].LLMModelConfig.define_schema().inputs}
-        self.assertEqual(config, {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"})
+        self.assertEqual(config, {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds",
+                                  "video_config"})
         self.assertEqual(fields["reasoning_effort"].default, "default")
         self.assertTrue(fields["image_labels"].default)
         self.assertFalse(getattr(fields["image_labels"], "optional", False))

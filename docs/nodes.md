@@ -1,6 +1,6 @@
 # Node reference
 
-The registry in `nodes/registry.py` exposes thirteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
+The registry in `nodes/registry.py` exposes fourteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
 
 ## Provider and generation
 
@@ -10,7 +10,34 @@ ID: `LLMProvider`. Inputs: `base_url` (default `http://127.0.0.1:8080/v1`; `/v1`
 
 ### LLM Model Config
 
-ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `temperature=-1`, `top_p=-1`, `top_k=-1`, `max_output_tokens=-1`, `timeout_seconds=300`. Temperature/top-p/top-k and output-token values of -1 leave provider defaults in effect. There are no public `max_context` or `max_tokens` inputs. 
+ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `temperature=-1`, `top_p=-1`, `top_k=-1`, `max_output_tokens=-1`, `timeout_seconds=300`. Temperature/top-p/top-k and output-token values of -1 leave provider defaults in effect. There are no public `max_context` or `max_tokens` inputs.
+
+The appended optional `video_config` (`LLM_VIDEO_CONFIG`) socket accepts LLM Video
+Config. Existing workflows without this connection retain the same configuration
+output. Video preparation settings are not provider sampling parameters.
+
+### LLM Video Config
+
+ID: `LLMVideoConfig`; category **LLM Client**; one output `video_config`
+(`LLM_VIDEO_CONFIG`). Connect to Model Config, not Generate. Configuration can be
+shared without sharing mutable execution state. This node does not accept or
+decode video. **Video inference is not yet available; Generate has no VIDEO input.**
+
+| Setting | Default | Range / meaning |
+| --- | --- | --- |
+| `mode` | auto | auto, sampled_frames, native; native preparation fails until qualified in Phase 4 |
+| `sampling` | uniform | uniform or fixed_fps |
+| `sample_fps` | 2.0 | 0.1–30; requested density, not interpolation |
+| `max_frames` | 32 | 1–32; upper limit, not a guaranteed count |
+| `max_resolution` | 768 | 64–4096; longest transmitted edge, aspect preserved, no upscaling |
+| `start_time` | 0.0 | Inclusive nonnegative logical seconds after upstream transforms |
+| `end_time` | -1.0 | Exclusive logical end, greater than start; -1 means video end |
+| `frame_timestamps` | true | Future timestamp labels; internal timestamps are always preserved |
+
+Uniform sampling preserves complete-segment coverage when limited by the effective
+frame budget. Fixed-FPS preserves its requested target grid and rejects insufficient
+budgets. Both select only existing unique eligible frames; actual timestamps and
+density may differ from the requested grid.
 
 ### LLM Generate
 

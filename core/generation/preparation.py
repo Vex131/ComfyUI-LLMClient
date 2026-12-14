@@ -12,6 +12,7 @@ from .. import context, memory, stats, execution_events
 from ..agent import engine, policy
 from ..workflow import context as wc
 from ...services import assets
+from ...services.video_config import copy_model_settings
 
 
 def settings(model_config, context_management):
@@ -19,7 +20,7 @@ def settings(model_config, context_management):
         raise ValueError("Invalid LLM Model Config.")
     if context_management is not None and not isinstance(context_management, dict):
         raise ValueError("Invalid LLM Context Management.")
-    sampling = dict(model_config or {})
+    sampling = copy_model_settings(model_config)
     management = dict(context_management or {})
     sampling["max_context"] = management.get("max_context", -1)
     management["enabled"] = management.get("auto_compaction", False) is True
@@ -36,7 +37,7 @@ def signature(model, sampling, management, agent_config, system_prompt,
         json_schema, json_enforcement, json_retries = "", None, None
     structural_sampling = {k: v for k, v in sampling.items()
                            if k not in ("temperature", "top_p", "top_k", "seed", "max_tokens",
-                                        "timeout_seconds", "max_context")}
+                                         "timeout_seconds", "max_context", "video_config")}
     representation = [model, structural_sampling, management, agent_config is not None, system_prompt,
                       output_format, json_schema, json_enforcement, json_retries]
     encoded = json.dumps(representation, sort_keys=True, ensure_ascii=True, default=str)
@@ -62,7 +63,7 @@ def user_content(model, prompt, image, sampling, run_stats):
 
 def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
             run_stats, hidden, include_context, tool_enabled=False, direct=False):
-    sampling = dict(model_config or {})
+    sampling = copy_model_settings(model_config)
     sampling["reasoning_effort"] = (reasoning_effort or "").strip() or "medium"
     image_settings = dict(sampling)
     image_settings.setdefault("vision", vision)

@@ -1,4 +1,6 @@
 from comfy_api.latest import io
+from .video_config import LLMVideoConfigType
+from ..services.video_config import resolve_video_config
 
 LLMModelConfigType = io.Custom("LLM_MODEL_CONFIG")
 
@@ -44,15 +46,20 @@ class LLMModelConfig(io.ComfyNode):
                     min=1,
                     max=86400,
                     tooltip="Maximum seconds for each complete model request, including streaming",
-                ),
+                 ),
+                LLMVideoConfigType.Input("video_config", optional=True,
+                                         tooltip="Optional reusable video preparation settings. Video inference is not yet available."),
             ],
             outputs=[LLMModelConfigType.Output("model_config", tooltip="Connect to LLM Generate to apply these settings.")],
         )
 
     @classmethod
     def execute(cls, temperature=-1, top_p=-1, top_k=-1, max_output_tokens=-1,
-                timeout_seconds=300) -> io.NodeOutput:
-        return io.NodeOutput({
+                timeout_seconds=300, video_config=None) -> io.NodeOutput:
+        result = {
             "temperature": temperature, "top_p": top_p, "top_k": top_k,
             "max_output_tokens": max_output_tokens, "timeout_seconds": timeout_seconds,
-        })
+        }
+        if video_config is not None:
+            result["video_config"] = resolve_video_config(video_config).as_dict()
+        return io.NodeOutput(result)

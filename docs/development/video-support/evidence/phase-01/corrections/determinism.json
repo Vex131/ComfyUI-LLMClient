@@ -1,0 +1,1366 @@
+{
+  "file": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "file",
+    "target_timestamps": [
+      0.0,
+      1.0,
+      2.0
+    ],
+    "requested_target_count": 4,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 3,
+    "effective_fps": 1.5,
+    "budget_reduced": true,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 372,
+    "base64_bytes": 504,
+    "wire_bytes": 1272,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "8c53661a7eba9f4424c64b79bb6c0a97b4b4ca7984d6ff35fc5f39aca1166dd7",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 1.0,
+        "identity": [
+          0,
+          1000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "ca5804ef37f9398af064db51b899ea8ac9d4deae6fa8786b6e3a539a5a7d02ce",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 1.5,
+        "identity": [
+          0,
+          1500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "7c072db495f25ea14f37e7ed3f0f02fb265f218aa2201eb39570dca1fbfee01c",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      }
+    ]
+  },
+  "vfr_nonzero_origin": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "file",
+    "target_timestamps": [
+      0.0,
+      1.75,
+      3.5
+    ],
+    "requested_target_count": 7,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 3,
+    "effective_fps": 0.8571428571428571,
+    "budget_reduced": true,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 372,
+    "base64_bytes": 504,
+    "wire_bytes": 1272,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          2000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "8c53661a7eba9f4424c64b79bb6c0a97b4b4ca7984d6ff35fc5f39aca1166dd7",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 2.0,
+        "identity": [
+          0,
+          4000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "ca5804ef37f9398af064db51b899ea8ac9d4deae6fa8786b6e3a539a5a7d02ce",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 3.0,
+        "identity": [
+          0,
+          5000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "7c072db495f25ea14f37e7ed3f0f02fb265f218aa2201eb39570dca1fbfee01c",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      }
+    ]
+  },
+  "trim_crop": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "file",
+    "target_timestamps": [
+      0.0,
+      1.0
+    ],
+    "requested_target_count": 2,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 2,
+    "effective_fps": 2.0,
+    "budget_reduced": false,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 204,
+    "base64_bytes": 272,
+    "wire_bytes": 784,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          500,
+          1,
+          1000
+        ],
+        "original": [
+          16,
+          12
+        ],
+        "transmitted": [
+          16,
+          12
+        ],
+        "png_sha256": "27bcdede6986d61240124a6ffa3a07e1671192fb5c3279cd177747555ebeec3e",
+        "png_bytes": 102,
+        "base64_bytes": 136
+      },
+      {
+        "timestamp": 0.5,
+        "identity": [
+          0,
+          1000,
+          1,
+          1000
+        ],
+        "original": [
+          16,
+          12
+        ],
+        "transmitted": [
+          16,
+          12
+        ],
+        "png_sha256": "6c0bf9e746342048545a35ea26556be0f797fe8dab63478c09d00f91dda2ecec",
+        "png_bytes": 102,
+        "base64_bytes": 136
+      }
+    ]
+  },
+  "tensor": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "tensor",
+    "target_timestamps": [
+      0.0,
+      3.0,
+      6.0
+    ],
+    "requested_target_count": 12,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 3,
+    "effective_fps": 0.5,
+    "budget_reduced": true,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 226,
+    "base64_bytes": 304,
+    "wire_bytes": 1072,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "022e336e794145910e9c15799539b717a8cb30975a19b8c7a71c43d57fa10f27",
+        "png_bytes": 71,
+        "base64_bytes": 96
+      },
+      {
+        "timestamp": 3.0,
+        "identity": [
+          0,
+          6
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "e5d7af6e837e7217a9697683eaf03b581f31e11d93cd2510707f78fcfff0ead9",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 5.5,
+        "identity": [
+          0,
+          11
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "fad584fec027d2d9ab53e6eddb1273be0df287409886842df1a0e0e201ec0f1c",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      }
+    ]
+  },
+  "composed": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "composed",
+    "target_timestamps": [
+      0.0,
+      3.0,
+      6.0
+    ],
+    "requested_target_count": 12,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 3,
+    "effective_fps": 0.5,
+    "budget_reduced": true,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 342,
+    "base64_bytes": 464,
+    "wire_bytes": 1232,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "8c53661a7eba9f4424c64b79bb6c0a97b4b4ca7984d6ff35fc5f39aca1166dd7",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 3.0,
+        "identity": [
+          1,
+          1000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "355ebef708eb1de2584fb422e0d91d2b00d6791b2a93167fb65c821f7948cefa",
+        "png_bytes": 109,
+        "base64_bytes": 148
+      },
+      {
+        "timestamp": 5.0,
+        "identity": [
+          1,
+          3000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "4d0c1edd94950cdf1b8f34976c6938265974ae695615b8dcae0d0f720cb98deb",
+        "png_bytes": 109,
+        "base64_bytes": 148
+      }
+    ]
+  },
+  "fixed_fps_file": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "file",
+    "target_timestamps": [
+      0.0,
+      0.5,
+      1.0,
+      1.5
+    ],
+    "requested_target_count": 4,
+    "requested_fps": 2.0,
+    "frame_allowance": 8,
+    "unique_count": 4,
+    "effective_fps": 2.0,
+    "budget_reduced": false,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 496,
+    "base64_bytes": 672,
+    "wire_bytes": 1696,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "8c53661a7eba9f4424c64b79bb6c0a97b4b4ca7984d6ff35fc5f39aca1166dd7",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 0.5,
+        "identity": [
+          0,
+          500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "94954be41583f0dd4cc742d36f7263388249145ffe67fe72693cc4542b145b1c",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 1.0,
+        "identity": [
+          0,
+          1000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "ca5804ef37f9398af064db51b899ea8ac9d4deae6fa8786b6e3a539a5a7d02ce",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 1.5,
+        "identity": [
+          0,
+          1500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "7c072db495f25ea14f37e7ed3f0f02fb265f218aa2201eb39570dca1fbfee01c",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      }
+    ]
+  },
+  "fixed_fps_rational_tensor": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "tensor",
+    "target_timestamps": [
+      0.0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9
+    ],
+    "requested_target_count": 10,
+    "requested_fps": 10.0,
+    "frame_allowance": 32,
+    "unique_count": 10,
+    "effective_fps": 10.0,
+    "budget_reduced": false,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 768,
+    "base64_bytes": 1032,
+    "wire_bytes": 3592,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "022e336e794145910e9c15799539b717a8cb30975a19b8c7a71c43d57fa10f27",
+        "png_bytes": 71,
+        "base64_bytes": 96
+      },
+      {
+        "timestamp": 0.08333333333333333,
+        "identity": [
+          0,
+          2
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "0496b5a24477eea138796ffbd2fbf25207406087843ab5aee02f3f91c1abdfc4",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.20833333333333334,
+        "identity": [
+          0,
+          5
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "bb55f69dcfda5f66070b6570235fc24b932f3c5e5a600b429e5f4e95d48494ae",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.2916666666666667,
+        "identity": [
+          0,
+          7
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "189355a9ae41fe89062bcbbf89ba05e2eb228064f7d7cf5b3a70cc771e47ada9",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.4166666666666667,
+        "identity": [
+          0,
+          10
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "f671d50213e8a639047c7adb68675b186500b9dedaecb96cc2728684d6bb7ea0",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.5,
+        "identity": [
+          0,
+          12
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "2ff47884d28ad35e899cee6e0524b565b37f33555c8ceb681465ca752031ea34",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.5833333333333334,
+        "identity": [
+          0,
+          14
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "89e551bf0267516eea942436d6dbbc9acfc1a336694aae440a0ea6774a97cf45",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.7083333333333334,
+        "identity": [
+          0,
+          17
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "2d07d8b6490858d349b57cdd998f63ec56f070be1b0ff96b06b3a9a7e5e5d52d",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.7916666666666666,
+        "identity": [
+          0,
+          19
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "40722d3ce9ff3e5e4ed99035969087069fa20de5a921ba223607777c18fcd48a",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.9166666666666666,
+        "identity": [
+          0,
+          22
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "1e2f50d415240b801a19511e5cec416e4c51dd13cccc48289630fe48ddfdcb4a",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      }
+    ]
+  },
+  "fixed_fps_vfr": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "file",
+    "target_timestamps": [
+      0.0,
+      1.0,
+      2.0,
+      3.0
+    ],
+    "requested_target_count": 4,
+    "requested_fps": 1.0,
+    "frame_allowance": 32,
+    "unique_count": 4,
+    "effective_fps": 1.1428571428571428,
+    "budget_reduced": false,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 496,
+    "base64_bytes": 672,
+    "wire_bytes": 1696,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          2000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "8c53661a7eba9f4424c64b79bb6c0a97b4b4ca7984d6ff35fc5f39aca1166dd7",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 0.5,
+        "identity": [
+          0,
+          2500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "94954be41583f0dd4cc742d36f7263388249145ffe67fe72693cc4542b145b1c",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 2.0,
+        "identity": [
+          0,
+          4000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "ca5804ef37f9398af064db51b899ea8ac9d4deae6fa8786b6e3a539a5a7d02ce",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      },
+      {
+        "timestamp": 3.0,
+        "identity": [
+          0,
+          5000,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "7c072db495f25ea14f37e7ed3f0f02fb265f218aa2201eb39570dca1fbfee01c",
+        "png_bytes": 124,
+        "base64_bytes": 168
+      }
+    ]
+  },
+  "trimmed_composed_preroll": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "composed",
+    "target_timestamps": [
+      0.0,
+      1.5,
+      3.0
+    ],
+    "requested_target_count": 6,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 3,
+    "effective_fps": 1.0,
+    "budget_reduced": true,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 326,
+    "base64_bytes": 440,
+    "wire_bytes": 1208,
+    "frames": [
+      {
+        "timestamp": 0.25,
+        "identity": [
+          0,
+          1500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "b42cd58d9beced7ceca281c683f0d843d5cedfb0817f52c1a5820ce10b4f70d7",
+        "png_bytes": 108,
+        "base64_bytes": 144
+      },
+      {
+        "timestamp": 1.25,
+        "identity": [
+          0,
+          2500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "2a1aba16f68bbcaa6ea92fe8e505209c86d7392857a765b78aaaa5f445134f47",
+        "png_bytes": 109,
+        "base64_bytes": 148
+      },
+      {
+        "timestamp": 2.75,
+        "identity": [
+          1,
+          2500,
+          1,
+          1000
+        ],
+        "original": [
+          32,
+          24
+        ],
+        "transmitted": [
+          32,
+          24
+        ],
+        "png_sha256": "2a1aba16f68bbcaa6ea92fe8e505209c86d7392857a765b78aaaa5f445134f47",
+        "png_bytes": 109,
+        "base64_bytes": 148
+      }
+    ]
+  },
+  "uniform_source_rate_limit": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "tensor",
+    "target_timestamps": [
+      0.0,
+      0.06451612903225806,
+      0.12903225806451613,
+      0.1935483870967742,
+      0.25806451612903225,
+      0.3225806451612903,
+      0.3870967741935484,
+      0.45161290322580644,
+      0.5161290322580645,
+      0.5806451612903226,
+      0.6451612903225806,
+      0.7096774193548387,
+      0.7741935483870968,
+      0.8387096774193549,
+      0.9032258064516129,
+      0.967741935483871,
+      1.032258064516129,
+      1.096774193548387,
+      1.1612903225806452,
+      1.2258064516129032,
+      1.2903225806451613,
+      1.3548387096774193,
+      1.4193548387096775,
+      1.4838709677419355,
+      1.5483870967741935,
+      1.6129032258064515,
+      1.6774193548387097,
+      1.7419354838709677,
+      1.8064516129032258,
+      1.8709677419354838,
+      1.935483870967742,
+      2.0
+    ],
+    "requested_target_count": 60,
+    "requested_fps": 30.0,
+    "frame_allowance": 32,
+    "unique_count": 8,
+    "effective_fps": 4.0,
+    "budget_reduced": true,
+    "duplicate_reductions": 24,
+    "encoded_bytes": 614,
+    "base64_bytes": 824,
+    "wire_bytes": 2872,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "022e336e794145910e9c15799539b717a8cb30975a19b8c7a71c43d57fa10f27",
+        "png_bytes": 71,
+        "base64_bytes": 96
+      },
+      {
+        "timestamp": 0.25,
+        "identity": [
+          0,
+          1
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "58f9773f658033aa67aeac228091ab00a7d9852f93d5ce41468c45082c7db61e",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.5,
+        "identity": [
+          0,
+          2
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "8657e4357b671cbb3565dd73c7852fcf6513449b55dab32536ede962b5d23d19",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.75,
+        "identity": [
+          0,
+          3
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "0b3ead95f9f88d76bcc58c2e74e0ed8cd46d74dddf6d59b600df0c84dcb4b772",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 1.0,
+        "identity": [
+          0,
+          4
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "41cd4c37fd328079a73214925d1bf5218135fbd8c55c8edb51c3b1297ba1233d",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 1.25,
+        "identity": [
+          0,
+          5
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "dd498022f1eed3375c229f0057233a52a1737f6fecbf62925e633c193404b245",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 1.5,
+        "identity": [
+          0,
+          6
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "1bf99895c4d2b96dc85c4f962ece1ab835cd55d7d2b27a52f1864bfd9b09e759",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 1.75,
+        "identity": [
+          0,
+          7
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "fad584fec027d2d9ab53e6eddb1273be0df287409886842df1a0e0e201ec0f1c",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      }
+    ]
+  },
+  "rational_source_rate": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "tensor",
+    "target_timestamps": [
+      0.0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1.0
+    ],
+    "requested_target_count": 11,
+    "requested_fps": 10.0,
+    "frame_allowance": 32,
+    "unique_count": 11,
+    "effective_fps": 10.98901098901099,
+    "budget_reduced": false,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 846,
+    "base64_bytes": 1136,
+    "wire_bytes": 3952,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          0
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "022e336e794145910e9c15799539b717a8cb30975a19b8c7a71c43d57fa10f27",
+        "png_bytes": 71,
+        "base64_bytes": 96
+      },
+      {
+        "timestamp": 0.08341666666666667,
+        "identity": [
+          0,
+          2
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "0496b5a24477eea138796ffbd2fbf25207406087843ab5aee02f3f91c1abdfc4",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.20854166666666665,
+        "identity": [
+          0,
+          5
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "bb55f69dcfda5f66070b6570235fc24b932f3c5e5a600b429e5f4e95d48494ae",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.2919583333333333,
+        "identity": [
+          0,
+          7
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "189355a9ae41fe89062bcbbf89ba05e2eb228064f7d7cf5b3a70cc771e47ada9",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.4170833333333333,
+        "identity": [
+          0,
+          10
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "f671d50213e8a639047c7adb68675b186500b9dedaecb96cc2728684d6bb7ea0",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.5005,
+        "identity": [
+          0,
+          12
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "2ff47884d28ad35e899cee6e0524b565b37f33555c8ceb681465ca752031ea34",
+        "png_bytes": 77,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.5839166666666666,
+        "identity": [
+          0,
+          14
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "89e551bf0267516eea942436d6dbbc9acfc1a336694aae440a0ea6774a97cf45",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.7090416666666667,
+        "identity": [
+          0,
+          17
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "2d07d8b6490858d349b57cdd998f63ec56f070be1b0ff96b06b3a9a7e5e5d52d",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.7924583333333334,
+        "identity": [
+          0,
+          19
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "40722d3ce9ff3e5e4ed99035969087069fa20de5a921ba223607777c18fcd48a",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.9175833333333333,
+        "identity": [
+          0,
+          22
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "1e2f50d415240b801a19511e5cec416e4c51dd13cccc48289630fe48ddfdcb4a",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      },
+      {
+        "timestamp": 0.9592916666666667,
+        "identity": [
+          0,
+          23
+        ],
+        "original": [
+          12,
+          8
+        ],
+        "transmitted": [
+          12,
+          8
+        ],
+        "png_sha256": "fad584fec027d2d9ab53e6eddb1273be0df287409886842df1a0e0e201ec0f1c",
+        "png_bytes": 78,
+        "base64_bytes": 104
+      }
+    ]
+  },
+  "rotation_crop_audio": {
+    "matches_pre_correction_baseline": true,
+    "repetitions_match": true,
+    "source_kind": "file",
+    "target_timestamps": [
+      0.0,
+      1.0
+    ],
+    "requested_target_count": 2,
+    "requested_fps": 2.0,
+    "frame_allowance": 3,
+    "unique_count": 2,
+    "effective_fps": 2.0,
+    "budget_reduced": false,
+    "duplicate_reductions": 0,
+    "encoded_bytes": 326,
+    "base64_bytes": 436,
+    "wire_bytes": 948,
+    "frames": [
+      {
+        "timestamp": 0.0,
+        "identity": [
+          0,
+          8192,
+          1,
+          16384
+        ],
+        "original": [
+          16,
+          20
+        ],
+        "transmitted": [
+          16,
+          20
+        ],
+        "png_sha256": "783a5ca3d183c6d271508a9a167c2175537e4a8474e9906c424c3e012b84bbf4",
+        "png_bytes": 164,
+        "base64_bytes": 220
+      },
+      {
+        "timestamp": 0.5,
+        "identity": [
+          0,
+          16384,
+          1,
+          16384
+        ],
+        "original": [
+          16,
+          20
+        ],
+        "transmitted": [
+          16,
+          20
+        ],
+        "png_sha256": "0945fadfefed9b09426e0ae43b3dcc1c12abd4bbdec8ff9f7cde90e3ea4808ad",
+        "png_bytes": 162,
+        "base64_bytes": 216
+      }
+    ]
+  }
+}

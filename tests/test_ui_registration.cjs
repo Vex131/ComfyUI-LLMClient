@@ -61,6 +61,21 @@ test("production dispatcher installs Debug Config migration and schema-default r
     assert.equal(info.widgets_values_named.live_stats_interval, 1);
 });
 
+test("Video Config receives only generic connected-widget support without changing Generate", () => {
+    const features = [], calls = [], registered = [];
+    loadUI({ app: { registerExtension: e => features.push(e.nodeCreated ? {
+        name: e.name, nodeCreated: node => calls.push([node.comfyClass, e.name]),
+    } : e) }, api: {} });
+    registerNodeLayouts({ registerExtension: e => registered.push(e) }, features);
+    const video = { comfyClass: "LLMVideoConfig" };
+    const dispatcher = registered.find(e => e.name === "LLMClient.NodeLayouts");
+    dispatcher.nodeCreated(video);
+    dispatcher.nodeCreated(video);
+    assert.deepEqual(calls, [["LLMVideoConfig", "LLMClient.ConnectedText"]]);
+    assert.deepEqual(NODE_FEATURES.LLMGenerate, ["ConnectedText", "JsonControls",
+        "ReasoningModes", "Sessions", "GenerateLayout", "ExecutionStatus"]);
+});
+
 test("composed hooks retain receiver, native result, before/after ordering and error propagation", () => {
     const calls = [];
     const node = { onConfigure(arg) { assert.equal(this, node); calls.push(`native ${arg}`); return 42; } };

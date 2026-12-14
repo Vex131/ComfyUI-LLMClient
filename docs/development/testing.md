@@ -7,6 +7,23 @@ opt-in.
 
 ## Local developer checks
 
+Phase 1 video configuration/preparation is qualified independently of provider
+inference. Use the installed ComfyUI interpreter (which supplies PyAV and torch):
+
+```text
+host-python -m unittest tests.test_video_config tests.test_video_sampling tests.test_video_preparation -v
+host-python tests/qualify_video_host_config.py
+host-python tests/qualify_video_regressions.py
+```
+
+`host-python` denotes that interpreter, not a command installed by the extension.
+Permanent results belong under
+`docs/development/video-support/evidence/phase-01/`. Offline schema validation is
+separate from installed-host browser acceptance. New backend nodes require the
+user-confirmed restart gate; never stop or restart ComfyUI automatically.
+Generate has no VIDEO socket in Phase 1, and none of these checks needs real LLM
+inference.
+
 Monitoring isolation adds `tests/test_monitoring_options.py`,
 `tests/test_monitoring_benchmarks.py` and
 `tests/test_monitoring_live_benchmark.py`. Run the complete suites after the

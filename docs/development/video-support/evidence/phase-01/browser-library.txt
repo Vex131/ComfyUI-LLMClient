@@ -1,0 +1,153 @@
+- generic [ref=f1e1]:
+  - main [ref=f1e3]:
+    - generic [ref=f1e4]:
+      - generic "Progress Bar by rgthree. right-click for rgthree menu." [ref=f1e6]: Idle
+      - generic [ref=f1e9]:
+        - text: .. .. .. ▼ ▼
+        - generic:
+          - generic [ref=f1e11]:
+            - tablist [ref=f1e14]:
+              - tab "Unsaved Workflow" [ref=f1e16] [cursor=pointer]
+              - tab "Unsaved Workflow (2)" [ref=f1e21] [cursor=pointer]
+              - tab "Unsaved Workflow (3)" [ref=f1e26] [cursor=pointer]
+              - tab "Unsaved Workflow (4)" [ref=f1e31] [cursor=pointer]
+              - tab "Unsaved Workflow (5)" [ref=f1e36] [cursor=pointer]
+              - tab "Unsaved Workflow (6)" [selected] [ref=f1e41] [cursor=pointer]
+            - button "Create a new blank workflow" [ref=f1e45] [cursor=pointer]:
+              - generic [ref=f1e46]: 
+            - button "Login" [ref=f1e48] [cursor=pointer]
+          - generic:
+            - generic:
+              - navigation [ref=f1e51]:
+                - generic [ref=f1e52]:
+                  - generic [ref=f1e53]:
+                    - button "Menu" [ref=f1e54] [cursor=pointer]
+                    - button "Assets (a)" [ref=f1e57] [cursor=pointer]
+                    - button "Node Library (n)" [ref=f1e61] [cursor=pointer]
+                    - button "Model Library (m)" [ref=f1e65] [cursor=pointer]
+                    - button "Workflows (w)" [ref=f1e69] [cursor=pointer]
+                    - button "Apps" [ref=f1e73] [cursor=pointer]
+                    - button "NodesMap" [ref=f1e77] [cursor=pointer]:
+                      - generic [ref=f1e78]: 
+                    - button "Templates" [ref=f1e82] [cursor=pointer]
+                  - generic [ref=f1e86]:
+                    - button "Help Center" [ref=f1e87] [cursor=pointer]:
+                      - generic [ref=f1e88]: 
+                    - button "Toggle Bottom Panel" [ref=f1e91] [cursor=pointer]
+                    - button "Keyboard Shortcuts (Ctrl + Shift + k)" [ref=f1e95] [cursor=pointer]
+                    - button "Settings (Ctrl + ,)" [ref=f1e99] [cursor=pointer]
+              - generic:
+                - generic:
+                  - complementary "Sidebar" [ref=f1e103]:
+                    - generic [ref=f1e105]:
+                      - generic [ref=f1e106]:
+                        - generic [ref=f1e107]:
+                          - generic "Nodes" [ref=f1e109]
+                          - button "Close sidebar" [ref=f1e111] [cursor=pointer]
+                        - tablist [ref=f1e114]:
+                          - tab "All nodes" [selected] [ref=f1e115] [cursor=pointer]
+                        - generic [ref=f1e116]:
+                          - generic [ref=f1e119]:
+                            - button "Clear" [ref=f1e463] [cursor=pointer]
+                            - combobox "Search Nodes..." [active] [ref=f1e120]: LLM Video Config
+                          - generic [ref=f1e121]:
+                            - button "Filter" [ref=f1e122] [cursor=pointer]
+                            - button "Sort" [ref=f1e124] [cursor=pointer]
+                      - tabpanel "All nodes" [ref=f1e129]:
+                        - generic [ref=f1e130]:
+                          - heading "Bookmarked" [level=3] [ref=f1e131]
+                          - generic [ref=f1e132]: No bookmarks yet
+                          - generic [ref=f1e225]:
+                            - heading "Extensions" [level=3] [ref=f1e226]
+                            - tree [ref=f1e227]:
+                              - generic [ref=f1e228]:
+                                - treeitem "LLM Client" [expanded] [level=1] [ref=f1e465] [cursor=pointer]
+                                - treeitem "LLM Video Config Bookmark" [level=2] [ref=f1e469] [cursor=pointer]:
+                                  - generic [ref=f1e471]: LLM Video Config
+                                  - button "Bookmark" [ref=f1e473]:
+                                    - generic [ref=f1e474]: 
+                  - separator [ref=f1e345]
+                  - generic:
+                    - generic:
+                      - generic:
+                        - generic:
+                          - generic:
+                            - generic:
+                              - group "Workflow actions" [ref=f1e346]:
+                                - generic [ref=f1e347]:
+                                  - button "Enter app mode" [ref=f1e349] [cursor=pointer]:
+                                    - generic: App
+                                  - button "Graph mode, workflow actions" [ref=f1e353] [cursor=pointer]:
+                                    - generic [ref=f1e355]: Graph
+                              - text: 
+                          - generic [ref=f1e358]:
+                            - generic [ref=f1e359]:
+                              - generic [ref=f1e361]:
+                                - generic [ref=f1e362]:
+                                  - button "rgthree-comfy" [ref=f1e363] [cursor=pointer]
+                                  - button "󰃀" [ref=f1e372] [cursor=pointer]
+                                - generic [ref=f1e375]:
+                                  - generic "10%" [ref=f1e475]: CPU
+                                  - 'generic "75% - 48.21 GB / 63.76 GB Max: 48.21 GB" [ref=f1e476]':
+                                    - generic [ref=f1e382]: RAM
+                                    - generic [ref=f1e383]: 75%
+                                  - 'generic "0: NVIDIA GeForce RTX 5080 - 73°" [ref=f1e477]':
+                                    - generic [ref=f1e387]: Temp 0
+                                    - generic [ref=f1e388]: 73°
+                                  - 'generic "0: NVIDIA GeForce RTX 5080 - 93% - 14.91 GB / 15.92 GB Max: 14.91 GB" [ref=f1e391]':
+                                    - generic [ref=f1e392]: VRAM 0
+                                    - generic [ref=f1e393]: 93%
+                                  - 'generic "0: NVIDIA GeForce RTX 5080 - 100%" [ref=f1e396]':
+                                    - generic [ref=f1e397]: GPU 0
+                                    - generic [ref=f1e398]: 100%
+                                - generic [ref=f1e401]:
+                                  - button "ComfyUI Manager" [ref=f1e402] [cursor=pointer]:
+                                    - generic [ref=f1e403]: 󰐱
+                                    - generic [ref=f1e404]: Manager
+                                  - button "Show favorite custom node list" [ref=f1e405] [cursor=pointer]:
+                                    - generic [ref=f1e406]: 󰓎
+                                  - button "Unload Models" [ref=f1e407] [cursor=pointer]:
+                                    - generic [ref=f1e408]: 󱦢
+                                  - button "Free model and node cache" [ref=f1e409] [cursor=pointer]:
+                                    - generic [ref=f1e410]: 󱦡
+                                  - button "Share" [ref=f1e411] [cursor=pointer]:
+                                    - generic [ref=f1e412]: 󰒖
+                                - generic: 󰋹
+                              - generic [ref=f1e415]:
+                                - generic [ref=f1e416]: .. .. ..
+                                - generic [ref=f1e419]:
+                                  - generic "Batch Count" [ref=f1e420]:
+                                    - generic [ref=f1e421]:
+                                      - textbox "Batch Count" [ref=f1e422]: "1"
+                                      - generic [ref=f1e423]:
+                                        - button "Increment" [ref=f1e424] [cursor=pointer]
+                                        - button "Decrement" [disabled]
+                                  - button "Run" [ref=f1e425] [cursor=pointer]
+                                  - button "Run options" [ref=f1e427] [cursor=pointer]
+                                - button "Cancel current run" [disabled]
+                                - button "0 active Expand job queue" [ref=f1e428] [cursor=pointer]:
+                                  - generic [ref=f1e429]: 0 active
+                                  - generic [ref=f1e430]: Expand job queue
+                              - button "Deploy to Comfy API" [ref=f1e431] [cursor=pointer]
+                              - button "Toggle properties panel" [ref=f1e434] [cursor=pointer]
+                            - status
+                    - generic:
+                      - toolbar "Canvas Toolbar" [ref=f1e436]:
+                        - button "Canvas Mode" [ref=f1e437] [cursor=pointer]
+                        - button "Fit View (.)" [ref=f1e443] [cursor=pointer]
+                        - button "Zoom Controls" [ref=f1e445] [cursor=pointer]:
+                          - generic [ref=f1e446]: 48%
+                        - button "Show Minimap (ALT + SHIFT + M)" [ref=f1e450] [cursor=pointer]
+                        - button "Hide Links" [ref=f1e452] [cursor=pointer]
+                      - text: 
+    - generic [ref=f1e455]:
+      - status "Notification"
+      - alert "Notification"
+    - generic:
+      - status [ref=f1e456]
+      - status [ref=f1e457]
+      - status [ref=f1e458]
+    - text: 
+  - text: ×
+  - button [aria-hidden]
+  - button [aria-hidden]

@@ -1,0 +1,39 @@
+{
+  "beforeUndo": 8,
+  "afterUndo": 5,
+  "afterRedo": 8,
+  "videoValues": [
+    [
+      "auto",
+      "uniform",
+      3,
+      8,
+      512,
+      0,
+      -1,
+      true
+    ],
+    [
+      "auto",
+      "uniform",
+      3,
+      8,
+      512,
+      0,
+      -1,
+      true
+    ],
+    [
+      "auto",
+      "uniform",
+      3,
+      8,
+      512,
+      0,
+      -1,
+      true
+    ]
+  ],
+  "typedLinks": 3,
+  "pass": true
+}

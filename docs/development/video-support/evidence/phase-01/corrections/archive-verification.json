@@ -1,0 +1,12 @@
+{
+  "archive": "C:\\Users\\ahmed\\AppData\\Local\\Temp\\opencode\\phase-01-corrections-review.zip",
+  "all_manifest_entries_match": true,
+  "all_final_regression_source_hashes_match": true,
+  "required_screenshots": [
+    "docs/development/video-support/evidence/phase-01/browser-config-sharing.png",
+    "docs/development/video-support/evidence/phase-01/browser-default-widgets.png",
+    "docs/development/video-support/evidence/phase-01/browser-library.png"
+  ],
+  "missing_screenshots": 0,
+  "policy": "Git-listed working-tree source including untracked nonignored files; original PNG exclusion with exact three permanent evidence exceptions"
+}

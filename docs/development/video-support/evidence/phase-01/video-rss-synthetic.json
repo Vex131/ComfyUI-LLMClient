@@ -1,0 +1,566 @@
+{
+  "method": "isolated process, psutil RSS sampled every 2ms during prepare_video",
+  "limitations": "Synthetic expanded tensor inputs; FFV1 90s/300s files are low-FPS and low-detail; trim/crop and composed files are tiny. Sampled RSS can miss brief peaks. Source ceiling and retained candidate cap do not bound codec-internal native buffers. No provider inference.",
+  "python": "3.13.7 (tags/v3.13.7:bcee1c3, Aug 14 2025, 14:15:11) [MSC v.1944 64 bit (AMD64)]",
+  "results": [
+    {
+      "case": "short",
+      "baseline_rss": 720461824,
+      "observed_peak_rss": 723177472,
+      "peak_additional_rss": 2715648,
+      "duration_seconds": 4.0,
+      "seconds": 0.018460499995853752,
+      "source_kind": "tensor",
+      "dimensions": [
+        320,
+        180
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          320,
+          180
+        ]
+      ],
+      "requested_target_count": 8,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        3.5
+      ],
+      "metadata_seconds": 9.089999366551638e-05,
+      "probe_seconds": 9.089999366551638e-05,
+      "probe_frames": 0,
+      "decode_seconds": 0.00010779994772747159,
+      "resize_encode_seconds": 0.01770679996116087,
+      "max_retained_raw_frames": 0,
+      "max_retained_raw_bytes": 0,
+      "decoded_frames": 8,
+      "decoded_pixels": 460800,
+      "selected_frames": 7,
+      "png_bytes": 4242,
+      "base64_bytes": 5656,
+      "wire_bytes": 7448
+    },
+    {
+      "case": "90s",
+      "baseline_rss": 718712832,
+      "observed_peak_rss": 721248256,
+      "peak_additional_rss": 2535424,
+      "duration_seconds": 90.0,
+      "seconds": 0.04675639999913983,
+      "source_kind": "tensor",
+      "dimensions": [
+        320,
+        180
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          320,
+          180
+        ]
+      ],
+      "requested_target_count": 180,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        89.5
+      ],
+      "metadata_seconds": 0.00010380000458098948,
+      "probe_seconds": 0.00010380000458098948,
+      "probe_frames": 0,
+      "decode_seconds": 0.000982899742666632,
+      "resize_encode_seconds": 0.043240100058028474,
+      "max_retained_raw_frames": 0,
+      "max_retained_raw_bytes": 0,
+      "decoded_frames": 180,
+      "decoded_pixels": 10368000,
+      "selected_frames": 32,
+      "png_bytes": 19392,
+      "base64_bytes": 25856,
+      "wire_bytes": 34048
+    },
+    {
+      "case": "long-720p",
+      "baseline_rss": 729882624,
+      "observed_peak_rss": 745127936,
+      "peak_additional_rss": 15245312,
+      "duration_seconds": 300.0,
+      "seconds": 0.8567054999875836,
+      "source_kind": "tensor",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 600,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        299.5
+      ],
+      "metadata_seconds": 9.450002107769251e-05,
+      "probe_seconds": 9.450002107769251e-05,
+      "probe_frames": 0,
+      "decode_seconds": 0.003042800264665857,
+      "resize_encode_seconds": 0.8477287999703549,
+      "max_retained_raw_frames": 0,
+      "max_retained_raw_bytes": 0,
+      "decoded_frames": 600,
+      "decoded_pixels": 552960000,
+      "selected_frames": 32,
+      "png_bytes": 63232,
+      "base64_bytes": 84352,
+      "wire_bytes": 92544
+    },
+    {
+      "case": "1080p",
+      "baseline_rss": 744263680,
+      "observed_peak_rss": 774483968,
+      "peak_additional_rss": 30220288,
+      "duration_seconds": 4.0,
+      "seconds": 0.3510856000066269,
+      "source_kind": "tensor",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 8,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        3.5
+      ],
+      "metadata_seconds": 8.940001134760678e-05,
+      "probe_seconds": 8.940001134760678e-05,
+      "probe_frames": 0,
+      "decode_seconds": 0.00014709998504258692,
+      "resize_encode_seconds": 0.35015780001413077,
+      "max_retained_raw_frames": 0,
+      "max_retained_raw_bytes": 0,
+      "decoded_frames": 8,
+      "decoded_pixels": 16588800,
+      "selected_frames": 7,
+      "png_bytes": 13832,
+      "base64_bytes": 18452,
+      "wire_bytes": 20244
+    },
+    {
+      "case": "4k",
+      "baseline_rss": 819281920,
+      "observed_peak_rss": 929308672,
+      "peak_additional_rss": 110026752,
+      "duration_seconds": 2.0,
+      "seconds": 0.5087789999961387,
+      "source_kind": "tensor",
+      "dimensions": [
+        3840,
+        2160
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 4,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        1.5
+      ],
+      "metadata_seconds": 8.510000770911574e-05,
+      "probe_seconds": 8.510000770911574e-05,
+      "probe_frames": 0,
+      "decode_seconds": 6.650001159869134e-05,
+      "resize_encode_seconds": 0.5082305000105407,
+      "max_retained_raw_frames": 0,
+      "max_retained_raw_bytes": 0,
+      "decoded_frames": 4,
+      "decoded_pixels": 33177600,
+      "selected_frames": 3,
+      "png_bytes": 5928,
+      "base64_bytes": 7908,
+      "wire_bytes": 8676
+    },
+    {
+      "case": "high-detail",
+      "baseline_rss": 726478848,
+      "observed_peak_rss": 743763968,
+      "peak_additional_rss": 17285120,
+      "duration_seconds": 4.0,
+      "seconds": 0.4682423999765888,
+      "source_kind": "tensor",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 8,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        3.5
+      ],
+      "metadata_seconds": 8.170001092366874e-05,
+      "probe_seconds": 8.170001092366874e-05,
+      "probe_frames": 0,
+      "decode_seconds": 0.00014760010526515543,
+      "resize_encode_seconds": 0.4673524999525398,
+      "max_retained_raw_frames": 0,
+      "max_retained_raw_bytes": 0,
+      "decoded_frames": 8,
+      "decoded_pixels": 7372800,
+      "selected_frames": 7,
+      "png_bytes": 6745760,
+      "base64_bytes": 8994356,
+      "wire_bytes": 8996148
+    },
+    {
+      "case": "file-720p",
+      "baseline_rss": 726425600,
+      "observed_peak_rss": 734621696,
+      "peak_additional_rss": 8196096,
+      "duration_seconds": 2.0,
+      "seconds": 0.041686999989906326,
+      "source_kind": "file",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 4,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        1.5
+      ],
+      "metadata_seconds": 0.001587400009157136,
+      "probe_seconds": 0.001587400009157136,
+      "probe_frames": 0,
+      "decode_seconds": 0.017111900000600144,
+      "resize_encode_seconds": 0.0222123000130523,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 7372800,
+      "decoded_frames": 4,
+      "decoded_pixels": 3686400,
+      "selected_frames": 3,
+      "png_bytes": 4999,
+      "base64_bytes": 6668,
+      "wire_bytes": 7436
+    },
+    {
+      "case": "file-short-720p",
+      "baseline_rss": 725921792,
+      "observed_peak_rss": 738422784,
+      "peak_additional_rss": 12500992,
+      "duration_seconds": 20.0,
+      "seconds": 0.7715649000019766,
+      "source_kind": "file",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 40,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        19.75
+      ],
+      "metadata_seconds": 0.0014949000033084303,
+      "probe_seconds": 0.0014949000033084303,
+      "probe_frames": 0,
+      "decode_seconds": 0.49239630010561086,
+      "resize_encode_seconds": 0.26728920004097745,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 7372800,
+      "decoded_frames": 80,
+      "decoded_pixels": 73728000,
+      "selected_frames": 32,
+      "png_bytes": 58598,
+      "base64_bytes": 78152,
+      "wire_bytes": 86344
+    },
+    {
+      "case": "file-1080p",
+      "baseline_rss": 725340160,
+      "observed_peak_rss": 744714240,
+      "peak_additional_rss": 19374080,
+      "duration_seconds": 2.0,
+      "seconds": 0.07321260002208874,
+      "source_kind": "file",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 4,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        1.5
+      ],
+      "metadata_seconds": 0.001568000006955117,
+      "probe_seconds": 0.001568000006955117,
+      "probe_frames": 0,
+      "decode_seconds": 0.03838890002225526,
+      "resize_encode_seconds": 0.032459700014442205,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 16588800,
+      "decoded_frames": 4,
+      "decoded_pixels": 8294400,
+      "selected_frames": 3,
+      "png_bytes": 4999,
+      "base64_bytes": 6668,
+      "wire_bytes": 7436
+    },
+    {
+      "case": "file-4k",
+      "baseline_rss": 726163456,
+      "observed_peak_rss": 799535104,
+      "peak_additional_rss": 73371648,
+      "duration_seconds": 2.0,
+      "seconds": 0.35071339999558404,
+      "source_kind": "file",
+      "dimensions": [
+        3840,
+        2160
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 4,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        1.5
+      ],
+      "metadata_seconds": 0.002646900014951825,
+      "probe_seconds": 0.002646900014951825,
+      "probe_frames": 0,
+      "decode_seconds": 0.25754399999277666,
+      "resize_encode_seconds": 0.08814669999992475,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 66355200,
+      "decoded_frames": 4,
+      "decoded_pixels": 33177600,
+      "selected_frames": 3,
+      "png_bytes": 4999,
+      "base64_bytes": 6668,
+      "wire_bytes": 7436
+    },
+    {
+      "case": "file-90s-720p",
+      "baseline_rss": 726425600,
+      "observed_peak_rss": 738979840,
+      "peak_additional_rss": 12554240,
+      "duration_seconds": 90.0,
+      "seconds": 0.8566625000094064,
+      "source_kind": "file",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 180,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        89.0
+      ],
+      "metadata_seconds": 0.001158699975349009,
+      "probe_seconds": 0.001158699975349009,
+      "probe_frames": 0,
+      "decode_seconds": 0.5665499000169802,
+      "resize_encode_seconds": 0.2783344999770634,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 7372800,
+      "decoded_frames": 90,
+      "decoded_pixels": 82944000,
+      "selected_frames": 32,
+      "png_bytes": 58598,
+      "base64_bytes": 78152,
+      "wire_bytes": 86344
+    },
+    {
+      "case": "file-300s-720p",
+      "baseline_rss": 726454272,
+      "observed_peak_rss": 739008512,
+      "peak_additional_rss": 12554240,
+      "duration_seconds": 300.0,
+      "seconds": 1.17993280000519,
+      "source_kind": "file",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          768,
+          432
+        ]
+      ],
+      "requested_target_count": 600,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        298.0
+      ],
+      "metadata_seconds": 0.001335100008873269,
+      "probe_seconds": 0.001335100008873269,
+      "probe_frames": 0,
+      "decode_seconds": 0.897992299956968,
+      "resize_encode_seconds": 0.26940879999892786,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 7372800,
+      "decoded_frames": 150,
+      "decoded_pixels": 138240000,
+      "selected_frames": 32,
+      "png_bytes": 58598,
+      "base64_bytes": 78152,
+      "wire_bytes": 86344
+    },
+    {
+      "case": "high-detail-byte-failure",
+      "baseline_rss": 725979136,
+      "observed_peak_rss": 738861056,
+      "peak_additional_rss": 12881920,
+      "seconds": 0.08139360000495799,
+      "expected_failure": "Encoded video exceeds the available wire-byte budget; reduce frames or resolution",
+      "available_bytes": 100
+    },
+    {
+      "case": "trim-crop",
+      "baseline_rss": 715972608,
+      "observed_peak_rss": 723632128,
+      "peak_additional_rss": 7659520,
+      "duration_seconds": 1.0,
+      "seconds": 0.025520200026221573,
+      "source_kind": "file",
+      "dimensions": [
+        32,
+        24
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          16,
+          12
+        ]
+      ],
+      "requested_target_count": 2,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        0.5
+      ],
+      "metadata_seconds": 0.0008110000053420663,
+      "probe_seconds": 0.0008110000053420663,
+      "probe_frames": 0,
+      "decode_seconds": 0.0009879000135697424,
+      "resize_encode_seconds": 0.018206300010206178,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 6144,
+      "decoded_frames": 4,
+      "decoded_pixels": 3072,
+      "selected_frames": 2,
+      "png_bytes": 166,
+      "base64_bytes": 224,
+      "wire_bytes": 736
+    },
+    {
+      "case": "composed",
+      "baseline_rss": 716058624,
+      "observed_peak_rss": 728702976,
+      "peak_additional_rss": 12644352,
+      "duration_seconds": 3.0,
+      "seconds": 0.05911920001381077,
+      "source_kind": "composed",
+      "dimensions": [
+        32,
+        24
+      ],
+      "requested_fps": 2.0,
+      "transmitted_dimensions": [
+        [
+          16,
+          12
+        ],
+        [
+          32,
+          24
+        ]
+      ],
+      "requested_target_count": 6,
+      "frame_allowance": 32,
+      "timestamp_range": [
+        0.0,
+        2.5
+      ],
+      "metadata_seconds": 0.0019838000007439405,
+      "probe_seconds": 0.0019838000007439405,
+      "probe_frames": 0,
+      "decode_seconds": 0.002841000008629635,
+      "resize_encode_seconds": 0.040179999923566356,
+      "max_retained_raw_frames": 2,
+      "max_retained_raw_bytes": 6144,
+      "decoded_frames": 8,
+      "decoded_pixels": 6144,
+      "selected_frames": 5,
+      "png_bytes": 467,
+      "base64_bytes": 632,
+      "wire_bytes": 1912
+    }
+  ]
+}

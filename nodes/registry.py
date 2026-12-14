@@ -11,6 +11,7 @@ from .rag import LoadDocuments, LLMRagConfig
 from .unload import LLMUnload
 from .text_preview import LLMTextPreview
 from .debug_config import LLMDebugConfig
+from .video_config import LLMVideoConfig
 
 
 NODE_CLASSES = (
@@ -27,6 +28,7 @@ NODE_CLASSES = (
     ComfyFreeModels,
     LLMTextPreview,
     LLMDebugConfig,
+    LLMVideoConfig,
 )
 
 

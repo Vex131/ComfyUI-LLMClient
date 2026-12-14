@@ -1,0 +1,170 @@
+{
+  "duplicate": {
+    "id": "6",
+    "values": [
+      "auto",
+      "uniform",
+      3,
+      8,
+      512,
+      0,
+      -1,
+      true
+    ],
+    "outputType": "LLM_VIDEO_CONFIG"
+  },
+  "copyPaste": {
+    "before": 6,
+    "after": 8,
+    "pasted": [
+      {
+        "type": "LLMVideoConfig",
+        "widgets": [
+          {
+            "name": "mode",
+            "value": "auto"
+          },
+          {
+            "name": "sampling",
+            "value": "uniform"
+          },
+          {
+            "name": "sample_fps",
+            "value": 3
+          },
+          {
+            "name": "max_frames",
+            "value": 8
+          },
+          {
+            "name": "max_resolution",
+            "value": 512
+          },
+          {
+            "name": "start_time",
+            "value": 0
+          },
+          {
+            "name": "end_time",
+            "value": -1
+          },
+          {
+            "name": "frame_timestamps",
+            "value": true
+          }
+        ],
+        "inputs": [
+          {
+            "name": "mode",
+            "type": "COMBO",
+            "link": null
+          },
+          {
+            "name": "sampling",
+            "type": "COMBO",
+            "link": null
+          },
+          {
+            "name": "sample_fps",
+            "type": "FLOAT",
+            "link": null
+          },
+          {
+            "name": "max_frames",
+            "type": "INT",
+            "link": null
+          },
+          {
+            "name": "max_resolution",
+            "type": "INT",
+            "link": null
+          },
+          {
+            "name": "start_time",
+            "type": "FLOAT",
+            "link": null
+          },
+          {
+            "name": "end_time",
+            "type": "FLOAT",
+            "link": null
+          },
+          {
+            "name": "frame_timestamps",
+            "type": "BOOLEAN",
+            "link": null
+          }
+        ],
+        "outputs": [
+          {
+            "name": "video_config",
+            "type": "LLM_VIDEO_CONFIG"
+          }
+        ]
+      },
+      {
+        "type": "LLMModelConfig",
+        "widgets": [
+          {
+            "name": "temperature",
+            "value": 0.42
+          },
+          {
+            "name": "top_p",
+            "value": 0.91
+          },
+          {
+            "name": "top_k",
+            "value": 17
+          },
+          {
+            "name": "max_output_tokens",
+            "value": 1024
+          },
+          {
+            "name": "timeout_seconds",
+            "value": 123
+          }
+        ],
+        "inputs": [
+          {
+            "name": "video_config",
+            "type": "LLM_VIDEO_CONFIG",
+            "link": 5
+          },
+          {
+            "name": "temperature",
+            "type": "FLOAT",
+            "link": null
+          },
+          {
+            "name": "top_p",
+            "type": "FLOAT",
+            "link": null
+          },
+          {
+            "name": "top_k",
+            "type": "INT",
+            "link": null
+          },
+          {
+            "name": "timeout_seconds",
+            "type": "INT",
+            "link": null
+          },
+          {
+            "name": "max_output_tokens",
+            "type": "INT",
+            "link": null
+          }
+        ],
+        "outputs": [
+          {
+            "name": "model_config",
+            "type": "LLM_MODEL_CONFIG"
+          }
+        ]
+      }
+    ]
+  }
+}

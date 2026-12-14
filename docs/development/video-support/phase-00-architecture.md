@@ -6,6 +6,53 @@ Scope: establish the implementation contract for video support before any
 public node interface or generation behaviour changes. No code in this
 repository was modified by this phase.
 
+## Independent-review amendments — Phase 1 governing contract
+
+The following corrections result from independent Phase 0 review. They supersede
+conflicting initial statements below; the original findings and evidence remain
+as the historical audit, not as implementation guarantees.
+
+- **R-001 (resource safety).** Phase 1 transmitted edges are limited to **4096**
+  pixels, default **768**. Separate source-width/height, decoded-pixel,
+  retained-raw-byte and decoder-work limits are mandatory. A transmitted-edge
+  limit alone does not protect against oversized source frames. Resize early
+  where practical, avoid float32 conversion of PyAV frames, retain only bounded
+  selection candidates and promptly encode selected frames. Enforce encoded
+  budgets incrementally, explicitly including `4 * ceil(PNG_bytes / 3)` Base64
+  expansion and representation overhead. The earlier ≈54 MB calculation is
+  aggregate resized RGB data, **not** a certified preparation-memory bound.
+  Measure process-level peak additional working memory during Phase 1, including
+  native decoder allocations.
+- **R-002 (fixed-FPS truthfulness).** Exact spacing describes the requested
+  target grid, not necessarily the selected source PTS. Use rational grid
+  arithmetic, include targets strictly before the exclusive segment end, choose
+  nearest eligible existing frames with earlier-frame ties, keep the first
+  occurrence of a repeated source selection, and return chronological unique
+  frames without interpolation or duplication. Uniform endpoint targets select
+  eligible frames before the exclusive end. Report target positions, actual
+  logical timestamps, unique count, duplicate reductions and effective density
+  separately. Phase 1 tests must qualify these rules against real media.
+- **R-003 (logical timeline and pre-roll).** Necessary bounded keyframe pre-roll
+  and codec reordering may decode out-of-segment frames. Such frames must never
+  be selected, retained as prepared frames, or transmitted. Preserve upstream
+  trims, display-coordinate crops, rotation, composed offsets and nonzero PTS
+  origins. Check interruption during metadata inspection, bounded duration
+  discovery and discarded-frame decoding. Do not call unrestricted host
+  metadata fallbacks.
+- **R-004 (effective budgets before selection).** Preparation accepts external
+  effective frame and Base64/wire-equivalent byte allowances. Frame allowance is
+  the minimum of configured max_frames, 32, and caller allowance; zero fails
+  before decoding. Uniform redistributes the reduced count over the complete
+  segment **before** selection. Fixed-FPS rejects a target grid exceeding the
+  allowance; it never silently reduces density, switches mode or truncates.
+  Phase 2 calculates remaining reference-image/provider/transport allowances;
+  Phase 1 implements and independently qualifies this interface.
+
+Additionally, Phase 1 resolves the section 4.7 risks immediately: defensively
+validate/copy nested video settings at execution boundaries and exclude only
+`video_config` from structural continuation signatures. Provider parameters
+remain unchanged. Generate receives no new input until Phase 2.
+
 ## 1. Method
 
 - Audited the installed ComfyUI host directly: `comfy_api` VIDEO type

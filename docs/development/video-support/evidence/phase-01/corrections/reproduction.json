@@ -1,0 +1,14 @@
+{
+  "before": {
+    "tests": 1,
+    "failures": 1,
+    "errors": 0,
+    "successful": false
+  },
+  "after": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "successful": true
+  }
+}

@@ -1,0 +1,15 @@
+test_actual_decoder_chunk_boundary_lifetime (tests.test_video_preparation.VideoPreparationTests.test_actual_decoder_chunk_boundary_lifetime) ... FAIL
+
+======================================================================
+FAIL: test_actual_decoder_chunk_boundary_lifetime (tests.test_video_preparation.VideoPreparationTests.test_actual_decoder_chunk_boundary_lifetime)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\ahmed\Documents\ComfyUI-LLMClient\tests\test_video_preparation.py", line 126, in test_actual_decoder_chunk_boundary_lifetime
+    self.assertEqual(max(count for _, count in observed), 2, observed)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 3 != 2 : [('A0', 1), ('A1', 2), ('B0', 3), ('B1', 3), ('B2', 3)]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+FAILED (failures=1)

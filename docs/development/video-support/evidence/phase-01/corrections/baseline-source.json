@@ -1,0 +1,8 @@
+{
+  "origin": "Actual original review ZIP; byte hashes match historical final regression gate",
+  "source_sha256": {
+    "services/video.py": "1de235386614dace493029a8c58dc18aef3d1b56ad9a43d7b624f3da012a794e",
+    "services/video_sampling.py": "fac9883fcf87392b2f95920099e5a508e8a4634fa440e35ccaafca72fdd6ff91",
+    "services/video_config.py": "c3e9043b951a673b1db09a92407a594b5ebc4b410f7d3ae218cce81da3d0e776"
+  }
+}

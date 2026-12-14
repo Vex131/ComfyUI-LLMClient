@@ -1,0 +1,100 @@
+{
+  "checked_source_files": 210,
+  "source_hashes_match_final_regression_gate": true,
+  "evidence_json_parses": true,
+  "evidence_not_git_ignored": true,
+  "files": {
+    "browser-config-sharing.png": {
+      "bytes": 52236,
+      "sha256": "b0bfb0a64fdb5c8517571cd6ff3f907ffd4f5e66634de7341bcc18152c17df9f"
+    },
+    "browser-copy-duplicate.json": {
+      "bytes": 3436,
+      "sha256": "ba4b3aac11004bebf8b003019b695519b90d868612aceb1b90f62e3d89103091"
+    },
+    "browser-default-widgets.png": {
+      "bytes": 105168,
+      "sha256": "11ca03fe4d60be046e9e9f4ca8d3393d8dd384b48e83e744d8495c13a0174710"
+    },
+    "browser-initial.json": {
+      "bytes": 3465,
+      "sha256": "87c61b8cbc3454b6d7fe9f04699fc7cb55f7100a8c7e8df8ffa59074bfa27918"
+    },
+    "browser-legacy-connected-widget.json": {
+      "bytes": 569,
+      "sha256": "4416d768b85fb2744e0096393091962af5c3750d0681e6af015263420418df56"
+    },
+    "browser-legacy-model.json": {
+      "bytes": 1341,
+      "sha256": "966a3ed2f91777b355ca2e6c687044031143860d0feb6904afe226ef59a0cfec"
+    },
+    "browser-library.png": {
+      "bytes": 54722,
+      "sha256": "fa200d3f88356271446ac84dc79e8b19d294cb20acb29e743a78e5390b07b550"
+    },
+    "browser-library.txt": {
+      "bytes": 9338,
+      "sha256": "6ab20a9990980fb7461accbb13b2effb7c88c044ae3421a6a332247ba2d537a6"
+    },
+    "browser-page-reload.json": {
+      "bytes": 3322,
+      "sha256": "311d35add335345ba3fc1946d8aa869b634b83f13693528a0266deeda5607c0f"
+    },
+    "browser-undo-redo.json": {
+      "bytes": 424,
+      "sha256": "7b188ed738bae5077fc11ce6d616665a3f9125f7e0a62e8fc27532a475a56e71"
+    },
+    "browser-workflow-roundtrip.json": {
+      "bytes": 21624,
+      "sha256": "2218ddeb1f85833956f789ba39d9e1ffd9a68408b9085548cbcccb31ac0eb17b"
+    },
+    "host-compatibility.json": {
+      "bytes": 5942,
+      "sha256": "5d12435aa06bef7c28bfe3f9ae3b8fe81657bd01a244194367229c8d63c53152"
+    },
+    "independent-review.md": {
+      "bytes": 3249,
+      "sha256": "ea5c86586185178fd5f2583ee830644a706bcd88c1f0ef322b4091756f1db12b"
+    },
+    "README.md": {
+      "bytes": 3088,
+      "sha256": "888b9cfd41671628fefa9e7712c56bea3f171762186536cc34fa2c79e5f0a157"
+    },
+    "registration-summary.json": {
+      "bytes": 1286,
+      "sha256": "1b4e647830f789d42a3e7aea421c2545384236329ecacba2d014540d4349a8c4"
+    },
+    "registration.json": {
+      "bytes": 11454,
+      "sha256": "89dd5105bf14a0cec251aa11f136e65473772fc930789f6ac212d1a8f40e4e8a"
+    },
+    "regression-frontend.txt": {
+      "bytes": 27189,
+      "sha256": "5e243816a297fc4b03ca45b398d504e89ade3ade13a149b77d481d92a698eede"
+    },
+    "regression-python.txt": {
+      "bytes": 131614,
+      "sha256": "7ffaf12bf92fd606351f9b02ad9ca6476d12fb70a0e920a494b61edf61e353b9"
+    },
+    "regressions.json": {
+      "bytes": 23020,
+      "sha256": "55bcb4ff768116b36d8bb222ea35adee0180b43567e3d41740f18ef80f871986"
+    },
+    "verify_evidence.py": {
+      "bytes": 1712,
+      "sha256": "d15c87ba5d7d146778562cc01a3456c66fa4287a7a19ebee44eed56a00f6a8bb"
+    },
+    "video-determinism.json": {
+      "bytes": 9030,
+      "sha256": "d9b34b4c8d919c6a2696ab29b47838481fc26258758dc176e66781d360604c1e"
+    },
+    "video-resource-notes.md": {
+      "bytes": 1907,
+      "sha256": "d1bbdd57959f3c7fdd18c59b5efc2e689a30d5eb0f789e485c9b68ab4a2371f8"
+    },
+    "video-rss-synthetic.json": {
+      "bytes": 15602,
+      "sha256": "47eabe0620838dda50604729f584ea9a311697fc7df29b9cbca1bc177c273cdd"
+    }
+  }
+}
