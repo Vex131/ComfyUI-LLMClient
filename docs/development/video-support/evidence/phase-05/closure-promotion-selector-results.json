@@ -1,0 +1,160 @@
+{
+  "prompt_id": "6f83d8de-6c4b-4ee5-8ab4-ca8280262fbb",
+  "status": {
+    "status_str": "success",
+    "completed": true,
+    "messages": [
+      [
+        "execution_start",
+        {
+          "prompt_id": "6f83d8de-6c4b-4ee5-8ab4-ca8280262fbb",
+          "timestamp": 1797345158190
+        }
+      ],
+      [
+        "execution_cached",
+        {
+          "nodes": [
+            "1",
+            "2"
+          ],
+          "prompt_id": "6f83d8de-6c4b-4ee5-8ab4-ca8280262fbb",
+          "timestamp": 1797345158200
+        }
+      ],
+      [
+        "execution_success",
+        {
+          "prompt_id": "6f83d8de-6c4b-4ee5-8ab4-ca8280262fbb",
+          "timestamp": 1797345162235
+        }
+      ]
+    ]
+  },
+  "selectors": [
+    {
+      "id": "3",
+      "label": "",
+      "memory": false
+    },
+    {
+      "id": "4",
+      "label": "2026-12-15T14:30:38.016Z",
+      "memory": true
+    },
+    {
+      "id": "5",
+      "label": "Inherited: 2026-12-15T14:30:38.016Z (read-only)",
+      "memory": false
+    }
+  ],
+  "outputs": {
+    "2": {
+      "images": [
+        {
+          "filename": "llm-phase05-closure-owned-20261215-promotion.mkv",
+          "subfolder": "",
+          "type": "input",
+          "metadata": {
+            "kind": "video",
+            "width": 320,
+            "height": 240,
+            "duration": 6,
+            "fps": 2
+          }
+        }
+      ],
+      "animated": [
+        true
+      ]
+    },
+    "3": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": false,
+          "created_at": 1797345158.202711,
+          "inherited": false
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "4": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": true,
+          "created_at": 1797345038.0161407,
+          "inherited": false
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "5": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": true,
+          "created_at": 1797345038.0161407,
+          "inherited": true
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "6": {
+      "llm_text_preview": [
+        {
+          "text": "ACK",
+          "codepoints": 3,
+          "lines": 1,
+          "bytes": 3,
+          "truncated": false
+        }
+      ]
+    },
+    "7": {
+      "llm_text_preview": [
+        {
+          "text": "ACK",
+          "codepoints": 3,
+          "lines": 1,
+          "bytes": 3,
+          "truncated": false
+        }
+      ]
+    },
+    "8": {
+      "llm_text_preview": [
+        {
+          "text": "First: red circle. Last: green triangle.",
+          "codepoints": 40,
+          "lines": 1,
+          "bytes": 40,
+          "truncated": false
+        }
+      ]
+    }
+  },
+  "identityPreserved": true
+}

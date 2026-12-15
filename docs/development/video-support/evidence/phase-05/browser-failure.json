@@ -1,0 +1,10 @@
+{
+  "terminal": "error",
+  "error": "Native video is not supported; select sampled_frames or auto.\n",
+  "outputs": [],
+  "offHeight": [
+    400,
+    -4
+  ],
+  "noSessionOutput": true
+}

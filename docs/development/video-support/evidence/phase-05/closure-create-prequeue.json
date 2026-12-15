@@ -1,0 +1,123 @@
+{
+  "label": "persistent-create-and-inherit",
+  "graph": {
+    "1": {
+      "inputs": {
+        "base_url": "http://100.84.76.75:18086/v1",
+        "model": "qwen4-35b-a3b-ud-q6_k_xl-ple-bf16",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      },
+      "class_type": "LLMProvider",
+      "_meta": {
+        "title": "LLM Provider",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "2": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned persistent creation. Inspect the sampled video but reply only ACK. Do not name any shapes or colors.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": true,
+        "sessions": "[redacted owned-A]",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ],
+        "video": [
+          "4",
+          0
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "3": {
+      "inputs": {
+        "text": [
+          "2",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "4": {
+      "inputs": {
+        "file": "llm-phase05-closure-owned-20261215.mkv",
+        "video-preview": ""
+      },
+      "class_type": "LoadVideo",
+      "_meta": {
+        "title": "Load Video",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.6"
+      }
+    },
+    "5": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned inherited visual follow-up. Without a new video input, identify the first and last geometric shapes and their colors from the earlier sampled video. Be brief.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": true,
+        "sessions": "[redacted owned-B]",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ],
+        "session": [
+          "2",
+          2
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "6": {
+      "inputs": {
+        "text": [
+          "5",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    }
+  },
+  "identities": {
+    "2": "owned-A",
+    "5": "owned-B"
+  }
+}

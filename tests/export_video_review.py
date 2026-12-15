@@ -39,7 +39,11 @@ def selected(name, screenshots):
     if not safe_relative(name):
         return False
     path = PurePosixPath(name)
-    if name == "generate-repo-zip.bat":
+    if name == "generate-repo-zip.bat" or name in {
+        f"phase-{number:02d}-review.verification.json" for number in range(2, 6)
+    }:
+        # Detached generated receipts are outputs, not runtime/source inputs.
+        # Including the root receipt makes the next export self-referential.
         return False
     if name in screenshots:
         return path.suffix.lower() == ".png"
@@ -55,10 +59,10 @@ def selected(name, screenshots):
 
 
 def manifests(root, phase="phase-02"):
-    if phase not in ("phase-02", "phase-03", "phase-04"):
+    if phase not in ("phase-02", "phase-03", "phase-04", "phase-05"):
         raise ValueError("Unsupported review phase.")
     required, screenshots = {}, set(PHASE1_PNG)
-    phases = ("phase-01", "phase-02", "phase-03", "phase-04")[:int(phase[-2:])]
+    phases = ("phase-01", "phase-02", "phase-03", "phase-04", "phase-05")[:int(phase[-2:])]
     for current in phases:
         prefix = f"{EVIDENCE}/{current}"
         manifest_name = prefix + "/integrity.json"
@@ -70,7 +74,7 @@ def manifests(root, phase="phase-02"):
             required[prefix + "/" + name] = record["sha256"]
         if current != "phase-01":
             enrolled = manifest["required_screenshots"]
-            investigation = (current == phase == "phase-04"
+            investigation = (current == "phase-04"
                              and manifest.get("scope") == "investigation-only"
                              and manifest.get("status") == "blocked-at-investigation")
             if not enrolled and not investigation:
@@ -102,7 +106,7 @@ def export(root, destination, phase="phase-02"):
     missing = set(required) - set(names)
     if missing:
         raise ValueError("Required evidence/source excluded or Git-ignored: " + ", ".join(sorted(missing)))
-    if phase == "phase-04":
+    if phase in ("phase-04", "phase-05"):
         # Import lazily: the inventory helper reuses this module's selection
         # policy. New source paths are significant, not just changed old hashes.
         sys.path.insert(0, str(ROOT))
@@ -110,6 +114,21 @@ def export(root, destination, phase="phase-02"):
         manifest = json.loads((root / EVIDENCE / phase / "integrity.json").read_text(encoding="utf-8"))
         if fingerprints(root) != manifest["source_inventory_sha256"]:
             raise ValueError("Source inventory or content differs from final manifest.")
+        if phase == "phase-05":
+            from tests.verify_video_final_evidence import DOCUMENTS, REQUIRED, SCREENSHOTS
+            examples = {name for name in names if name.startswith("examples/video/") and name.endswith(".json")}
+            if (manifest.get("scope") != "sampled-frame-only"
+                    or manifest.get("status") not in ("qualified", "partial")):
+                raise ValueError("Invalid final qualification scope or status.")
+            if any(manifest["source_sha256"].get(name) != digest
+                   for name, digest in manifest["source_inventory_sha256"].items()):
+                raise ValueError("Final manifest omits or changes source inventory hashes.")
+            if not examples or not (set(DOCUMENTS) | examples) <= manifest["source_sha256"].keys():
+                raise ValueError("Final manifest omits required documents or examples.")
+            if not set(REQUIRED) <= manifest["files"].keys():
+                raise ValueError("Final manifest omits required evidence.")
+            if not set(SCREENSHOTS) <= set(manifest["required_screenshots"]):
+                raise ValueError("Final manifest omits required screenshots.")
     # Validate before writing; a failed validation must not replace a good ZIP.
     for name, digest in required.items():
         if hashlib.sha256((root / name).read_bytes()).hexdigest() != digest:
@@ -125,6 +144,8 @@ def export(root, destination, phase="phase-02"):
             for name, digest in required.items():
                 if hashlib.sha256(archive.read(name)).hexdigest() != digest:
                     raise ValueError("Archived integrity mismatch: " + name)
+            member_sha256 = {name: hashlib.sha256(archive.read(name)).hexdigest()
+                             for name in archive.namelist()}
             actual_png = {name for name in archive.namelist() if name.lower().endswith(".png")}
             if actual_png != screenshots:
                 raise ValueError("Unexpected/missing PNG archive entries.")
@@ -137,11 +158,14 @@ def export(root, destination, phase="phase-02"):
         "archive_bytes": destination.stat().st_size,
         "members": len(names), "verified_manifest_entries": len(required),
         "screenshots": sorted(screenshots),
+        "member_sha256": member_sha256,
+        "examples": sorted(name for name in names if name.startswith("examples/video/") and name.endswith(".json")),
+        "example_count": sum(name.startswith("examples/video/") and name.endswith(".json") for name in names),
         "all_required_hashes_match": True,
         "phase": phase,
         "policy": "Git-listed nonignored source/document allowlist; all other formats excluded except exact manifested permanent browser PNGs",
     }
-    if phase == "phase-04":
+    if phase in ("phase-04", "phase-05"):
         manifest = json.loads((root / EVIDENCE / phase / "integrity.json").read_text(encoding="utf-8"))
         report.update(scope=manifest.get("scope"), qualification_status=manifest.get("status"))
     return report
@@ -149,7 +173,7 @@ def export(root, destination, phase="phase-02"):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("phase-02", "phase-03", "phase-04"), default="phase-02")
+    parser.add_argument("--phase", choices=("phase-02", "phase-03", "phase-04", "phase-05"), default="phase-02")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     output = args.output or Path(os.environ["LOCALAPPDATA"]) / ("Temp/opencode/" + args.phase + "-review.zip")

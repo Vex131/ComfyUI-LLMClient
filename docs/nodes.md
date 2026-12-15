@@ -26,7 +26,7 @@ frames to image-capable models; no native video or audio transport is supported.
 
 | Setting | Default | Range / meaning |
 | --- | --- | --- |
-| `mode` | auto | auto, sampled_frames, native; native preparation fails until qualified in Phase 4 |
+| `mode` | auto | auto, sampled_frames, native; auto resolves to sampled frames; explicit native fails until qualified |
 | `sampling` | uniform | uniform or fixed_fps |
 | `sample_fps` | 2.0 | 0.1–30; requested density, not interpolation |
 | `max_frames` | 32 | 1–32; upper limit, not a guaranteed count |
@@ -35,10 +35,16 @@ frames to image-capable models; no native video or audio transport is supported.
 | `end_time` | -1.0 | Exclusive logical end, greater than start; -1 means video end |
 | `frame_timestamps` | true | Logical timestamp labels before frames; internal timestamps are always preserved |
 
-Uniform sampling preserves complete-segment coverage when limited by the effective
-frame budget. Fixed-FPS preserves its requested target grid and rejects insufficient
-budgets. Both select only existing unique eligible frames; actual timestamps and
-density may differ from the requested grid.
+Desired targets are `ceil(segment_duration * sample_fps)`. Uniform sampling
+reduces the grid to the effective frame budget while preserving complete-segment
+coverage; fixed-FPS preserves its requested grid and rejects insufficient budgets.
+Both select only existing unique eligible frames, without interpolation; actual
+timestamps and density may differ from the requested grid. Reference images and
+sampled frames share a 32-current-turn attachment allowance (a configured mixed
+allowance or reliable provider limit may reduce it further). Lower output
+resolution does not reduce sequential source decode work. See the
+[sampled-frame video guide](video-support.md) for all settings, source/resource
+ceilings, session behavior, privacy and troubleshooting.
 
 ### LLM Generate
 

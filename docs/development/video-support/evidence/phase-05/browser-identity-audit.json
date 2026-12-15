@@ -1,0 +1,40 @@
+{
+  "original_and_reopen": [
+    [
+      {
+        "node": "3",
+        "memory": true,
+        "selection_present": true,
+        "selection_sha256": "44898aa9c52fa48fca075ff8ff64c0968c09f955908c09e2ee593531747a21c6",
+        "inherited": true,
+        "has_video": true
+      },
+      {
+        "node": "6",
+        "memory": false,
+        "selection_present": false,
+        "selection_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "inherited": false,
+        "has_video": false
+      },
+      {
+        "node": "7",
+        "memory": true,
+        "selection_present": true,
+        "selection_sha256": "a9fb1b4e910184ec444416eeaa1bcb53031e8246185d07b1b3f5d608c34f955b",
+        "inherited": true,
+        "has_video": false
+      }
+    ],
+    [
+      {
+        "node": "3",
+        "memory": true,
+        "selection_present": true,
+        "selection_sha256": "f101368de5a15663afc5177bbee163492501bb2c651e2cb74d03571255b3d57c",
+        "inherited": false,
+        "has_video": false
+      }
+    ]
+  ]
+}

@@ -61,6 +61,12 @@ perform RAG. Retrieved passages, like direct file text, are sent to the
 generation provider. See [Files and RAG](docs/files-and-rag.md) and
 [Multiple images](docs/multiple-images.md).
 
+Connect **Load Video** or **Create Video** to Generate's VIDEO input for
+sampled-frame visual understanding. The default uniform sampler covers the
+selected segment within the shared frame allowance; it does not send the
+original video or audio. See the [sampled-frame video guide](docs/video-support.md)
+for settings, limits, sessions and troubleshooting.
+
 ## Structured output and configuration
 
 Generate defaults to `output_format=text`; JSON mode supports a connectable

@@ -1,0 +1,520 @@
+[
+  {
+    "name": "*basic - ComfyUI",
+    "nodes": 5,
+    "links": 4,
+    "integrity": true,
+    "generate": [
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      }
+    ]
+  },
+  {
+    "name": "*custom-sampling - ComfyUI",
+    "nodes": 8,
+    "links": 9,
+    "integrity": true,
+    "generate": [
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      },
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      }
+    ]
+  },
+  {
+    "name": "*reference-structured - ComfyUI",
+    "nodes": 6,
+    "links": 5,
+    "integrity": true,
+    "generate": [
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      }
+    ]
+  },
+  {
+    "name": "*review-refine - ComfyUI",
+    "nodes": 8,
+    "links": 9,
+    "integrity": true,
+    "generate": [
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      },
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      },
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      }
+    ]
+  },
+  {
+    "name": "*persistent - ComfyUI",
+    "nodes": 7,
+    "links": 7,
+    "integrity": true,
+    "generate": [
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "47ab445f8bd1ee394500e0aaca39f3d4:c5799c1b60197609f623c4afd23dfef7",
+        "live": true
+      },
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "e19dafacb90a700c812dcfbfb0e93fd7:7a4f26e9decce70c7666c09bbd6a57ae",
+        "live": true
+      }
+    ]
+  },
+  {
+    "name": "*agent - ComfyUI",
+    "nodes": 6,
+    "links": 5,
+    "integrity": true,
+    "generate": [
+      {
+        "inputs": [
+          "model",
+          "model_config",
+          "agent_config",
+          "context_management",
+          "image",
+          "files",
+          "system_prompt_input",
+          "prompt_input",
+          "session",
+          "debug",
+          "video",
+          "system_prompt",
+          "prompt",
+          "reasoning_effort",
+          "seed",
+          "image_labels",
+          "output_format",
+          "json_schema",
+          "json_enforcement",
+          "json_retries",
+          "memory",
+          "sessions",
+          "live_stats"
+        ],
+        "outputs": [
+          [
+            "output",
+            "STRING"
+          ],
+          [
+            "reasoning",
+            "STRING"
+          ],
+          [
+            "session",
+            "STRING"
+          ],
+          [
+            "stats",
+            "STRING"
+          ]
+        ],
+        "session": "",
+        "live": true
+      }
+    ]
+  }
+]

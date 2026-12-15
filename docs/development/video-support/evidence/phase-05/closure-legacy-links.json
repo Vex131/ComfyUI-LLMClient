@@ -1,0 +1,122 @@
+{
+  "expected": {
+    "seed": 123456,
+    "temperature": 0.42,
+    "model": [
+      0.42,
+      0.91,
+      17,
+      1024,
+      123
+    ],
+    "savedSeedSlot": 13
+  },
+  "seedSlot": 13,
+  "seedLink": {
+    "id": 3,
+    "type": "INT",
+    "origin_id": "4",
+    "origin_slot": 0,
+    "target_id": "3",
+    "target_slot": 13
+  },
+  "temperatureLink": {
+    "id": 4,
+    "type": "FLOAT",
+    "origin_id": "5",
+    "origin_slot": 0,
+    "target_id": "2",
+    "target_slot": 1
+  },
+  "modelValues": [
+    {
+      "name": "temperature",
+      "value": 0.42
+    },
+    {
+      "name": "top_p",
+      "value": 0.91
+    },
+    {
+      "name": "top_k",
+      "value": 17
+    },
+    {
+      "name": "max_output_tokens",
+      "value": 1024
+    },
+    {
+      "name": "timeout_seconds",
+      "value": 123
+    }
+  ],
+  "videoSockets": 1,
+  "outputs": [
+    "output",
+    "reasoning",
+    "session",
+    "stats"
+  ],
+  "apiGraph": {
+    "1": {
+      "inputs": {
+        "mode": "auto",
+        "sampling": "uniform",
+        "sample_fps": 3,
+        "max_frames": 32,
+        "max_resolution": 768,
+        "start_time": 0,
+        "end_time": -1,
+        "frame_timestamps": true
+      },
+      "class_type": "LLMVideoConfig",
+      "_meta": {
+        "title": "LLM Video Config",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "2": {
+      "inputs": {
+        "temperature": 0.42,
+        "top_p": 0.91,
+        "top_k": 17,
+        "max_output_tokens": 1024,
+        "timeout_seconds": 123
+      },
+      "class_type": "LLMModelConfig",
+      "_meta": {
+        "title": "LLM Model Config",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "3": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure compatibility only - NEVER QUEUE",
+        "reasoning_effort": "default",
+        "seed": 123456,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "live_stats": true,
+        "model_config": [
+          "2",
+          0
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    }
+  },
+  "queued": false
+}

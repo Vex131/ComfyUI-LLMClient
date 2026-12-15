@@ -1,0 +1,231 @@
+{
+  "queueRunning": 0,
+  "queuePending": 0,
+  "registered": true,
+  "inputs": {
+    "required": {
+      "model": [
+        "LLM_PROVIDER",
+        {}
+      ],
+      "system_prompt": [
+        "STRING",
+        {
+          "default": "",
+          "socketless": true,
+          "multiline": true
+        }
+      ],
+      "prompt": [
+        "STRING",
+        {
+          "default": "",
+          "socketless": true,
+          "multiline": true
+        }
+      ],
+      "reasoning_effort": [
+        "STRING",
+        {
+          "tooltip": "Default leaves reasoning effort to the provider; custom provider values are accepted.",
+          "default": "default",
+          "multiline": false
+        }
+      ],
+      "seed": [
+        "INT",
+        {
+          "advanced": true,
+          "default": -1,
+          "min": -1,
+          "max": 2147483647,
+          "control_after_generate": true
+        }
+      ],
+      "image_labels": [
+        "BOOLEAN",
+        {
+          "tooltip": "Label images in multi-image batches as Image 1, Image 2, etc.",
+          "default": true
+        }
+      ],
+      "output_format": [
+        "COMBO",
+        {
+          "default": "text",
+          "multiselect": false,
+          "options": [
+            "text",
+            "json"
+          ]
+        }
+      ],
+      "json_schema": [
+        "STRING",
+        {
+          "default": "",
+          "multiline": true
+        }
+      ],
+      "json_enforcement": [
+        "COMBO",
+        {
+          "default": "auto",
+          "multiselect": false,
+          "options": [
+            "auto",
+            "native",
+            "local"
+          ]
+        }
+      ],
+      "json_retries": [
+        "INT",
+        {
+          "default": 1,
+          "min": 0,
+          "max": 3
+        }
+      ],
+      "memory": [
+        "BOOLEAN",
+        {
+          "default": false
+        }
+      ],
+      "sessions": [
+        "STRING",
+        {
+          "advanced": true,
+          "default": "",
+          "multiline": false
+        }
+      ]
+    },
+    "optional": {
+      "model_config": [
+        "LLM_MODEL_CONFIG",
+        {}
+      ],
+      "agent_config": [
+        "LLM_AGENT_CONFIG",
+        {}
+      ],
+      "context_management": [
+        "LLM_CONTEXT_MANAGEMENT",
+        {}
+      ],
+      "image": [
+        "IMAGE",
+        {}
+      ],
+      "files": [
+        "LLM_DOCUMENTS",
+        {}
+      ],
+      "system_prompt_input": [
+        "STRING",
+        {
+          "display_name": "system_prompt",
+          "tooltip": "Connected system prompt overrides the local editor.",
+          "forceInput": true,
+          "multiline": false
+        }
+      ],
+      "prompt_input": [
+        "STRING",
+        {
+          "display_name": "prompt",
+          "tooltip": "Connected prompt overrides the local editor.",
+          "forceInput": true,
+          "multiline": false
+        }
+      ],
+      "session": [
+        "STRING",
+        {
+          "tooltip": "Inherit conversation history and session identity from another LLM Generate node.",
+          "forceInput": true,
+          "multiline": false
+        }
+      ],
+      "live_stats": [
+        "BOOLEAN",
+        {
+          "default": true,
+          "socketless": true
+        }
+      ],
+      "debug": [
+        "LLM_DEBUG_CONFIG",
+        {}
+      ],
+      "video": [
+        "VIDEO",
+        {}
+      ]
+    },
+    "hidden": {
+      "unique_id": [
+        "UNIQUE_ID"
+      ],
+      "prompt": [
+        "PROMPT"
+      ],
+      "dynprompt": [
+        "DYNPROMPT"
+      ],
+      "extra_pnginfo": [
+        "EXTRA_PNGINFO"
+      ]
+    }
+  },
+  "outputs": [
+    "output",
+    "reasoning",
+    "session",
+    "stats"
+  ],
+  "graphNodes": [
+    {
+      "id": "9",
+      "type": "SaveImage"
+    },
+    {
+      "id": "62",
+      "type": "CLIPLoader"
+    },
+    {
+      "id": "63",
+      "type": "VAELoader"
+    },
+    {
+      "id": "65",
+      "type": "VAEDecode"
+    },
+    {
+      "id": "66",
+      "type": "UNETLoader"
+    },
+    {
+      "id": "67",
+      "type": "CLIPTextEncode"
+    },
+    {
+      "id": "68",
+      "type": "EmptySD3LatentImage"
+    },
+    {
+      "id": "69",
+      "type": "ModelSamplingAuraFlow"
+    },
+    {
+      "id": "70",
+      "type": "KSampler"
+    },
+    {
+      "id": "71",
+      "type": "CLIPTextEncode"
+    }
+  ]
+}

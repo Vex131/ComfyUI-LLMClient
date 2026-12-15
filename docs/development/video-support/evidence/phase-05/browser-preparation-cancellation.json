@@ -1,0 +1,16 @@
+{
+  "terminal": "interrupted",
+  "cancelSent": true,
+  "cancelAt": [
+    {
+      "stage": "video",
+      "request": 0
+    }
+  ],
+  "historyStatus": "error",
+  "outputNodes": [],
+  "offHeightAfter": [
+    400,
+    -4
+  ]
+}

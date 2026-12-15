@@ -1,0 +1,96 @@
+{
+  "prompt_id": "73394b60-7f6d-4d34-bf9d-5dade432bf48",
+  "status": {
+    "status_str": "success",
+    "completed": true,
+    "messages": [
+      [
+        "execution_start",
+        {
+          "prompt_id": "73394b60-7f6d-4d34-bf9d-5dade432bf48",
+          "timestamp": 1797344927787
+        }
+      ],
+      [
+        "execution_cached",
+        {
+          "nodes": [
+            "1"
+          ],
+          "prompt_id": "73394b60-7f6d-4d34-bf9d-5dade432bf48",
+          "timestamp": 1797344927791
+        }
+      ],
+      [
+        "execution_success",
+        {
+          "prompt_id": "73394b60-7f6d-4d34-bf9d-5dade432bf48",
+          "timestamp": 1797344929594
+        }
+      ]
+    ]
+  },
+  "outputs": {
+    "2": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": true,
+          "created_at": 1797344876.2007365,
+          "inherited": false
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "3": {
+      "llm_text_preview": [
+        {
+          "text": "Blue square.",
+          "codepoints": 12,
+          "lines": 1,
+          "bytes": 12,
+          "truncated": false
+        }
+      ]
+    },
+    "5": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": true,
+          "created_at": 1797344876.2007365,
+          "inherited": true
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "6": {
+      "llm_text_preview": [
+        {
+          "text": "Red circle, blue square, green triangle.",
+          "codepoints": 40,
+          "lines": 1,
+          "bytes": 40,
+          "truncated": false
+        }
+      ]
+    }
+  },
+  "identityMatchesOriginal": true,
+  "noVideoInSubmittedGraph": true,
+  "selector": "Inherited: 2026-12-15T14:27:56.200Z (read-only)"
+}

@@ -1,0 +1,163 @@
+{
+  "ids": {
+    "a": "6",
+    "b": "3",
+    "c": "7"
+  },
+  "classes": [
+    "LLMProvider",
+    "LoadVideo",
+    "LLMGenerate",
+    "LLMTextPreview",
+    "LLMTextPreview",
+    "LLMGenerate",
+    "LLMGenerate",
+    "LLMTextPreview",
+    "LoadImage",
+    "GetVideoComponents",
+    "CreateVideo",
+    "LLMModelConfig",
+    "LLMAgentConfig"
+  ],
+  "connections": [
+    {
+      "id": "1",
+      "type": "LLMProvider",
+      "links": {}
+    },
+    {
+      "id": "2",
+      "type": "LoadVideo",
+      "links": {}
+    },
+    {
+      "id": "3",
+      "type": "LLMGenerate",
+      "links": {
+        "model": [
+          "1",
+          0
+        ],
+        "model_config": [
+          "12",
+          0
+        ],
+        "image": [
+          "9",
+          0
+        ],
+        "session": [
+          "6",
+          2
+        ],
+        "video": [
+          "11",
+          0
+        ]
+      }
+    },
+    {
+      "id": "4",
+      "type": "LLMTextPreview",
+      "links": {
+        "text": [
+          "3",
+          0
+        ]
+      }
+    },
+    {
+      "id": "5",
+      "type": "LLMTextPreview",
+      "links": {
+        "text": [
+          "3",
+          3
+        ]
+      }
+    },
+    {
+      "id": "6",
+      "type": "LLMGenerate",
+      "links": {
+        "model": [
+          "1",
+          0
+        ],
+        "model_config": [
+          "12",
+          0
+        ]
+      }
+    },
+    {
+      "id": "7",
+      "type": "LLMGenerate",
+      "links": {
+        "model": [
+          "1",
+          0
+        ],
+        "model_config": [
+          "12",
+          0
+        ],
+        "agent_config": [
+          "13",
+          0
+        ],
+        "session": [
+          "3",
+          2
+        ]
+      }
+    },
+    {
+      "id": "8",
+      "type": "LLMTextPreview",
+      "links": {
+        "text": [
+          "7",
+          0
+        ]
+      }
+    },
+    {
+      "id": "9",
+      "type": "LoadImage",
+      "links": {}
+    },
+    {
+      "id": "10",
+      "type": "GetVideoComponents",
+      "links": {
+        "video": [
+          "2",
+          0
+        ]
+      }
+    },
+    {
+      "id": "11",
+      "type": "CreateVideo",
+      "links": {
+        "images": [
+          "10",
+          0
+        ]
+      }
+    },
+    {
+      "id": "12",
+      "type": "LLMModelConfig",
+      "links": {}
+    },
+    {
+      "id": "13",
+      "type": "LLMAgentConfig",
+      "links": {}
+    }
+  ],
+  "onlyIntendedNodes": true,
+  "queued": false
+}

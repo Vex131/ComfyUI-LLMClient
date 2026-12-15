@@ -1,0 +1,37 @@
+{
+  "recorded_cases": 8,
+  "completed_successfully": 7,
+  "default_parent": "acknowledgment only; not scored as visual understanding",
+  "direct_followup": "Correct red circle and green triangle; content not in prompt or acknowledgment",
+  "persistent_reopen": "Correct blue square after original owned source deletion",
+  "exact_parent_request_prefix": true,
+  "inherited_preparations": 0,
+  "historical_image_encodes": 0,
+  "cache": {
+    "eligible_parent_input": 1127,
+    "input_tokens": 1152,
+    "input_token_source": "provider-reported",
+    "cached_input_tokens": 1128,
+    "new_input_tokens": 24,
+    "ttft_seconds": 0.1993232000095304,
+    "prompt_processing_ms": 166.8,
+    "total_seconds": 0.4119555000215769,
+    "evidence": "provider usage/timings; client monotonic timing",
+    "eligible_prefix_assessment": {
+      "outcome": "PASS",
+      "reason": "compatible_boundary_and_conservative_provider_usage_bound",
+      "eligible_cached_tokens_lower_bound": 1103,
+      "eligible_prefix_reuse_percent_lower_bound": 97.87045252883762
+    }
+  },
+  "agent_requests": 2,
+  "agent_preparations": 1,
+  "agent_semantics": "Correct ordered shapes; ungrounded black-border detail not accepted as source ground truth.",
+  "longer_semantics": "All three scenes, end 89s, explicit inability to infer between samples",
+  "reference_semantics": "Correct subject and observed times; incorrect assertion about unobserved interval retained, not accepted",
+  "structured_native_json": "Schema validation succeeded; chronological observed shapes/times and sampling limitations",
+  "structured_local_failure": "Model returned Markdown-fenced JSON (visible in repair request); strict validator correctly rejected. No session output.",
+  "repair_media_identity_equal": true,
+  "initial_runner_failure": "First local-JSON attempt stopped runner; four earlier results preserved. Failed-attempt request capture unavailable.",
+  "runtime_corrections": "none; model noncompliance is not fixed by weakening JSON validation"
+}

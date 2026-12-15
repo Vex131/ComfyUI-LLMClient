@@ -1,0 +1,165 @@
+{
+  "label": "temporary-promotion-inherited-history",
+  "graph": {
+    "1": {
+      "inputs": {
+        "base_url": "http://100.84.76.75:18086/v1",
+        "model": "qwen4-35b-a3b-ud-q6_k_xl-ple-bf16",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      },
+      "class_type": "LLMProvider",
+      "_meta": {
+        "title": "LLM Provider",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "2": {
+      "inputs": {
+        "file": "llm-phase05-closure-owned-20261215-promotion.mkv"
+      },
+      "class_type": "LoadVideo",
+      "_meta": {
+        "title": "Load Video",
+        "cnr_id": "comfy-core",
+        "ver": "0.45.6"
+      }
+    },
+    "3": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned temporary video. Inspect the sampled video but reply only ACK. Do not name shapes or colors.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ],
+        "video": [
+          "2",
+          0
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "4": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned promotion. Continue the inherited conversation but reply only ACK. Do not name shapes or colors.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": true,
+        "sessions": "[redacted other-owned]",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ],
+        "session": [
+          "3",
+          2
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "5": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned post-promotion inherited visual follow-up. No new VIDEO input. What are the first and last geometric shapes and their colors in the earlier sampled video? Be brief.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ],
+        "session": [
+          "4",
+          2
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "6": {
+      "inputs": {
+        "text": [
+          "3",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "7": {
+      "inputs": {
+        "text": [
+          "4",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "8": {
+      "inputs": {
+        "text": [
+          "5",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    }
+  },
+  "identities": {
+    "4": "other-owned"
+  }
+}

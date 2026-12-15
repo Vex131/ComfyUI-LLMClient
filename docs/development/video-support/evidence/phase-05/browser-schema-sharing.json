@@ -1,0 +1,136 @@
+{
+  "localSelectionRestored": false,
+  "localIdentityDistinctFromInherited": true,
+  "sessionLinkRestored": true,
+  "schema": {
+    "input": {
+      "required": {
+        "mode": [
+          "COMBO",
+          {
+            "tooltip": "Auto uses sampled frames for image-capable models. Native video transport is not supported.",
+            "default": "auto",
+            "multiselect": false,
+            "options": [
+              "auto",
+              "native",
+              "sampled_frames"
+            ]
+          }
+        ],
+        "sampling": [
+          "COMBO",
+          {
+            "tooltip": "Uniform preserves segment coverage within the frame budget. Fixed FPS rejects an insufficient budget.",
+            "default": "uniform",
+            "multiselect": false,
+            "options": [
+              "uniform",
+              "fixed_fps"
+            ]
+          }
+        ],
+        "sample_fps": [
+          "FLOAT",
+          {
+            "tooltip": "Requested sampling density, not interpolation. Only existing unique source frames are selected.",
+            "default": 2,
+            "min": 0.1,
+            "max": 30,
+            "step": 0.1
+          }
+        ],
+        "max_frames": [
+          "INT",
+          {
+            "tooltip": "Video-frame upper limit, not a guaranteed count. Reference images share the current-turn 32-attachment ceiling.",
+            "default": 32,
+            "min": 1,
+            "max": 32,
+            "step": 1
+          }
+        ],
+        "max_resolution": [
+          "INT",
+          {
+            "tooltip": "Longest transmitted frame edge in pixels. Aspect ratio is preserved; smaller frames are not upscaled.",
+            "default": 768,
+            "min": 64,
+            "max": 4096,
+            "step": 1
+          }
+        ],
+        "start_time": [
+          "FLOAT",
+          {
+            "tooltip": "Inclusive start in seconds on the VIDEO object's logical timeline, after upstream trims.",
+            "default": 0,
+            "min": 0,
+            "step": 0.1
+          }
+        ],
+        "end_time": [
+          "FLOAT",
+          {
+            "tooltip": "Exclusive end in logical seconds, greater than start_time. -1.0 means the end of the video.",
+            "default": -1,
+            "min": -1,
+            "step": 0.1
+          }
+        ],
+        "frame_timestamps": [
+          "BOOLEAN",
+          {
+            "tooltip": "Include logical timestamp text before each frame. Actual timestamps are always retained internally.",
+            "default": true
+          }
+        ]
+      }
+    },
+    "input_order": {
+      "required": [
+        "mode",
+        "sampling",
+        "sample_fps",
+        "max_frames",
+        "max_resolution",
+        "start_time",
+        "end_time",
+        "frame_timestamps"
+      ]
+    },
+    "is_input_list": false,
+    "output": [
+      "LLM_VIDEO_CONFIG"
+    ],
+    "output_is_list": [
+      false
+    ],
+    "output_name": [
+      "video_config"
+    ],
+    "output_tooltips": [
+      "Configuration only: connect to LLM Model Config. Connect the native VIDEO separately to Generate."
+    ],
+    "output_matchtypes": null,
+    "name": "LLMVideoConfig",
+    "display_name": "LLM Video Config",
+    "description": "",
+    "python_module": "custom_nodes.ComfyUI-LLMClient",
+    "category": "LLM Client",
+    "output_node": false,
+    "deprecated": false,
+    "experimental": false,
+    "dev_only": false,
+    "api_node": false,
+    "price_badge": null,
+    "search_aliases": null,
+    "essentials_category": null,
+    "has_intermediate_output": false
+  },
+  "sharing": {
+    "videoConfigLinks": 2,
+    "modelConfigLinks": 3
+  },
+  "identifiersOmitted": true
+}

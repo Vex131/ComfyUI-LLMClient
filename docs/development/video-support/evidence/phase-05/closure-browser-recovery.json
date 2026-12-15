@@ -1,0 +1,26 @@
+{
+  "original_error": "browserBackend.callTool: Target crashed",
+  "attempts": [
+    {"operation": "list", "result": "original unsaved localhost tab remained listed"},
+    {"operation": "new isolated about:blank", "context": "phase05-closure-20261215", "result": "Target crashed"},
+    {"operation": "new isolated about:blank after user reconnection", "context": "phase05-closure-reconnected", "result": "Target crashed"},
+    {"operation": "new isolated corrected host", "context": "phase05-closure-correct-host", "url": "http://100.84.76.75:8189/", "result": "Target crashed"},
+    {"operation": "read-only evaluation on existing tab", "result": {"url": "http://127.0.0.1:8189/", "title": "*Unsaved Workflow - ComfyUI", "readyState": "complete"}},
+    {"operation": "close only disposable MCP browser after question-tool authorization", "user_answer": "Yes, reset MCP browser", "result": "No open tabs"},
+    {"operation": "navigate fresh managed browser", "url": "http://100.84.76.75:8189/", "result": "ComfyUI loaded and qualification proceeded"}
+  ],
+  "memory_diagnostic": {
+    "method": "Get-CimInstance Win32_OperatingSystem",
+    "total_visible_kib": 66857252,
+    "free_physical_kib": 19092420,
+    "interpretation": "No system-wide memory exhaustion at diagnostic sampling; not a proof that earlier renderer memory pressure never occurred."
+  },
+  "connection_diagnostic": "Listing and page evaluation worked, so not a total MCP connection loss; new target/context creation failed before ComfyUI loaded.",
+  "configuration_observed": ["playwright-mcp", "--browser", "chrome", "--isolated"],
+  "frontend_console": "Initial missing user.css/templates/subgraphs resources and third-party warnings; no reproduction establishing these as crash cause. Qualification proceeded without extension repair.",
+  "root_cause_boundary": "Browser/MCP target state recovered by authorized isolated-browser reset; underlying renderer/backend crash cause not established.",
+  "no_speculative_llmclient_fix": true,
+  "normal_chrome_sessions_closed": false,
+  "persistent_chrome_config_changes": false,
+  "agent_service_restarts": false
+}

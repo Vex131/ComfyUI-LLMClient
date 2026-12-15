@@ -13,6 +13,14 @@ from tests.export_video_review import EVIDENCE, PHASE1_PNG, export, manifests, s
 
 
 class VideoReviewExportTests(unittest.TestCase):
+    def test_root_detached_review_receipts_are_not_source_inputs(self):
+        for number in range(2, 6):
+            name = f"phase-{number:02d}-review.verification.json"
+            self.assertFalse(selected(name, set()))
+            self.assertTrue(selected("docs/archive/" + name, set()))
+        self.assertTrue(selected("resources/review.verification.json", set()))
+        self.assertTrue(selected("phase-05-runtime.json", set()))
+
     def investigation_fixture(self, root):
         names = self.fixture(root)
         for phase in ("phase-03", "phase-04"):

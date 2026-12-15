@@ -1,0 +1,31 @@
+{
+  "command": "host-python -m unittest tests.test_video_final_failures tests.test_video_preparation tests.test_video_generation tests.test_timeouts tests.test_video_session_continuity -v",
+  "exit_code": 0,
+  "observational_log": "failure-regressions.txt",
+  "new_full_path_tests": [
+    "unsupported VIDEO implementation; invalid config; actual corrupt source bytes: zero provider POST",
+    "unusable duration injected at inspection boundary; HDR tensor: zero provider POST",
+    "fixed-FPS allowance rejection: zero provider POST",
+    "persistent preparation failure preserves file absence/bytes"
+  ],
+  "existing_reused_tests": {
+    "native_capability": "test_video_generation.test_file_frame_pixels_and_predecode_rejections; test_video_session_continuity.test_projected_history_vision_policy_direct_and_agent",
+    "byte_frame_budgets": "test_video_generation.test_fixed_fps_limit_and_known_content_byte_budget",
+    "context_recovery": "test_video_generation.test_overflow_compaction_reuses_current_frames; test_agent_overflow_retains_media_after_recovery",
+    "session_atomicity": "test_video_generation.test_oversized_video_session_does_not_change_persistent_file",
+    "timeout": "test_timeouts.test_streaming_total_timeout_for_chat_and_agent (existing text transport contract; not a fresh live timeout)",
+    "cancel": "test_video_generation.test_cancellation_during_preparation; test_video_preparation cleanup/lifetime tests"
+  },
+  "installed": [
+    "browser-failure.json: native rejection, no output",
+    "browser-preparation-cancellation.json: interrupted at video/request0, no output",
+    "browser-cancellation.json: interrupted at response/request1, no output"
+  ],
+  "limits": "Reduced/injected safety limits in existing boundary tests are test-only; actual scan ceilings exercised separately by test_video_final_boundaries.",
+  "limitations": [
+    "Duration test injects an empty inspected chunk sequence, not a malformed-container metadata certification.",
+    "Timeout is existing synthetic transport regression, not intentionally timing out the live provider.",
+    "No native API call, live corrupted-media submission or unrelated service interruption.",
+    "Terminal reporter and OFF semantics use existing regression suite plus owned browser observations, not new per-failure browser screenshots."
+  ]
+}

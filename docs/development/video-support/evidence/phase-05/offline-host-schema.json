@@ -1,0 +1,189 @@
+{
+  "inputs": [
+    {
+      "name": "model",
+      "type": "LLM_PROVIDER",
+      "optional": false
+    },
+    {
+      "name": "model_config",
+      "type": "LLM_MODEL_CONFIG",
+      "optional": true
+    },
+    {
+      "name": "agent_config",
+      "type": "LLM_AGENT_CONFIG",
+      "optional": true
+    },
+    {
+      "name": "context_management",
+      "type": "LLM_CONTEXT_MANAGEMENT",
+      "optional": true
+    },
+    {
+      "name": "system_prompt",
+      "type": "STRING",
+      "optional": false,
+      "default": "",
+      "socketless": true,
+      "multiline": true
+    },
+    {
+      "name": "prompt",
+      "type": "STRING",
+      "optional": false,
+      "default": "",
+      "socketless": true,
+      "multiline": true
+    },
+    {
+      "name": "image",
+      "type": "IMAGE",
+      "optional": true
+    },
+    {
+      "name": "files",
+      "type": "LLM_DOCUMENTS",
+      "optional": true
+    },
+    {
+      "name": "system_prompt_input",
+      "type": "STRING",
+      "display_name": "system_prompt",
+      "optional": true,
+      "tooltip": "Connected system prompt overrides the local editor.",
+      "forceInput": true,
+      "multiline": false
+    },
+    {
+      "name": "prompt_input",
+      "type": "STRING",
+      "display_name": "prompt",
+      "optional": true,
+      "tooltip": "Connected prompt overrides the local editor.",
+      "forceInput": true,
+      "multiline": false
+    },
+    {
+      "name": "session",
+      "type": "STRING",
+      "optional": true,
+      "tooltip": "Inherit conversation history and session identity from another LLM Generate node.",
+      "forceInput": true,
+      "multiline": false
+    },
+    {
+      "name": "reasoning_effort",
+      "type": "STRING",
+      "optional": false,
+      "tooltip": "Default leaves reasoning effort to the provider; custom provider values are accepted.",
+      "default": "default",
+      "multiline": false
+    },
+    {
+      "name": "seed",
+      "type": "INT",
+      "optional": false,
+      "advanced": true,
+      "default": -1,
+      "min": -1,
+      "max": 2147483647,
+      "control_after_generate": true
+    },
+    {
+      "name": "image_labels",
+      "type": "BOOLEAN",
+      "optional": false,
+      "tooltip": "Label images in multi-image batches as Image 1, Image 2, etc.",
+      "default": true
+    },
+    {
+      "name": "output_format",
+      "type": "COMBO",
+      "optional": false,
+      "default": "text",
+      "multiselect": false,
+      "options": [
+        "text",
+        "json"
+      ]
+    },
+    {
+      "name": "json_schema",
+      "type": "STRING",
+      "optional": false,
+      "default": "",
+      "multiline": true
+    },
+    {
+      "name": "json_enforcement",
+      "type": "COMBO",
+      "optional": false,
+      "default": "auto",
+      "multiselect": false,
+      "options": [
+        "auto",
+        "native",
+        "local"
+      ]
+    },
+    {
+      "name": "json_retries",
+      "type": "INT",
+      "optional": false,
+      "default": 1,
+      "min": 0,
+      "max": 3
+    },
+    {
+      "name": "memory",
+      "type": "BOOLEAN",
+      "optional": false,
+      "default": false
+    },
+    {
+      "name": "sessions",
+      "type": "STRING",
+      "optional": false,
+      "advanced": true,
+      "default": "",
+      "multiline": false
+    },
+    {
+      "name": "live_stats",
+      "type": "BOOLEAN",
+      "optional": true,
+      "default": true,
+      "socketless": true
+    },
+    {
+      "name": "debug",
+      "type": "LLM_DEBUG_CONFIG",
+      "optional": true
+    },
+    {
+      "name": "video",
+      "type": "VIDEO",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output",
+      "type": "STRING"
+    },
+    {
+      "name": "reasoning",
+      "type": "STRING"
+    },
+    {
+      "name": "session",
+      "type": "STRING"
+    },
+    {
+      "name": "stats",
+      "type": "STRING"
+    }
+  ],
+  "uses_real_installed_v3_io": true
+}

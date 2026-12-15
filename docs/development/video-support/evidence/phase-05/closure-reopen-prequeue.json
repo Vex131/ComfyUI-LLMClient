@@ -1,0 +1,110 @@
+{
+  "label": "same-node-source-deleted-reopen",
+  "graph": {
+    "1": {
+      "inputs": {
+        "base_url": "http://100.84.76.75:18086/v1",
+        "model": "qwen4-35b-a3b-ud-q6_k_xl-ple-bf16",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      },
+      "class_type": "LLMProvider",
+      "_meta": {
+        "title": "LLM Provider",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "2": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned same-node persistent reopen. No new media is supplied. From the earlier video, what was the middle shape and its color? Reply briefly.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": true,
+        "sessions": "[redacted owned-A]",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "3": {
+      "inputs": {
+        "text": [
+          "2",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "5": {
+      "inputs": {
+        "system_prompt": "",
+        "prompt": "Phase05 closure owned reopened inherited follow-up. No new media is supplied. List all three sampled shapes with colors in order. Reply briefly.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": true,
+        "sessions": "[redacted owned-B]",
+        "live_stats": false,
+        "model": [
+          "1",
+          0
+        ],
+        "session": [
+          "2",
+          2
+        ]
+      },
+      "class_type": "LLMGenerate",
+      "_meta": {
+        "title": "LLM Generate",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    },
+    "6": {
+      "inputs": {
+        "text": [
+          "5",
+          0
+        ]
+      },
+      "class_type": "LLMTextPreview",
+      "_meta": {
+        "title": "LLM Text Preview",
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af"
+      }
+    }
+  },
+  "identities": {
+    "2": "owned-A",
+    "5": "owned-B"
+  },
+  "sameNode": true,
+  "sameIdentity": true,
+  "noVideo": true
+}

@@ -1,0 +1,47 @@
+{
+  "owned_media": [
+    {
+      "asset": "llm-phase05-closure-owned-20261215.mkv",
+      "duration_seconds": 6,
+      "fps": 2,
+      "source_frames": 12,
+      "sha256": "edc5bc0cb5d0a4d3be8aefbc62f9d63a1ff4a2f9c156cfe5e02d3033a937470e",
+      "bytes": 19977,
+      "hash_checked_before_removal": true,
+      "absent": true
+    },
+    {
+      "asset": "llm-phase05-closure-owned-20261215-promotion.mkv",
+      "duration_seconds": 6,
+      "fps": 2,
+      "source_frames": 12,
+      "sha256": "03b76f59093968264475beb5239706e4e619980254667677b19972fb8b02e596",
+      "bytes": 19977,
+      "hash_checked_before_removal": true,
+      "absent": true
+    }
+  ],
+  "sessions": [
+    {
+      "label": "persistent",
+      "http": 200,
+      "identity_sha256": "498005a687c8cf15288c725a9060232733d710a2348f455ab863a4e01876a195",
+      "json_absent": true,
+      "normal_tombstone_present": true
+    },
+    {
+      "label": "promotion",
+      "http": 200,
+      "identity_sha256": "b7489455331391dc85b1c0eaefa7d30258cc6e1b67691064fd87d3ece58171c8",
+      "json_absent": true,
+      "normal_tombstone_present": true
+    }
+  ],
+  "owned_download_archived_and_removed": true,
+  "owned_download_sha256": "1c33bf28494e79e4435b51f3466bd1e028fc2a506a602779ad6b780e01d85380",
+  "browser_cleanup": "After MCP returned, listing showed only about:blank; that empty MCP session was closed. Earlier qualification session was no longer exposed after the user-reported server restart.",
+  "normal_session_tombstones_retained": true,
+  "owned_workflows": "Qualification workflows were temporary browser drafts; exported JSON is retained as permanent sanitized evidence. No server workflow save/delete API was used.",
+  "user_artifacts_deleted": false,
+  "approved_temp_diagnostics": "Retained exact helper/state files in approved OpenCode temp directory; executed helper sources are archived under closure-tools. No wildcard cleanup."
+}

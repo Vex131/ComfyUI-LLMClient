@@ -1,0 +1,20 @@
+{
+  "sharedVideoConfigLinks": [
+    {
+      "origin_id": "1",
+      "target_id": "2",
+      "target_slot": 0,
+      "targetInput": "video_config"
+    },
+    {
+      "origin_id": "1",
+      "target_id": "9",
+      "target_slot": 0,
+      "targetInput": "video_config"
+    }
+  ],
+  "sharedVideoWidgetsUnchanged": true,
+  "independentModelTemperature": 0.42,
+  "otherModelTemperature": 0.73,
+  "queued": false
+}

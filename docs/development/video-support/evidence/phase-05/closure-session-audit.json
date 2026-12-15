@@ -1,0 +1,31 @@
+{
+  "sessions": {
+    "persistent": {
+      "prompt_id": "8afa92c6-3af9-4495-8352-990d2ead06be",
+      "identity_sha256": "498005a687c8cf15288c725a9060232733d710a2348f455ab863a4e01876a195",
+      "file_sha256": "20444215951a3c35ff210d41b432d8ea9923f9b0fa57436eb60b9ec0e8627acd",
+      "file_bytes": 23118,
+      "messages": 8,
+      "inline_images": 11,
+      "message_sha256": "f349fa9c31b0a41773f7e1d0ad63c6baea25f7eafeeef02c2f9f102b834043df",
+      "user_prompts": [
+        "Phase05 closure owned inherited visual follow-up. Without a new video input, identify the first and last geometric shapes and their colors from the earlier sampled video. Be brief.",
+        "Phase05 closure owned same-node persistent reopen. No new media is supplied. From the earlier video, what was the middle shape and its color? Reply briefly.",
+        "Phase05 closure owned reopened inherited follow-up. No new media is supplied. List all three sampled shapes with colors in order. Reply briefly."
+      ]
+    },
+    "promotion": {
+      "prompt_id": "4041ebd2-2ec2-4a10-8efe-39099afc75da",
+      "identity_sha256": "b7489455331391dc85b1c0eaefa7d30258cc6e1b67691064fd87d3ece58171c8",
+      "file_sha256": "f668de5ab0db1656702f7bf00943e10e5dcc52fae676c2eed531342a4c1da25e",
+      "file_bytes": 21247,
+      "messages": 4,
+      "inline_images": 11,
+      "message_sha256": "78ff2a673699d5a8f4452d37281b045d7bc9b401d931e6097e6de142d81f4e68",
+      "user_prompts": [
+        "Phase05 closure owned promotion. Continue the inherited conversation but reply only ACK. Do not name shapes or colors."
+      ]
+    }
+  },
+  "installed_repository_same_directory": true
+}

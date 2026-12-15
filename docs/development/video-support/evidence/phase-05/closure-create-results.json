@@ -1,0 +1,142 @@
+{
+  "prompt_id": "8afa92c6-3af9-4495-8352-990d2ead06be",
+  "status": {
+    "status_str": "success",
+    "completed": true,
+    "messages": [
+      [
+        "execution_start",
+        {
+          "prompt_id": "8afa92c6-3af9-4495-8352-990d2ead06be",
+          "timestamp": 1797344876164
+        }
+      ],
+      [
+        "execution_cached",
+        {
+          "nodes": [],
+          "prompt_id": "8afa92c6-3af9-4495-8352-990d2ead06be",
+          "timestamp": 1797344876178
+        }
+      ],
+      [
+        "execution_success",
+        {
+          "prompt_id": "8afa92c6-3af9-4495-8352-990d2ead06be",
+          "timestamp": 1797344879993
+        }
+      ]
+    ]
+  },
+  "outputs": {
+    "2": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": true,
+          "created_at": 1797344876.2007365,
+          "inherited": false
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "3": {
+      "llm_text_preview": [
+        {
+          "text": "ACK",
+          "codepoints": 3,
+          "lines": 1,
+          "bytes": 3,
+          "truncated": false
+        }
+      ]
+    },
+    "4": {
+      "images": [
+        {
+          "filename": "llm-phase05-closure-owned-20261215.mkv",
+          "subfolder": "",
+          "type": "input",
+          "metadata": {
+            "kind": "video",
+            "width": 320,
+            "height": 240,
+            "duration": 6,
+            "fps": 2
+          }
+        }
+      ],
+      "animated": [
+        true
+      ]
+    },
+    "5": {
+      "llm_session": [
+        {
+          "version": 1,
+          "persistent": true,
+          "created_at": 1797344876.2007365,
+          "inherited": true
+        }
+      ],
+      "llm_monitoring": [
+        {
+          "version": 1,
+          "live_stats": false,
+          "console_logs": false,
+          "stage": "completed"
+        }
+      ]
+    },
+    "6": {
+      "llm_text_preview": [
+        {
+          "text": "First: red circle. Last: green triangle.",
+          "codepoints": 40,
+          "lines": 1,
+          "bytes": 40,
+          "truncated": false
+        }
+      ]
+    }
+  },
+  "selectors": [
+    {
+      "id": "2",
+      "selector": "2026-12-15T14:27:56.200Z",
+      "localIdentityPreserved": true,
+      "outputs": [
+        "output",
+        "reasoning",
+        "session",
+        "stats"
+      ],
+      "offGeometry": [
+        0,
+        -4
+      ]
+    },
+    {
+      "id": "5",
+      "selector": "Inherited: 2026-12-15T14:27:56.200Z (read-only)",
+      "localIdentityPreserved": true,
+      "outputs": [
+        "output",
+        "reasoning",
+        "session",
+        "stats"
+      ],
+      "offGeometry": [
+        0,
+        -4
+      ]
+    }
+  ]
+}

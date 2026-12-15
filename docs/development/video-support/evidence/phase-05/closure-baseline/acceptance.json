@@ -1,0 +1,30 @@
+{
+  "status": "partial",
+  "sampled_frame_feature": "PARTIAL - final installed-browser qualification incomplete",
+  "native_provider_video": "DEFERRED - not implemented",
+  "audio_understanding": "outside scope",
+  "production_runtime_changes": false,
+  "remaining": [
+    "Recover existing Playwright Chrome tooling without closing the user's browser or restarting services",
+    "Same-node persistent reopen with exact submitted identity and source removed",
+    "Timing-aware inherited selector read-only/local restoration check",
+    "Complete or explicitly accept reuse for outstanding installed-frontend compatibility actions",
+    "Independent final feature acceptance cannot pass while these observations remain unresolved"
+  ],
+  "regression_results": "See regressions.json for authoritative final source-frozen counts",
+  "review_result": "Partial-package source/evidence review PASS after qualification-tool R-001 correction; no final feature PASS",
+  "final_regressions": {
+    "python_total": 862,
+    "python_passed": 861,
+    "python_failed": 0,
+    "python_errors": 0,
+    "python_skipped": 1,
+    "skip_reason": "explicit opt-in Windows Credential Manager smoke test",
+    "frontend_total": 122,
+    "frontend_passed": 122,
+    "frontend_failed": 0,
+    "frontend_errors": 0,
+    "frontend_skipped": 0,
+    "source_unchanged_during_gate": true
+  }
+}
