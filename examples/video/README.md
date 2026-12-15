@@ -35,5 +35,7 @@ workflow.
 
 Only selected PNG frames and related text are sent. Audio and native provider
 video transport are not implemented. Do not infer events between samples.
-See `docs/video-support.md` for limits and privacy, and the final acceptance
-report for the exact tested scope and any outstanding qualification.
+See the [video guide](../../docs/video-support.md) for limits and privacy, and
+the [testing guide](../../docs/development/testing.md#video-support-qualification-status)
+for qualification boundaries. Fixture demonstrations are not real-model
+understanding or native-video certification.

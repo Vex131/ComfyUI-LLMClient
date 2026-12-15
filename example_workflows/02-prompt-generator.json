@@ -1,0 +1,477 @@
+{
+  "revision": 0,
+  "last_node_id": 5,
+  "last_link_id": 3,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "Note",
+      "pos": [
+        30,
+        20
+      ],
+      "size": [
+        470,
+        180
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "02 · Diffusion prompt",
+      "properties": {},
+      "widgets_values": [
+        "Choose a model using Test Connection on the local OpenAI-compatible provider; configure credentials separately if needed. Connect the CLIP input to a checkpoint loader before using the conditioning in your diffusion workflow."
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LLMProvider",
+      "pos": [
+        30,
+        250
+      ],
+      "size": [
+        270,
+        130
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMProvider"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:8080/v1",
+        "(run Test Connection)",
+        "Test Connection",
+        "Manage API Keys"
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "(run Test Connection)",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LLMGenerate",
+      "pos": [
+        520,
+        250
+      ],
+      "size": [
+        400,
+        636
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "link": 1
+        },
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "shape": 7,
+          "type": "LLM_MODEL_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "agent_config",
+          "name": "agent_config",
+          "shape": 7,
+          "type": "LLM_AGENT_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "context_management",
+          "name": "context_management",
+          "shape": 7,
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "files",
+          "name": "files",
+          "shape": 7,
+          "type": "LLM_DOCUMENTS",
+          "link": null
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "debug",
+          "name": "debug",
+          "shape": 7,
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "video",
+          "name": "video",
+          "shape": 7,
+          "type": "VIDEO",
+          "link": null
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reasoning_effort",
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "widget": {
+            "name": "reasoning_effort"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "image_labels",
+          "name": "image_labels",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "image_labels"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "output_format",
+          "name": "output_format",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_schema",
+          "name": "json_schema",
+          "type": "STRING",
+          "widget": {
+            "name": "json_schema"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_enforcement",
+          "name": "json_enforcement",
+          "type": "COMBO",
+          "widget": {
+            "name": "json_enforcement"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_retries",
+          "name": "json_retries",
+          "type": "INT",
+          "widget": {
+            "name": "json_retries"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory",
+          "name": "memory",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "memory"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sessions",
+          "name": "sessions",
+          "type": "STRING",
+          "widget": {
+            "name": "sessions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "live_stats",
+          "name": "live_stats",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "STRING",
+          "links": [
+            2,
+            3
+          ]
+        },
+        {
+          "localized_name": "reasoning",
+          "name": "reasoning",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "stats",
+          "name": "stats",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "llmclient_generate_layout": 4,
+        "Node name for S&R": "LLMGenerate"
+      },
+      "widgets_values": [
+        "",
+        "Write one detailed positive diffusion prompt for a misty mountain village. Return only the prompt.",
+        "default",
+        -1,
+        "randomize",
+        true,
+        "text",
+        "",
+        "auto",
+        1,
+        false,
+        "",
+        true
+      ],
+      "widgets_values_named": {
+        "system_prompt": "",
+        "prompt": "Write one detailed positive diffusion prompt for a misty mountain village. Return only the prompt.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "live_stats": true
+      }
+    },
+    {
+      "type": "CLIPTextEncode",
+      "size": [
+        320,
+        160
+      ],
+      "inputs": [
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "name": "text",
+          "type": "STRING",
+          "link": 2,
+          "widget": {
+            "name": "text"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": null
+        }
+      ],
+      "widgets_values": [
+        ""
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "id": 4,
+      "pos": [
+        1050,
+        260
+      ],
+      "order": 3,
+      "mode": 0,
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "type": "LLMTextPreview",
+      "pos": [
+        1050,
+        500
+      ],
+      "size": [
+        300,
+        200
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMTextPreview"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {}
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "LLM_PROVIDER"
+    ],
+    [
+      2,
+      3,
+      0,
+      4,
+      1,
+      "STRING"
+    ],
+    [
+      3,
+      3,
+      0,
+      5,
+      0,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.65,
+      "offset": [
+        30,
+        30
+      ]
+    }
+  },
+  "version": 0.4
+}

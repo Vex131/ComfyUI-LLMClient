@@ -113,8 +113,8 @@ the final JSON to **LLM Typed Pattern
 Extract** when genuine typed sockets are needed. See
 [Structured output](structured-output.md) and
 [Typed Pattern Extract](typed-extraction.md).
-The [Agent direct-files](../examples/llm-agent-files-starter.json) and
-[Agent RAG](../examples/llm-agent-rag-starter.json) workflows illustrate the
+The [Agent direct-files](../examples/advanced/llm-agent-files-starter.json) and
+[Agent RAG](../examples/advanced/llm-agent-rag-starter.json) workflows illustrate the
 two file modes.
 
 ## Workflow context and inspection
@@ -258,7 +258,7 @@ for session-history and checkpoint behavior.
   opted in.
 - Context-size rejection: 5,000 characters is not a token guarantee; shorten
   prompt/history, use context management, or disable automatic context.
-- [`workflow-context-api.json`](../examples/workflow-context-api.json) is a
+- [`workflow-context-api.json`](../examples/api/workflow-context-api.json) is a
   headless `/prompt` payload, not a GUI workflow; replace its placeholders.
 
 ## Troubleshooting

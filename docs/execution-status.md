@@ -405,5 +405,6 @@ Config nodes: connect one explicitly to restore routine logging previously enabl
 by Generate's Logs switch. Reload, duplication and normal graph undo/redo preserve
 the Live stats preference.
 
-See the [testing guide](development/testing.md) for measured overhead,
-qualification scope and provider limitations.
+The ≤2% monitoring-overhead qualification remains **INCONCLUSIVE**. See the
+[testing guide](development/testing.md) for measured overhead, qualification
+scope and provider limitations.

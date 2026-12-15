@@ -6,7 +6,7 @@ from pathlib import Path
 
 class FileExampleTests(unittest.TestCase):
     def test_file_examples_are_structurally_consistent(self):
-        root = Path(__file__).resolve().parents[1] / "examples"
+        root = Path(__file__).resolve().parents[1] / "examples" / "advanced"
         for name in ("llm-chat-files-starter.json", "llm-agent-files-starter.json",
                      "llm-agent-rag-starter.json"):
             with self.subTest(name=name):

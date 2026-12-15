@@ -6,7 +6,7 @@ from pathlib import Path
 
 class SessionExampleTests(unittest.TestCase):
     def test_session_recipes(self):
-        root = Path(__file__).resolve().parents[1] / "examples"
+        root = Path(__file__).resolve().parents[1] / "examples" / "api"
         for name in ("temporary", "persistent", "promotion", "direct-agent", "image-review"):
             with self.subTest(name=name):
                 graph = json.loads((root / ("session-" + name + "-api.json")).read_text())["prompt"]

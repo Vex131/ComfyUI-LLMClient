@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">ComfyUI-LLMClient</title>
+  <desc id="desc">Language models integrated into ComfyUI workflows, shown as connected workflow nodes.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101827"/>
+      <stop offset="1" stop-color="#182f3b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#59d4b4"/>
+      <stop offset="1" stop-color="#8ce0a6"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" rx="24" fill="url(#bg)"/>
+  <g fill="none" stroke="#477b78" stroke-width="4">
+    <path d="M760 93h100v55h90"/>
+    <path d="M760 207h100v-59"/>
+    <path d="M1050 148h62"/>
+  </g>
+  <g fill="#152b37" stroke="#59d4b4" stroke-width="3">
+    <rect x="665" y="63" width="95" height="60" rx="12"/>
+    <rect x="665" y="177" width="95" height="60" rx="12"/>
+    <rect x="950" y="117" width="100" height="62" rx="12"/>
+    <rect x="1112" y="131" width="28" height="34" rx="10" fill="#59d4b4"/>
+  </g>
+  <g fill="#8ce0a6">
+    <circle cx="760" cy="93" r="6"/><circle cx="760" cy="207" r="6"/>
+    <circle cx="950" cy="148" r="6"/><circle cx="1050" cy="148" r="6"/>
+  </g>
+  <text x="70" y="126" fill="#f4f7f8" font-family="Segoe UI, Arial, sans-serif" font-size="43" font-weight="700">ComfyUI-LLMClient</text>
+  <text x="72" y="177" fill="#b9d1d0" font-family="Segoe UI, Arial, sans-serif" font-size="20">Language models, integrated into your ComfyUI workflows.</text>
+  <rect x="72" y="211" width="194" height="5" rx="2.5" fill="url(#accent)"/>
+</svg>

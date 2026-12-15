@@ -1,5 +1,6 @@
 """Run against the installed ComfyUI Python and executor, without loading models."""
 import asyncio
+import argparse
 import copy
 import importlib.util
 import sys
@@ -96,4 +97,8 @@ async def main(root):
 
 
 if __name__ == "__main__":
-    asyncio.run(main(Path(sys.argv[1] if len(sys.argv) > 1 else "C:/Users/ahmed/ComfyUI")))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("comfy_root", type=Path, help="Disposable ComfyUI installation.")
+    options = parser.parse_args()
+    sys.argv = [sys.argv[0]]
+    asyncio.run(main(options.comfy_root))

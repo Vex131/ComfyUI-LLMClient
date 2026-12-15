@@ -48,7 +48,7 @@ test("Generate JSON controls preserve drafts and links through mode changes and 
 });
 
 test("Generate current example named values survive host ordering and reopen", () => {
-    const workflow = JSON.parse(fs.readFileSync("examples/llm-chat-files-starter.json", "utf8"));
+    const workflow = JSON.parse(fs.readFileSync("examples/advanced/llm-chat-files-starter.json", "utf8"));
     const info = workflow.nodes.find(node => node.type === "LLMGenerate");
     assert.ok(info);
     const names = Object.keys(info.widgets_values_named);

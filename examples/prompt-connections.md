@@ -5,7 +5,11 @@ with an existing workflow that has two CLIP Text Encode nodes.
 
 ![ComfyUI nodes splitting LLM output into positive and negative prompt connections](../assets/images/prompt-connections.png)
 
-Download the [example workflow JSON](prompt-connections.json) and open it in
+The retained illustration shows the older Chat interface. Use **LLM Generate**
+in current workflows; the downloadable graph and instructions below use the
+current public node.
+
+Download the [example workflow JSON](advanced/prompt-connections.json) and open it in
 ComfyUI, or add the nodes to your existing workflow. This partial example
 requires your own CLIP connections and downstream image workflow before it can
 run.

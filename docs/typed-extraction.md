@@ -98,5 +98,5 @@ an incompatible wire to another slot. The executor validates compatible
 connections against the real fixed V3 output schema.
 
 See [structured output](structured-output.md) for upstream validation and
-[the API example](../examples/multiple-images-structured-api.json) for multiple
+[the API example](../examples/api/multiple-images-structured-api.json) for multiple
 images, schema validation, and all four typed outputs without diffusion loading.

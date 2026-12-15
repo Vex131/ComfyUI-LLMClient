@@ -455,7 +455,7 @@ test("new model config leaves output limit at -1", () => {
 
 test("current starter model config restores named limits rather than swapped positional values", () => {
     const file = "llm-chat-files-starter";
-    const info = JSON.parse(fs.readFileSync(`examples/${file}.json`, "utf8"))
+    const info = JSON.parse(fs.readFileSync(`examples/advanced/${file}.json`, "utf8"))
         .nodes.find(node => node.type === "LLMModelConfig");
     const extensions = [];
     loadUI({ app: { registerExtension: extension => extensions.push(extension) }, api: {}, console });

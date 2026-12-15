@@ -52,6 +52,25 @@ git diff --cached --check
 
 ## Focused coverage by contract
 
+Public editor templates have a focused offline check:
+
+```text
+python -m unittest tests.test_public_templates -v
+```
+
+It checks serialized links, temporary-session examples, typed extraction slots,
+safe agent/video settings, and saved node rectangles (including title strips)
+for unintended overlaps across all ten templates. No layout exceptions are
+currently needed. Saved rectangles cannot predict frontend widget expansion,
+so this is not a substitute for editor acceptance:
+on a separate, isolated ComfyUI host, verify discovery under
+**Workflow → Browse Templates**, open every template, serialize/reload it, and
+inspect its actual `graphToPrompt()` output before execution. Configure synthetic
+input media and a loopback fixture provider; never reuse production credentials
+or user workflows. Classify fixture-only results separately from real-provider,
+diffusion, and embedding-model verification. API recipes live in `examples/api/`
+and are deliberately not template-browser entries.
+
 | Change area | Relevant offline coverage |
 | --- | --- |
 | Module identity, API paths, public node registration/order | `tests/test_architecture.py` |

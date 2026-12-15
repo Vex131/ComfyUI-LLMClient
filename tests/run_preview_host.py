@@ -1,10 +1,12 @@
 """Opt-in installed executor acceptance. Writes only synthetic compact metrics."""
 import asyncio
+import argparse
 import importlib.util
 import json
 from pathlib import Path
 import sys
 import types
+import tempfile
 
 
 async def main(root, artifact):
@@ -206,7 +208,10 @@ async def provider_integration(execution, nodes, io, extension, events, executor
 
 
 if __name__ == "__main__":
-    root = Path(sys.argv[1] if len(sys.argv) > 1 else "C:/Users/ahmed/ComfyUI")
-    artifact = Path(sys.argv[2] if len(sys.argv) > 2 else
-                    "C:/Users/ahmed/AppData/Local/Temp/opencode/preview-host-metrics.json")
-    asyncio.run(main(root, artifact))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("comfy_root", type=Path, help="Disposable ComfyUI installation.")
+    parser.add_argument("metrics_file", type=Path, nargs="?",
+                        default=Path(tempfile.gettempdir()) / "llmclient-preview-host-metrics.json")
+    options = parser.parse_args()
+    sys.argv = [sys.argv[0]]
+    asyncio.run(main(options.comfy_root, options.metrics_file))

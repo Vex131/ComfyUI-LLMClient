@@ -85,7 +85,7 @@ async def acceptance(root):
     server = types.SimpleNamespace(client_id=None, last_node_id=None, send_sync=lambda *a, **k: None)
     executor = execution.PromptExecutor(server, cache_args={"ram": 0, "ram_inactive": 0})
     scenarios = []
-    example = json.loads((repo / "examples" / "workflow-context-api.json").read_text())["prompt"]
+    example = json.loads((repo / "examples" / "api" / "workflow-context-api.json").read_text())["prompt"]
     for node in example.values():
         if node["class_type"] == "LLMGenerate":
             node["inputs"].setdefault("reasoning_effort", "default")

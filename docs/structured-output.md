@@ -107,7 +107,7 @@ Use [LLM Typed Pattern Extract](typed-extraction.md) after a validated response
 when downstream nodes require actual `STRING`, `INT`, `FLOAT`, and `BOOLEAN`
 socket values. The legacy pattern extractor remains string-only.
 
-The [multiple-image structured API workflow](../examples/multiple-images-structured-api.json)
+The [multiple-image structured API workflow](../examples/api/multiple-images-structured-api.json)
 demonstrates schema validation, multiple images, and typed extraction without
 loading diffusion models. Replace its provider/model settings with a compatible
 server and use suitable image inputs for your environment.
