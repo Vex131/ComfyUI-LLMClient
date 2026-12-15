@@ -5,6 +5,22 @@ node.zip
 .serena
 .playwright-mcp
 artifacts
+# Generated development artifacts
+.tmp/
+.release/
+phase-*-review.zip
+phase-*-review.verification.json
+# Legacy generated qualification evidence (historical phase runners)
+docs/development/video-support/evidence/
+# Python caches and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+# Frontend development artifacts
+node_modules/
+# Local tooling and logs
+*.log
 # Repo packing (auto-added by generate-repo-zip.bat)
 generate-repo-zip.bat
 ComfyUI-LLMClient.zip

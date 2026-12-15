@@ -1,9 +1,0 @@
-{
-  "terminal": "success",
-  "cancelSent": false,
-  "reason": "Live stats OFF correctly emitted no intermediate response stage; trigger did not run.",
-  "offHeight": [
-    400,
-    -4
-  ]
-}

@@ -1,9 +1,0 @@
-{
-  "hash_checked_assets_removed": [
-    "llm-phase05-owned.mkv",
-    "llm-phase05-owned-reference.png"
-  ],
-  "no_services_started_or_stopped": true,
-  "browser": "Owned isolated tab closed; original tab retained.",
-  "sessions": "Fresh-process sessions used TemporaryDirectory; installed owned identity deleted using normal API (tombstone policy retained)."
-}

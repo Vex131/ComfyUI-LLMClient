@@ -236,13 +236,12 @@ Phases 1–3 document sampled preparation, generation, sessions, and their bound
 qualification evidence. Phase 4's native-provider investigation remains
 deferred/blocked: no installed native transport is positively established, and
 explicit `native` still fails. Do not interpret this as a Phase 5 pass or as
-unexecuted measurement evidence. Final Phase 5 acceptance status and evidence
-are recorded in
-[`docs/development/video-support/final-acceptance.md`](development/video-support/final-acceptance.md).
+unexecuted measurement evidence. Final Phase 5 acceptance is PASS within the
+bounded sampled-frame scope and preserves the earlier PARTIAL history; audio
+remains outside scope.
 
-Implementation and historical evidence:
-[Phase 1 preparation](development/video-support/phase-01-video-preparation.md),
-[Phase 1 corrections](development/video-support/phase-01-corrections.md),
-[Phase 2 sampled generation](development/video-support/phase-02-sampled-generation.md),
-[Phase 3 sessions](development/video-support/phase-03-video-sessions.md), and
-[Phase 4 native-provider investigation](development/video-support/phase-04-native-providers.md).
+Dated per-phase reports, browser evidence and integrity manifests are preserved
+in the project's external development archive and Git history. The
+developer-facing status is recorded in the
+[architecture](development/architecture.md#provider-capability-and-qualification-status)
+and [testing](development/testing.md#video-support-qualification-status) guides.

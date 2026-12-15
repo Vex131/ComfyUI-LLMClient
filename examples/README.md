@@ -57,8 +57,9 @@ limitations and the session object-format migration. Model unloading does not
 discard transferred conversation data; the current lifecycle adapters do not
 promise to preserve or restore provider KV cache. Conversation continuity does
 not automatically guarantee physical inference-state continuity. Live-qualified
-providers/configurations are listed in the correction report, not inferred from
-OpenAI-compatible API support.
+providers/configurations are listed in the
+[testing guide](../docs/development/testing.md#live-qualified-session-continuity),
+not inferred from OpenAI-compatible API support.
 
 Some existing example filenames retain `chat` or `agent` to avoid breaking
 documentation links; their execution nodes are now Generate, not retired nodes.

@@ -28,7 +28,7 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers thirteen public node classes; adding an importable class alone does not
+registers fourteen public node classes; adding an importable class alone does not
 register a node. `api/routes.py` owns the ten HTTP endpoints; root `routes.py`
 is a compatibility alias. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
@@ -122,8 +122,9 @@ compaction and multimodal projection are checked at the provider-facing boundary
 The implementation does not inject undocumented continuation fields, allocate
 shared mutable slots, clear unrelated caches or park/restore raw inference state.
 Current resource adapters do not promise cache-preserving unload. See
-`session-continuity-correction-report.md` for capability references and measured
-qualification; generic OpenAI compatibility is not evidence of KV continuity.
+[provider capability and qualification status](#provider-capability-and-qualification-status)
+for capability references and measured qualification; generic OpenAI
+compatibility is not evidence of KV continuity.
 
 `core/execution_events.py` owns Generate's execution-scoped metadata reporter,
 versioned snapshots, routing, throttling and bounded delivery. The Generate
@@ -140,6 +141,17 @@ unknown. The installed `send_sync` queue has no delivery backpressure, so the
 reporter uses targeted asynchronous delivery on the host loop with coalescing
 and a bounded in-flight send instead of accumulating metric callbacks.
 
+Reporting invariants: cache statistics are current/latest-request measurements,
+not aggregates; unknown values are never fabricated as zero and partial cache
+hits display as ">99.9%" instead of rounding to 100%; context figures reflect
+the latest non-compaction request input; Steps excludes compaction; eligible-
+prefix reuse has its own denominator and requires compatible boundary evidence;
+MoE expert-cache hits are not presented as prompt reuse. The retry logical
+purpose is captured before the compatibility loop and the first-token log
+excludes compaction retries. The bounded ≤2% avoidable logging/monitoring
+overhead target remains INCONCLUSIVE: every attempt so far failed to certify
+it, and no attempt may present observational timings as a throughput claim.
+
 `web/modules/execution-status.mjs` owns runtime presentation and submission-to-
 node-instance routing. It keeps runtime data outside serialization and uses a
 shared event listener set and elapsed-time timer. No browser persistence or
@@ -155,7 +167,11 @@ is accepted only as ignored legacy API data; explicit Debug Config is the sole
 source of optional logging preferences. No connection means routine logging OFF.
 
 Logging, bounded profiling and optional final-outbound system tracing belong to
-the current execution. Shared configs do not share mutable reporter state.
+the current execution. `live_stats_interval` accepts 0.1–10.0 seconds (default
+1.0). The optional effective-prompt trace is bounded (2,048 characters) and can
+disclose confidential instruction content in local logs; redaction cannot catch
+unmarked secrets, and there is no INFO-level fallback for host log filters.
+Shared configs do not share mutable reporter state.
 They never enter canonical history, memory, continuation descriptors, compatibility
 hashes or provider payloads. Shared request-boundary instrumentation covers Direct,
 Agent, compaction, repair and finalization without another provider request.
@@ -463,6 +479,85 @@ Do not collapse three different compatibility decisions into one signature:
 Keep these contracts distinct in migration logic and tests. Never use a
 checkpoint signature as a permission check, or a usage digest as evidence that
 the provider saw the same request.
+
+## Sampled-frame video subsystem
+
+`nodes/video_config.py` produces the optional `LLM_VIDEO_CONFIG` connection;
+`services/{video_config,video_sampling,video_content,video}.py` own bounded
+preparation, frame selection, decoding and content projection. `prepare_video()`
+runs once per execution through the shared preparation path and returns
+immutable `PreparedVideo`/`VideoChunkMetadata`/`PreparedFrame` values: no
+decoder handle, tensor, audio reference or filesystem path survives preparation.
+Sampled frames enter canonical messages as ordinary PNG `image_url` parts;
+there are no native video fields, no audio transport and no raw PTS values.
+Ordering is fixed: reference images first (with labels), then sampled-segment
+metadata, then chronological frames; timestamp labels use logical timestamps.
+
+Invariants that regressions protect:
+
+* All eight Video Config fields are excluded from the preparation signature, so
+  a settings-only change never invalidates provider continuity. Nested video
+  configuration is deep-validated at both the preparation-settings and prepare
+  boundaries.
+* Budget resolution is ordered and fail-closed: reject unsupported native or
+  capability requests before decoding; encode references once; count
+  projected-history images; resolve the allowance as the minimum of configured
+  `max_frames`, the 32-image model ceiling, the mixed-turn allowance minus
+  references and the provider limit minus projected inputs minus references;
+  reserve wire bytes; pass the allowance to selection before frames are chosen;
+  complete-request gates stay. A zero allowance fails before decoding. Uniform
+  sampling redistributes over the selected segment; fixed-FPS sampling rejects
+  an oversized grid instead of silently downgrading.
+* The decoder transfers and deletes each packet list and frame in `finally`;
+  intermediate state is id-to-plane-bytes scalars, never frame references.
+* The projected-image policy applies to outgoing request projections, not the
+  canonical transcript; media compacted away does not make a text-only request
+  incompatible with its session.
+* Resource ceilings (edge pixels, frame counts, packet/read budgets, chunk and
+  memory limits) fail closed; audio is never demuxed; HDR/float frames and
+  multi-frame packets fail rather than tone-map or guess; there is no duration
+  fallback; private host fields are version-qualified, so a ComfyUI/PyAV upgrade
+  requires re-audit. The maintained user-facing limits table lives in the
+  [sampled-frame video guide](../video-support.md).
+
+## Provider capability and qualification status
+
+Capability statements distinguish three values: confirmed supported, confirmed
+unsupported, and unknown-unverified. Native video support is never inferred from
+model family, vision capability or an HTTP 200 response.
+
+* **Sampled-frame video** is the shipped capability, qualified PASS within its
+  bounded scope. **Native provider video** is deferred and not implemented: an
+  explicit `native` request still fails. **Audio** is outside scope and never
+  demuxed or transmitted. Larger frame budgets and automatic segmentation are
+  deferred enhancements.
+* The Phase 4 native-provider investigation is **blocked at investigation**;
+  resumption requires a positively established runtime, a video-capable
+  model/encoder, a documented contract, enforceable limits and truthful
+  accounting. Strata upstream: PR #1327 closed unmerged and #1609 open; issue
+  #9027 reports a silent `video_url` drop with HTTP 200 (external, not
+  reproduced here). llama.cpp merged a `video_url` alias upstream but installed
+  builds are unverified, and its `/props` endpoint can autoload on a router, so
+  probes must skip it. vLLM/NInfer have no configured endpoints; documentation
+  is not installed support.
+* Session-continuity cache contracts are capability research, not installed
+  certification: Strata (resident/checkpoint prefix reuse; inclusive
+  `prompt_tokens` plus `cached_tokens` details; expert-cache hits unrelated;
+  prefix pinning is not an atomic cache-only guarantee; unload clears cache
+  state), llama.cpp (automatic prompt-prefix caching; `timings.cache_n`/
+  `prompt_n` are provider-specific; this extension never allocates, saves,
+  erases or overwrites a slot), NInfer (documented prefix reuse and
+  `input_tokens_details.cached_tokens`; installed equivalence unknown), vLLM
+  (APC depends on server configuration; sleep/wake resets prefix cache), and
+  generic OpenAI-compatible servers (unknown stays unknown; standard payloads
+  only).
+* Live-qualified physical cache reuse exists only for one historical Strata
+  installation: bounded text trials with a conservative ≥95% eligible-prefix
+  reuse lower bound. Every other provider/configuration is fixture- or
+  research-based. Agent physical continuity, near-capacity long context,
+  multimodal prefix reuse, unload/restore, full installed browser matrices and
+  the ≤2% overhead target remain unqualified. See [testing](testing.md#live-qualified-session-continuity)
+  for the dated qualification record.
 
 ## Documentation maintenance
 

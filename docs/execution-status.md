@@ -240,8 +240,8 @@ documented reasoning/rejected-prediction usage counts toward context-window
 limits, but does not certify retained next-turn text or physical KV occupancy.
 Hidden reasoning cannot be inferred from visible fragments. Ambiguous context
 reconciliation stays approximate even when cumulative completion usage is
-reported. See the [qualification report](development/execution-status-report.md)
-for measured errors and provider-specific limits; no universal accuracy guarantee
+reported. Measured errors and provider-specific limits are summarized above and
+in the [testing guide](development/testing.md); no universal accuracy guarantee
 is claimed.
 
 ### Provider telemetry limits
@@ -405,6 +405,5 @@ Config nodes: connect one explicitly to restore routine logging previously enabl
 by Generate's Logs switch. Reload, duplication and normal graph undo/redo preserve
 the Live stats preference.
 
-See the [testing guide](development/testing.md) and
-[monitoring performance report](development/execution-monitoring-performance-report.md)
-for measured overhead, qualification scope and provider limitations.
+See the [testing guide](development/testing.md) for measured overhead,
+qualification scope and provider limitations.

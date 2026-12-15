@@ -1,6 +1,0 @@
-{
-  "status": "error",
-  "exceptionType": "ValueError",
-  "message": "Vision override is set to 'disable' but the request contains an image.\n",
-  "correctedBackendObserved": true
-}

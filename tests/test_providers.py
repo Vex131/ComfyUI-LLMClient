@@ -242,13 +242,13 @@ class ResolveKeyTests(unittest.TestCase):
 
     def test_private_and_vpn_plaintext_hosts_accept_vault_key(self):
         for url in ("http://10.1.2.3:8080/v1", "http://172.16.9.9/v1", "http://192.168.1.10/v1",
-                    "http://100.84.76.75:18086/v1", "http://169.254.1.1/v1",
+                    "http://100.64.0.1:18086/v1", "http://169.254.1.1/v1",
                     "http://[fd12::1]:8080/v1", "http://[fe80::1]:8080/v1"):
             credstore.set_secret("llm." + url, "vault-key")
             self.assertEqual(client.resolve_key(url), "vault-key", url)
 
     def test_transport_is_safe_matrix(self):
-        for url in ("http://100.84.76.75:18086/v1", "http://10.0.0.1/v1", "http://192.168.0.5/v1",
+        for url in ("http://100.64.0.1:18086/v1", "http://10.0.0.1/v1", "http://192.168.0.5/v1",
                     "http://172.16.0.5/v1", "http://169.254.5.5/v1", "http://[fd12::1]/v1",
                     "http://[fe80::2]/v1", "http://127.0.0.1:8080/v1", "http://localhost/v1",
                     "https://203.0.113.7/v1"):
