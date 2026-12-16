@@ -2,12 +2,7 @@ from typing_extensions import override
 
 from comfy_api.latest import ComfyExtension, io
 
-# Retain class exports for existing integrations; enumeration is centrally owned.
-from .nodes.registry import (
-    LLMGenerate, LLMAgentConfig, LLMModelConfig, LLMContextManagement,
-    LLMPatternExtract, LLMTypedPatternExtract, ComfyFreeModels, LLMProvider, LoadDocuments, LLMRagConfig,
-    LLMUnload, LLMTextPreview, node_list,
-)
+from .nodes.registry import node_list
 
 WEB_DIRECTORY = "web"
 
@@ -18,7 +13,7 @@ class LLMClientExtension(ComfyExtension):
         from .services.platform import install
 
         install()
-        from . import routes
+        from .api import routes
 
     @override
     async def get_node_list(self) -> list[type[io.ComfyNode]]:

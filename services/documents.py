@@ -32,10 +32,9 @@ _index_cache = OrderedDict()
 _index_lock = threading.Lock()
 MAX_CACHED_INDEXES = 2
 EXTRACTION_POLICY_VERSION = 4
-DOWNLOADED_PREFIX = "[Downloaded] "
 DOWNLOADED_SUFFIX = " | Downloaded"
 
-# A process-wide state also covers the compatibility import and ComfyUI's
+# A process-wide state also covers ComfyUI's
 # package-qualified import. The worker is created lazily and Python's executor
 # shutdown hook joins it at interpreter exit.
 _cpu_state = sys.modules.setdefault("_llmclient_document_cpu_executor", types.ModuleType(
@@ -134,17 +133,13 @@ def model_aliases():
     for label, repo in PRESET_MODELS.items():
         current = label + DOWNLOADED_SUFFIX if label + DOWNLOADED_SUFFIX in options else label
         aliases[label] = current
-        aliases[DOWNLOADED_PREFIX + label] = current
         aliases[label + DOWNLOADED_SUFFIX] = current
-        aliases["Installed: llm_embeddings/" + repo.split("/")[-1]] = current
     return aliases
 
 
 def resolve_model(selection, direct_path):
     if selection == DIRECT_MODEL:
         return direct_path
-    if selection.startswith(DOWNLOADED_PREFIX):
-        selection = selection[len(DOWNLOADED_PREFIX):]
     if selection.endswith(DOWNLOADED_SUFFIX):
         selection = selection[:-len(DOWNLOADED_SUFFIX)]
     if selection in PRESET_MODELS:
@@ -180,17 +175,10 @@ def resolve_document_path(path):
     return str(resolved)
 
 
-def compatible_value(canonical, legacy, canonical_name, legacy_name):
-    if canonical is not None and legacy is not None and canonical != legacy:
-        raise ValueError("Conflicting {} and {} values.".format(canonical_name, legacy_name))
-    return canonical if canonical is not None else legacy
-
-
 def descriptor_path(descriptor):
-    if not isinstance(descriptor, dict):
-        raise ValueError("Invalid files descriptor.")
-    return compatible_value(descriptor.get("file_path"), descriptor.get("document_path"),
-                            "file_path", "document_path")
+    if not isinstance(descriptor, dict) or set(descriptor) != {"file_path"}:
+        raise ValueError("Invalid files descriptor: expected only file_path.")
+    return descriptor["file_path"]
 
 
 def document_fingerprint(path):

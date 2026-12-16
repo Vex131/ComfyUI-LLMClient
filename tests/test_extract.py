@@ -1,6 +1,6 @@
 import unittest
 
-from providers import extract
+from services import extract
 
 
 class ParsePatternsTests(unittest.TestCase):

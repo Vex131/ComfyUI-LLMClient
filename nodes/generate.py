@@ -61,9 +61,7 @@ class LLMGenerate(io.ComfyNode):
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
                       system_prompt_input=None, prompt_input=None, session=None,
-                      live_stats=True, debug=None, video=None, **legacy):
-        if set(legacy) - {"cache_policy", "console_logs"}:
-            raise TypeError("Unexpected Generate inputs: " + ", ".join(sorted(set(legacy) - {"cache_policy", "console_logs"})))
+                      live_stats=True, debug=None, video=None):
         debug = resolve_debug(debug)
         console_logs = bool(debug and debug["console_logs"])
         inherited = session is not None

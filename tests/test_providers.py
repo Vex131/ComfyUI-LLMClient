@@ -20,7 +20,8 @@ os.environ["COMFYUI_LLMCLIENT_FILE_DIR"] = tempfile.mkdtemp(prefix="llmclient-te
 
 with patch.dict(sys.modules, {"folder_paths": SimpleNamespace(get_user_directory=lambda: "test-user")}):
     import config
-from providers import client, credstore
+from providers import client
+from core.security import credstore
 
 
 async def _with_server(app, coro):
@@ -265,7 +266,7 @@ class ResolveKeyTests(unittest.TestCase):
 
 class ChatStreamTests(unittest.IsolatedAsyncioTestCase):
     async def test_all_three_unsupported_fields_are_retried(self):
-        from providers.stats import RunStats
+        from core.stats import RunStats
         bodies = []
         async def handler(request):
             body = await request.json()
@@ -302,8 +303,8 @@ class ChatStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 1)
 
     async def test_provider_rejecting_reasoning_history_retries_without_mutating_transcript(self):
-        from providers.context import usage_anchor
-        from providers.stats import RunStats
+        from core.context import usage_anchor
+        from core.stats import RunStats
         bodies = []
         messages = [{"role": "assistant", "content": "answer", "reasoning_content": "thought"},
                     {"role": "user", "content": "next"}]
@@ -353,7 +354,7 @@ class ChatStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(bodies), 1)
 
     async def test_usage_chunks_are_recorded_without_changing_text(self):
-        from providers.stats import RunStats
+        from core.stats import RunStats
 
         async def handler(request):
             body = await request.json()
@@ -380,7 +381,7 @@ class ChatStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Output:     3", stats.render())
 
     async def test_unsupported_usage_option_retries_without_it(self):
-        from providers.stats import RunStats
+        from core.stats import RunStats
         bodies = []
 
         async def handler(request):
@@ -568,12 +569,12 @@ class BuildPayloadTests(unittest.TestCase):
         self.assertEqual(payload, {"model": "m", "messages": self.MESSAGES})
 
     def test_config_without_reasoning_effort_key(self):
-        sampling = {"temperature": -1.0, "top_p": -1.0, "top_k": -1, "max_tokens": -1}
+        sampling = {"temperature": -1.0, "top_p": -1.0, "top_k": -1, "max_output_tokens": -1}
         payload = client.build_chat_payload("m", self.MESSAGES, sampling, seed=-1)
         self.assertEqual(payload, {"model": "m", "messages": self.MESSAGES})
 
     def test_config_values_and_seed(self):
-        sampling = {"temperature": 0.7, "top_p": 0.9, "top_k": 40, "max_tokens": 512,
+        sampling = {"temperature": 0.7, "top_p": 0.9, "top_k": 40, "max_output_tokens": 512,
                      "reasoning_effort": "xhigh"}
         payload = client.build_chat_payload("m", self.MESSAGES, sampling, seed=7)
         self.assertEqual(payload["temperature"], 0.7)

@@ -5,7 +5,7 @@ import unittest
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
-from providers import windows_asyncio
+from services import platform as windows_asyncio
 
 
 class WindowsAsyncioBackportTests(unittest.TestCase):

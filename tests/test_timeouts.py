@@ -12,7 +12,19 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import agent, client, context, memory, rag, stats, workflow_context
+from providers import client
+
+from core.agent import engine as agent
+
+from core import context
+
+from core import memory
+
+from services import documents as rag
+
+from core import stats
+
+from core.workflow import context as workflow_context
 from core.agent import policy
 from core import execution_events, session_transport, continuation, instructions
 import tools
@@ -239,14 +251,14 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(rag, "load_index", return_value=index) as build, \
              patch.object(rag, "run_cpu_task", new_callable=AsyncMock, return_value=index) as cpu, \
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
-            await node.execute(model, "question", documents={"document_path": "docs"},
+            await node.execute(model, "question", documents={"file_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3}})
             build.assert_called_once_with("docs", "model", "GPU")
             cpu.assert_not_awaited()
             dispatch = loop.call_args.kwargs["dispatcher"]
             self.assertEqual(await dispatch("search_documents", {"query": "search"}, session), "source passage")
             index.search.assert_called_once_with("search", 3)
-            await node.execute(model, "question", documents={"document_path": "docs"},
+            await node.execute(model, "question", documents={"file_path": "docs"},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3,
                                                             "device": "CPU"}})
             cpu.assert_awaited_once_with(build, "docs", "model", "CPU")
@@ -265,7 +277,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
             for strategy in ("static", "discovery"):
                 await node.execute({"base_url": "http://localhost", "model": "m"}, "question",
-                                   documents={"document_path": "docs"},
+                                   documents={"file_path": "docs"},
                                    agent_config={"tool_registration": strategy})
                 dispatch = loop.call_args.kwargs["dispatcher"]
                 result = await dispatch("search_documents", {"query": "q"}, session)
@@ -284,7 +296,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HostInterrupt):
                 await module.LLMAgent.execute(
                     {"base_url": "http://localhost", "model": "m"}, "question",
-                    documents={"document_path": "docs"},
+                    documents={"file_path": "docs"},
                     agent_config={"tool_registration": "static",
                                   "rag_config": {"embedding_model_path": "model", "top_k": 3}})
 
@@ -301,7 +313,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                           return_value={"final": "ok", "reasoning": "", "messages": []}) as loop:
             await nodes["agent"].LLMAgent.execute(
                 {"base_url": "http://localhost", "model": "test"},
-                "question", documents={"document_path": "docs"})
+                "question", documents={"file_path": "docs"})
             index.assert_not_called()
             messages = await loop.call_args.kwargs["prepare_messages"](
                 [{"role": "user", "content": "question"}], [])
@@ -502,7 +514,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "does not support image"):
                 await node.execute(model, "describe", image=["first"])
             with self.assertRaisesRegex(ValueError, "override"):
-                await node.execute(model, "describe", image=["first"], vision="no")
+                await node.execute(model, "describe", image=["first"], vision="disable")
             with self.assertRaisesRegex(ValueError, "override"):
                 await node.execute(model, "describe", image=["first"], vision="disable")
             await node.execute(model, "describe", image=["first", "second"], vision="enabled")

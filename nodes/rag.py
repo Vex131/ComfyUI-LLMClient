@@ -17,22 +17,19 @@ class LoadDocuments(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 io.String.Input("file_path", default="", optional=True, tooltip="File or folder on the ComfyUI server; use upload buttons for local files. Generate sends full extracted text and source IDs to the provider unless configured for RAG, which sends retrieved passages and source IDs."),
-                io.String.Input("document_path", optional=True, advanced=True,
-                                tooltip="Legacy API alias for file_path."),
             ],
             outputs=[LLMDocumentsType.Output("files", tooltip="Connect to LLM Generate.")],
         )
 
     @classmethod
-    async def fingerprint_inputs(cls, file_path=None, document_path=None, **kwargs):
-        path = rag.compatible_value(file_path, document_path, "file_path", "document_path")
-        if path is None:
+    async def fingerprint_inputs(cls, file_path=None):
+        if file_path is None:
             return float("nan")
-        return await asyncio.to_thread(rag.document_fingerprint, path)
+        return await asyncio.to_thread(rag.document_fingerprint, file_path)
 
     @classmethod
-    def execute(cls, file_path=None, document_path=None, **kwargs):
-        return io.NodeOutput({"file_path": rag.compatible_value(file_path, document_path, "file_path", "document_path")})
+    def execute(cls, file_path=None):
+        return io.NodeOutput({"file_path": file_path})
 
 
 class LLMRagConfig(io.ComfyNode):

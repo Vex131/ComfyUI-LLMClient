@@ -1,16 +1,15 @@
 import importlib.util
-import math
 import sys
 import unittest
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
-from providers import workflow_context
+from core.workflow import context as workflow_context
 
 
-class SettingsMigrationTests(unittest.TestCase):
-    def test_agent_config_schema_and_legacy_precedence(self):
+class CurrentSettingsTests(unittest.TestCase):
+    def test_current_agent_config_schema(self):
         def field(name, **kwargs):
             return SimpleNamespace(name=name, **kwargs)
 
@@ -65,37 +64,6 @@ class SettingsMigrationTests(unittest.TestCase):
                     self.assertEqual(node.execute(tool_registration=invalid)[0]["tool_registration"], "dynamic")
             self.assertTrue(node.execute(inspect_workflow_tool=True)[0]["inspect_workflow_tool"])
             self.assertFalse(node.execute(inspect_workflow_tool=False)[0]["inspect_workflow_tool"])
-
-    def test_legacy_extraction_accepts_only_local_typed_constants(self):
-        hidden = SimpleNamespace(unique_id=1, prompt={
-            "1": {"inputs": {"workflow_tool": [2, 0], "workflow_context": ["3", 0], "other": True}},
-            "2": {"inputs": {"workflow_tool": True, "workflow_context": "auto"}}})
-        self.assertEqual(workflow_context.legacy_settings_for(hidden), {})
-        hidden.prompt["1"]["inputs"] = {"workflow_tool": 1, "workflow_context": "other"}
-        self.assertEqual(workflow_context.legacy_settings_for(hidden), {})
-        self.assertEqual(workflow_context.legacy_settings_for(None), {})
-
-
-class ChatLegacySettingsTests(unittest.IsolatedAsyncioTestCase):
-    async def test_hidden_alias_and_canonical_precedence(self):
-        from tests.test_timeouts import load_nodes
-        from unittest.mock import AsyncMock
-
-        node = load_nodes()["chat"].LLMChat
-        node.hidden = SimpleNamespace(unique_id="7", prompt={"7": {"inputs": {
-            "workflow_context": "auto", "target_model": "never forwarded"}}})
-        with patch.object(node, "_execute", new_callable=AsyncMock, return_value=("ok",)) as execute:
-            await node.execute({"base_url": "http://localhost", "model": "m"}, "system", "prompt")
-            self.assertIs(execute.call_args.args[-1], True)
-            await node.execute({"base_url": "http://localhost", "model": "m"}, "system", "prompt",
-                               include_workflow_context=False)
-            self.assertIs(execute.call_args.args[-1], False)
-            await node.execute({"base_url": "http://localhost", "model": "m"}, "system", "prompt",
-                               workflow_context="manual")
-            self.assertIs(execute.call_args.args[-1], False)
-        self.assertTrue(math.isnan(await node.fingerprint_inputs()))
-        self.assertFalse(await node.fingerprint_inputs(include_workflow_context=False))
-        self.assertTrue(math.isnan(await node.fingerprint_inputs(workflow_context="auto")))
 
 
 if __name__ == "__main__":

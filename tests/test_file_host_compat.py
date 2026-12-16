@@ -80,18 +80,16 @@ class HostFileCompatibility(unittest.TestCase):
         cls.modules.stop()
         sys.path.remove(str(HOST))
 
-    def test_loader_legacy_and_canonical_pass_validation_and_filtering(self):
-        for name in ("file_path", "document_path"):
-            with self.subTest(name=name):
-                prompt = {"1": {"class_type": "LLMLoadDocuments", "inputs": {name: "a.txt"}}}
-                result = asyncio.run(self.host["validate_inputs"]("p", prompt, "1", {}))
-                self.assertTrue(result[0], result)
-                values, _, _ = self.host["get_input_data"](prompt["1"]["inputs"], self.loader, "1")
-                self.assertEqual(values[name], ["a.txt"])
-                self.assertEqual(self.loader.execute(**{name: values[name][0]}).result[0],
-                                 {"file_path": "a.txt"})
-        with self.assertRaisesRegex(ValueError, "Conflicting"):
-            self.loader.execute(file_path="a", document_path="b")
+    def test_loader_exposes_only_current_path(self):
+        self.assertEqual([field.id for field in self.loader.define_schema().inputs], ["file_path"])
+        prompt = {"1": {"class_type": "LLMLoadDocuments", "inputs": {"file_path": "a.txt"}}}
+        result = asyncio.run(self.host["validate_inputs"]("p", prompt, "1", {}))
+        self.assertTrue(result[0], result)
+        values, _, _ = self.host["get_input_data"](prompt["1"]["inputs"], self.loader, "1")
+        self.assertEqual(values["file_path"], ["a.txt"])
+        self.assertEqual(self.loader.execute(file_path="a.txt").result[0], {"file_path": "a.txt"})
+        with self.assertRaises(TypeError):
+            self.loader.execute(document_path="a.txt")
 
     def test_generate_file_link_is_host_typed_and_resolved(self):
         class Model:

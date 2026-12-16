@@ -142,7 +142,7 @@ class DebugConfigTests(unittest.IsolatedAsyncioTestCase):
                     await generate.execute({}, debug=bad)
             reporter.assert_not_called()
 
-    async def test_debug_is_per_execution_and_legacy_input_is_ignored(self):
+    async def test_debug_is_per_execution_and_no_old_input(self):
         nodes = load_nodes()
         generate = nodes["generate"].LLMGenerate
         config = nodes["debug_config"].LLMDebugConfig.execute()[0]
@@ -159,7 +159,7 @@ class DebugConfigTests(unittest.IsolatedAsyncioTestCase):
              patch.object(execution_events, "_owner", return_value=None):
             first = await generate.execute({"model": "m"}, prompt="hi", debug=config)
             second = await generate.execute({"model": "m"}, prompt="hi",
-                                            session=first[2], console_logs=True)
+                                            session=first[2])
         self.assertEqual(seen, [(True, config), (False, None)])
         self.assertNotIn("Cache continuity:", second[3])
 

@@ -165,7 +165,7 @@ class MonitoringOptionsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(events, "_owner", return_value=(host, "sid", "p", "n")), \
              self.assertLogs(events._log, logging.ERROR) as captured:
             with self.assertRaises(ValueError):
-                await node.execute({}, agent_config="invalid", live_stats=False, console_logs=False)
+                await node.execute({}, agent_config="invalid", live_stats=False)
             for _ in range(5):
                 await asyncio.sleep(0)
         self.assertEqual(len(captured.output), 1)

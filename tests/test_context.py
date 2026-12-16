@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from providers.context import Compactor, checkpoint_view, estimate_tokens, parse_buffer, usage_anchor, validate_budget
-from providers import context
+from core.context import Compactor, checkpoint_view, estimate_tokens, parse_buffer, usage_anchor, validate_budget
+from core import context
 
 
 class ContextBudgetTests(unittest.TestCase):

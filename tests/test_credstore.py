@@ -10,7 +10,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ["COMFYUI_LLMCLIENT_BACKEND"] = "file"
 os.environ["COMFYUI_LLMCLIENT_FILE_DIR"] = tempfile.mkdtemp(prefix="llmclient-credstore-boot-")
 
-from providers import credstore
+from core.security import credstore
 
 
 class CredStoreFileBackendTests(unittest.TestCase):

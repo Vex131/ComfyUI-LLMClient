@@ -80,10 +80,11 @@ class FreeModelsTests(unittest.TestCase):
         self.assertEqual(events, ["unload", "collect", "cache"])
         self.assertIn("may remain in RAM", status)
 
-    def test_old_ram_mode_still_runs(self):
+    def test_removed_ram_mode_rejected(self):
         with patch.object(self.module.gc, "collect") as collect:
-            self.node.execute("text", "free_vram_and_ram_experimental")
-        collect.assert_called_once()
+            with self.assertRaises(ValueError):
+                self.node.execute("text", "free_vram_and_ram_experimental")
+        collect.assert_not_called()
 
     def test_default_mode_does_not_collect_or_clear_workflow_cache(self):
         with patch.object(self.module.gc, "collect") as collect:

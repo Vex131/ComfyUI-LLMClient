@@ -7,7 +7,9 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import agent, websearch
+from core.agent import engine as agent
+
+from services import websearch
 
 HTML_RESULTS = """
 <html><body>

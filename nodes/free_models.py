@@ -32,8 +32,6 @@ class ComfyFreeModels(io.ComfyNode):
 
     @classmethod
     def execute(cls, anything, mode="free_vram"):
-        if mode == "free_vram_and_ram_experimental":
-            mode = "free_vram_and_ram"
         if mode not in ("free_vram", "free_vram_and_ram"):
             raise ValueError("Unknown cleanup mode: {}".format(mode))
         model_management.unload_all_models()

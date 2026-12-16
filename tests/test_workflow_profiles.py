@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from providers import workflow_profiles as profiles
+from core.workflow import profiles
 
 
 class WorkflowProfilesTests(unittest.TestCase):

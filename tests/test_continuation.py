@@ -26,7 +26,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    async def test_generate_inherits_bounded_advisory_boundary_and_ignores_legacy_policy(self):
+    async def test_generate_inherits_bounded_advisory_boundary_with_current_settings(self):
         nodes = load_nodes()
         node = nodes["generate"].LLMGenerate
         model = {"base_url": "http://localhost", "model": "model"}
@@ -54,7 +54,7 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("secret-key", json.dumps(live))
             self.assertNotIn("first", json.dumps(live))
             self.assertLess(len(json.dumps(live)), 1024)
-            inherited = await node.execute(model, prompt="next", session=first[2], cache_policy="require")
+            inherited = await node.execute(model, prompt="next", session=first[2])
             self.assertEqual(self.cache_events[-1], ("unverified", "structural_prefix_matches_eviction_unknown"))
             self.assertEqual(json.loads(inherited[2])["entry"]["instructions"]["custom"], "system")
 

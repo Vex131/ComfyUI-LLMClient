@@ -12,8 +12,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class CompatibilityImports(unittest.TestCase):
-    def test_old_imports_are_same_module_not_parallel_state(self):
+class CurrentImports(unittest.TestCase):
+    def test_retired_module_paths_are_absent(self):
         for old, new in (
             ("providers.agent", "core.agent.engine"),
             ("providers.context", "core.context"),
@@ -31,7 +31,8 @@ class CompatibilityImports(unittest.TestCase):
             ("providers.extract", "services.extract"),
         ):
             with self.subTest(old=old):
-                self.assertIs(importlib.import_module(old), importlib.import_module(new))
+                self.assertIsNone(importlib.util.find_spec(old))
+                self.assertIsNotNone(importlib.util.find_spec(new))
 
     def test_profile_resources_have_not_moved(self):
         from core.workflow.profiles import _MANIFEST

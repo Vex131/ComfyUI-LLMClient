@@ -10,22 +10,26 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import client, context, memory
+from providers import client
+
+from core import context
+
+from core import memory
 from tests.test_timeouts import load_nodes
 from tests.test_agent import delta_response, sse_body, tool_call_chunks
-from providers.stats import RunStats
+from core.stats import RunStats
 
 
 class AuthoritativeBudgetTests(unittest.TestCase):
     def test_limits_reservations_and_buffer(self):
         native = {"status": "ok", "authoritative": True, "equivalent": True, "tokens": 900}
         for output in (-1, None, 0, 100):
-            context.validate_request([], None, {"max_context": 1000, "max_tokens": output},
+            context.validate_request([], None, {"max_context": 1000, "max_output_tokens": output},
                                      {"enabled": True, "buffer": "30%"}, native_count=native)
         for target, physical in ((1000, 2000), (2000, 1000), (-1, 1000)):
             with self.subTest(target=target, physical=physical):
                 with self.assertRaises(context.ContextBudgetError):
-                    context.validate_request([], None, {"max_context": target, "max_tokens": 101},
+                    context.validate_request([], None, {"max_context": target, "max_output_tokens": 101},
                                              native_count=native, provider_capacity=physical)
         context.validate_request([], None, {"max_context": -1}, native_count=native)
 

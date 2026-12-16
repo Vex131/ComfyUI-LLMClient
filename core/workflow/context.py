@@ -25,43 +25,19 @@ CONTEXT_SYSTEM = (
 )
 
 
-def include_context(include_workflow_context=None, workflow_context="disabled"):
-    """Canonical explicit boolean wins over the legacy mode, including false."""
-    if include_workflow_context is not None:
-        return include_workflow_context is True
-    return workflow_context is True or workflow_context == "auto"
+def include_context(include_workflow_context=False):
+    return include_workflow_context is True
 
 
 def tool_enabled(config):
-    return config.get("inspect_workflow_tool", config.get("workflow_tool", False)) is True
-
-
-def legacy_settings_for(hidden):
-    """Read only typed legacy constants from this node's execution-local prompt."""
-    prompt = getattr(hidden, "prompt", None)
-    node_id = getattr(hidden, "unique_id", None)
-    if not isinstance(prompt, dict) or node_id is None:
-        return {}
-    node = prompt.get(str(node_id))
-    inputs = node.get("inputs") if isinstance(node, dict) else None
-    if not isinstance(inputs, dict):
-        return {}
-    result = {}
-    tool = inputs.get("workflow_tool")
-    if isinstance(tool, bool):
-        result["workflow_tool"] = tool
-    mode = inputs.get("workflow_context")
-    if isinstance(mode, str) and mode in ("disabled", "auto", "manual"):
-        result["workflow_context"] = mode
-    return result
+    return config.get("inspect_workflow_tool", False) is True
 
 
 def enabled(mode=False, tool=False):
-    return mode is True or mode == "auto" or tool is True
+    return mode is True or tool is True
 
 
-def cache_fingerprint(base, mode="disabled", tool=False):
-    """Host omits graph during fingerprinting: invalidate only opted-in nodes."""
+def cache_fingerprint(base, mode=False, tool=False):
     return float("nan") if enabled(mode, tool) or mode is None or tool is None else base
 
 
@@ -82,8 +58,8 @@ def inspection_for(hidden, metadata_reader=None):
         return WorkflowInspection(schemas={})
 
 
-def automatic_context(inspection, mode="disabled", target_model=""):
-    if mode is not True and mode != "auto":
+def automatic_context(inspection, mode=False):
+    if mode is not True:
         return None
     try:
         detected = inspection.inspect()

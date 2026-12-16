@@ -1,12 +1,12 @@
 import unittest
 from unittest.mock import patch
 
-from providers.stats import RunStats
+from core.stats import RunStats
 
 
 class RunStatsTests(unittest.TestCase):
     def test_exact_compact_normal_output(self):
-        with patch("providers.stats.time.monotonic", side_effect=[0, 1, 2, 4, 7]):
+        with patch("core.stats.time.monotonic", side_effect=[0, 1, 2, 4, 7]):
             stats = RunStats(1000)
             request = stats.start({"messages": [{"role": "user", "content": "hello"}]})
             stats.chunk(request, {
@@ -228,7 +228,7 @@ class RunStatsTests(unittest.TestCase):
         self.assertEqual(stats.last_anchor(), expected)
 
     def test_normalizes_cumulative_usage_and_separates_compaction(self):
-        with patch("providers.stats.time.monotonic", side_effect=[0, 1, 2, 3, 4, 5, 6, 7]):
+        with patch("core.stats.time.monotonic", side_effect=[0, 1, 2, 3, 4, 5, 6, 7]):
             stats = RunStats(1000)
             main = stats.start({"messages": [{"role": "user", "content": "hello"}]})
             stats.chunk(main, {"choices": [{"delta": {"content": "ok"}}]})

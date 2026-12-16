@@ -1,5 +1,11 @@
 """Test adapters exercising the extracted executors with historical regression inputs."""
 
+def _test_file_argument(files, documents):
+    if files is not None and documents is not None and files != documents:
+        raise ValueError("Conflicting files and documents values.")
+    return files if files is not None else documents
+
+
 class LLMChat:
     @classmethod
     async def execute(cls, model, system_prompt, prompt, image=None, model_config=None, vision="auto",
@@ -8,9 +14,7 @@ class LLMChat:
                       include_workflow_context=None, files=None, output_format="text",
                       json_schema="", json_enforcement="auto", json_retries=1) -> io.NodeOutput:
         schema = structured_output.settings(output_format, json_schema, json_enforcement, json_retries)
-        if workflow_context is None:
-            workflow_context = wc.legacy_settings_for(getattr(cls, "hidden", None)).get("workflow_context", "disabled")
-        include_workflow_context = wc.include_context(include_workflow_context, workflow_context)
+        include_workflow_context = (workflow_context == "auto" if include_workflow_context is None else include_workflow_context is True)
         run_stats = stats.RunStats((model_config or {}).get("max_context", -1),
                                    context.model_scope(model, reasoning_effort))
         if memory:
@@ -29,7 +33,7 @@ class LLMChat:
         if workflow_context is None and include_workflow_context is None:
             return float("nan")
         fingerprint = wc.cache_fingerprint(conversation_memory.fingerprint(memory, seed),
-                                           wc.include_context(include_workflow_context, workflow_context))
+                                           (workflow_context == "auto" if include_workflow_context is None else include_workflow_context is True))
         if files is None:
             return fingerprint
         if not isinstance(files, dict):
@@ -47,7 +51,7 @@ class LLMAgent:
     async def execute(cls, model, prompt, agent_config=None, model_config=None, reasoning_effort="medium",
                       seed=-1, image=None, vision="auto", memory=False, sessions="",
                       documents=None, context_management=None, files=None, **kwargs) -> io.NodeOutput:
-        documents = rag.compatible_value(files, documents, "files", "documents")
+        documents = _test_file_argument(files, documents)
         run_stats = stats.RunStats((model_config or {}).get("max_context", -1),
                                    context.model_scope(model, reasoning_effort))
         if memory:
@@ -64,7 +68,7 @@ class LLMAgent:
     @staticmethod
     def _fingerprint_files(memory, seed, files, documents, agent_config):
         fingerprint = conversation_memory.fingerprint(memory, seed)
-        descriptor = rag.compatible_value(files, documents, "files", "documents")
+        descriptor = _test_file_argument(files, documents)
         if descriptor is None:
             return fingerprint
         if not isinstance(descriptor, dict):
@@ -90,4 +94,12 @@ class LLMAgent:
 
     @classmethod
     async def _execute(cls, *args, **kwargs):
+        args = list(args)
+        if len(args) > 2 and isinstance(args[2], dict):
+            cfg = dict(args[2])
+            if "workflow_context" in cfg:
+                cfg.setdefault("include_workflow_context", cfg.pop("workflow_context") == "auto")
+            if "workflow_tool" in cfg:
+                cfg.setdefault("inspect_workflow_tool", cfg.pop("workflow_tool"))
+            args[2] = cfg
         return await run(*args, hidden=getattr(cls, 'hidden', None), **kwargs)

@@ -8,7 +8,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 
-from providers import agent, client, rag
+from providers import client
+
+from core.agent import engine as agent
+
+from services import documents as rag
 from tests.test_timeouts import load_nodes
 
 
@@ -22,7 +26,7 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
             docs.mkdir()
             first = docs / "a.txt"
             first.write_text("one")
-            descriptor = {"document_path": str(docs)}
+            descriptor = {"file_path": str(docs)}
             async def fingerprints():
                 return (await chat.fingerprint_inputs(seed=7, include_workflow_context=False, files=descriptor),
                         await agent_node.fingerprint_inputs(seed=7, documents=descriptor))
@@ -46,7 +50,7 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(math.isnan(await chat.fingerprint_inputs(seed=7, include_workflow_context=False, files=["link", 0])))
             with self.assertRaisesRegex(ValueError, "Conflicting"):
                 await agent_node.fingerprint_inputs(files=descriptor, documents={"file_path": "other"})
-            with self.assertRaisesRegex(ValueError, "Conflicting"):
+            with self.assertRaisesRegex(ValueError, "expected only file_path"):
                 await chat.fingerprint_inputs(seed=7, include_workflow_context=False,
                                               files={"file_path": "a", "document_path": "b"})
 

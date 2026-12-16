@@ -16,7 +16,7 @@ from unittest.mock import patch
 # otherwise unload it, and NumPy cannot be initialized twice on Python 3.13.
 import numpy as np  # noqa: F401
 
-from providers import rag
+from services import documents as rag
 
 
 class FakeModel:
@@ -397,8 +397,10 @@ class DocumentSearchTests(unittest.TestCase):
                     rag.extract_documents(directory)
                 with patch.object(Path, "open", side_effect=AssertionError("must not read content")):
                     self.assertTrue(math.isnan(rag.document_fingerprint(directory)))
-        self.assertEqual(rag.descriptor_path({"document_path": "x"}), "x")
-        with self.assertRaisesRegex(ValueError, "Conflicting"):
+        self.assertEqual(rag.descriptor_path({"file_path": "x"}), "x")
+        with self.assertRaisesRegex(ValueError, "expected only file_path"):
+            rag.descriptor_path({"document_path": "x"})
+        with self.assertRaisesRegex(ValueError, "expected only file_path"):
             rag.descriptor_path({"file_path": "a", "document_path": "b"})
 
     def test_nested_docx_and_expansion_limit(self):
@@ -576,11 +578,11 @@ class DocumentSearchTests(unittest.TestCase):
                 self.assertNotIn(label, rag.model_options())
                 old_installed = "Installed: llm_embeddings/" + model.name
                 self.assertNotIn(old_installed, rag.model_options())
-                self.assertEqual(rag.model_aliases()[old_installed], label + rag.DOWNLOADED_SUFFIX)
+                self.assertNotIn(old_installed, rag.model_aliases())
                 self.assertEqual(rag.model_aliases()[label], label + rag.DOWNLOADED_SUFFIX)
-                self.assertEqual(rag.model_aliases()[rag.DOWNLOADED_PREFIX + label], label + rag.DOWNLOADED_SUFFIX)
                 self.assertEqual(rag.resolve_model(label + rag.DOWNLOADED_SUFFIX, ""), str(model))
-                self.assertEqual(rag.resolve_model(rag.DOWNLOADED_PREFIX + label, ""), str(model))
+                with self.assertRaises(ValueError):
+                    rag.resolve_model("[Downloaded] " + label, "")
 
     def test_fingerprint_changes_with_file(self):
         with tempfile.TemporaryDirectory() as directory:

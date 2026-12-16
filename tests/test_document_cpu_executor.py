@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from providers import rag
+from services import documents as rag
 from tools.features.documents import _documents
 
 
@@ -132,7 +132,7 @@ class CpuExecutorTests(unittest.TestCase):
         self.assertEqual(asyncio.run(_documents(registry, {"query": "apple"}, None)), ("apple", 3))
 
     def test_worker_shuts_down_at_interpreter_exit(self):
-        code = ("import asyncio; from providers import rag; "
+        code = ("import asyncio; from services import documents as rag; "
                 "asyncio.run(rag.run_cpu_task(lambda: 1))")
         result = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))

@@ -59,7 +59,7 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
         for live, logs in ((True, True), (True, False), (False, True), (False, False)):
             before = len(self.calls)
             output = await self.node.execute(self.model, session=first[2], prompt="same downstream turn",
-                                             live_stats=live, console_logs=logs)
+                                             live_stats=live, debug=load_nodes()["debug_config"].LLMDebugConfig.execute(console_logs=logs)[0])
             entry = self.entry(output)
             if expected_payload is None:
                 expected_payload, expected_entry = self.calls[-1], entry
@@ -106,14 +106,15 @@ class AutomaticSessionContinuityTests(unittest.IsolatedAsyncioTestCase):
                 session = output[2]
         self.assertEqual(len(self.calls), 8)  # exactly one inference per turn
 
-    async def test_all_legacy_values_discarded_and_model_change_continues_once(self):
+    async def test_retired_policy_rejected_and_model_change_continues_once(self):
         self.assertNotIn("cache_policy", [field.name for field in self.node.define_schema().inputs])
         for policy in ("prefer", "require", "disabled"):
-            first = await self.node.execute(self.model, system_prompt="rules", cache_policy=policy)
+            with self.assertRaises(TypeError):
+                await self.node.execute(self.model, cache_policy=policy)
+            first = await self.node.execute(self.model, system_prompt="rules")
             self.assertTrue(continuation.valid(self.entry(first)["live_continuation"]))
             before = len(self.calls)
-            output = await self.node.execute(dict(self.model, model="other"), session=first[2],
-                                             cache_policy=policy)
+            output = await self.node.execute(dict(self.model, model="other"), session=first[2])
             self.assertEqual(len(self.calls) - before, 1)
             self.assertEqual(self.calls[-1]["model"], "other")
             self.assertEqual(self.entry(output)["instructions"]["custom"], "rules")

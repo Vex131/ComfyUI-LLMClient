@@ -55,8 +55,6 @@ async def embedding_models(request: web.Request) -> web.Response:
 async def download_embedding_model(request: web.Request) -> web.Response:
     body = await request.json()
     selection = body.get("model", "")
-    if isinstance(selection, str) and selection.startswith(rag.DOWNLOADED_PREFIX):
-        selection = selection[len(rag.DOWNLOADED_PREFIX):]
     if isinstance(selection, str) and selection.endswith(rag.DOWNLOADED_SUFFIX):
         selection = selection[:-len(rag.DOWNLOADED_SUFFIX)]
     if selection not in rag.PRESET_MODELS:

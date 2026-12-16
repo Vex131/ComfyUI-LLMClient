@@ -349,7 +349,7 @@ class RegistrationScenarios(unittest.TestCase):
                             await module.LLMAgent.execute(
                                 prompt="next", model_config={"max_context": 45000, "max_output_tokens": 1000},
                                 context_management={"enabled": True, "buffer": "45%", "keep_recent_tokens": 100},
-                                documents={"document_path": "fixture"} if connected else None, **common)
+                                documents={"file_path": "fixture"} if connected else None, **common)
                         self.assertEqual(captured[0][0], checkpoint)
                         if not web_enabled:
                             self.assertIsNone(captured[0][1])
@@ -687,7 +687,7 @@ class RegistrationScenarios(unittest.TestCase):
                              "rag_config": {"embedding_model_path": "PRIVATE-EMBEDDING-PATH",
                                             "top_k": 2}},
                             None, "medium", -1, None, "auto", entry,
-                            {"document_path": "PRIVATE-DOCUMENT-PATH"} if connected else None)
+                            {"file_path": "PRIVATE-DOCUMENT-PATH"} if connected else None)
                         response = requests[before + 1]
                         calls.append(next(m["content"] for m in reversed(response["messages"])
                                           if m.get("role") == "tool"))

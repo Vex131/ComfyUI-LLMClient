@@ -3,7 +3,7 @@ import copy
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from providers.workflow import WorkflowInspection, MAX_NODES, MAX_EDGES, MAX_BYTES
+from core.workflow.workflow import WorkflowInspection, MAX_NODES, MAX_EDGES, MAX_BYTES
 
 
 def fixture(modes=None):

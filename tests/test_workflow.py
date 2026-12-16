@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from providers.workflow import WorkflowInspection, safe_filename
+from core.workflow.workflow import WorkflowInspection, safe_filename
 
 
 def node(kind, **inputs):
@@ -117,7 +117,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_filename_profile_is_explicitly_inferred(self):
         profile = {"id": "test", "name": "Test", "guidance": ["Guidance"]}
-        with patch("providers.workflow.match_profile", return_value=profile) as match:
+        with patch("core.workflow.workflow.match_profile", return_value=profile) as match:
             entry = self.view.inspect({"section": "models"})["models"][0]
         self.assertEqual(entry["profile"]["confidence"], "inferred")
         match.assert_called_once_with("models/base.safetensors", inferred=True)
@@ -127,7 +127,7 @@ class WorkflowTests(unittest.TestCase):
         def reader(category, filename):
             self.assertEqual(category, "checkpoints")
             return {"family_hint": "Test", "description": "SECRET INSTRUCTIONS"}
-        with patch("providers.workflow.match_profile", return_value=profile):
+        with patch("core.workflow.workflow.match_profile", return_value=profile):
             view = WorkflowInspection(self.graph, "1", metadata_reader=reader)
             result = view.inspect({"section": "models"})
         self.assertEqual(result["models"][0]["profile"]["source"], "untrusted_asset_metadata")
@@ -152,7 +152,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(WorkflowInspection(self.graph, "1").inspect()["status"], "unresolved")
         self.graph["4"]["inputs"]["ckpt_name"] = "../private"
         self.assertNotIn("private", json.dumps(WorkflowInspection(self.graph, "1").inspect({"section": "models"})))
-        with patch("providers.workflow.match_profile") as match:
+        with patch("core.workflow.workflow.match_profile") as match:
             self.view.inspect({"section": "models", "include_profiles": False})
         match.assert_not_called()
 
@@ -268,7 +268,7 @@ class WorkflowTests(unittest.TestCase):
     def test_prompting_profiles_include_sources_and_revision(self):
         profile = {"id": "test", "name": "Test", "guidance": ["Guidance"],
                    "sources": ["https://example.com"], "revision": "1"}
-        with patch("providers.workflow.match_profile", return_value=profile):
+        with patch("core.workflow.workflow.match_profile", return_value=profile):
             result = self.view.inspect({"section": "prompting"})
         self.assertEqual(result["profiles"][0]["sources"], ["https://example.com"])
         self.assertEqual(result["profiles"][0]["revision"], "1")

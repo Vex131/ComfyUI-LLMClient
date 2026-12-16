@@ -56,7 +56,7 @@ class SessionPromotionTests(unittest.IsolatedAsyncioTestCase):
                         result = await self.node.execute(
                             self.model, system_prompt="stable" if index == 0 else "", prompt=str(index),
                             memory=enabled, sessions=identifier, session=result[2] if result else None,
-                            live_stats=live, console_logs=logs)
+                            live_stats=live, debug=self.nodes["debug_config"].LLMDebugConfig.execute(console_logs=logs)[0])
                     entry = json.loads(result[2])["entry"]
                     self.assertEqual(len(entry["messages"]), 2 * len(modes))
                     self.assertEqual(entry["instructions"]["custom"], "stable")

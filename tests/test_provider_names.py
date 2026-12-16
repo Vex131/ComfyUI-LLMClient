@@ -8,7 +8,13 @@ from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch, MagicMock
 
-from providers import client, memory, rag, websearch
+from providers import client
+
+from core import memory
+
+from services import documents as rag
+
+from services import websearch
 
 
 def load_routes(store):

@@ -9,7 +9,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 
-from providers import agent, client, context, rag
+from providers import client
+
+from core.agent import engine as agent
+
+from core import context
+
+from services import documents as rag
 from core.stats import RunStats
 from tests.test_timeouts import load_nodes
 

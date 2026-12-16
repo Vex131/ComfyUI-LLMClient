@@ -1,6 +1,6 @@
 import unittest
 
-from providers import extract
+from services import extract
 from tests.test_extract_node import load_node_module, ExecutionBlocker
 
 
