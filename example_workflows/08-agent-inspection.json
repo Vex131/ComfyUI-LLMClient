@@ -319,7 +319,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_generate_layout": 4,
         "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [
@@ -443,8 +442,7 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
-        "Node name for S&R": "LLMAgentConfig",
-        "llmclient_agent_config_layout": 6
+        "Node name for S&R": "LLMAgentConfig"
       },
       "widgets_values": [
         "dynamic",

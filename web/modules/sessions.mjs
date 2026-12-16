@@ -1,3 +1,4 @@
+import { captureVisibility, setVisible } from "../shared/visibility.mjs";
 import { hookNode } from "../shared/lifecycle.mjs";
 
 // Graph-derived hints are deliberately ephemeral; the connected runtime value is
@@ -168,10 +169,7 @@ registerFeature({
         const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
                                           value => value.toString(16).padStart(2, "0")).join("");
         const valid = value => /^[0-9a-f]{32}:[0-9a-f]{32}$/.test(value || "");
-        session.type = "hidden";
-        session.hidden = true;
-        (session.options ||= {}).hidden = true;
-        session.computeSize = () => [0, -4];
+        setVisible(captureVisibility(session), false);
         const ownerInEarlierWorkflow = owner => {
             const manager = app.extensionManager?.workflow;
             const active = manager?.activeWorkflow;
@@ -287,10 +285,8 @@ registerFeature({
             refresh();
             node.setDirtyCanvas(true, true);
         }, { values: [], serialize: false });
-        selector.computeSize = () => [0, selector.type === "hidden" ? -4 : 20];
-        selector.type = memory.value ? "combo" : "hidden";
-        selector.hidden = !memory.value;
-        (selector.options ||= {}).hidden = !memory.value;
+        const selectorVisibility = { ...captureVisibility(selector), type: "combo", size: () => [0, 20] };
+        setVisible(selectorVisibility, !!memory.value);
         selector.serialize = false;
         const refresh = async () => {
             if (!memory.value || !valid(session.value)) return;
@@ -462,9 +458,7 @@ registerFeature({
             }
             const visible = memory.value === true || connected;
             const wasVisible = selector.type === "combo";
-            selector.type = visible ? "combo" : "hidden";
-            selector.hidden = !visible;
-            (selector.options ||= {}).hidden = !visible;
+            setVisible(selectorVisibility, visible);
             if (mode === "inherited")
                 selector.value = runtime
                     ? `Inherited: ${new Date(runtime.created_at * 1000).toISOString()} (read-only)`

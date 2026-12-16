@@ -1,3 +1,4 @@
+import { setVisible } from "../shared/visibility.mjs";
 import { hookNode } from "../shared/lifecycle.mjs";
 
 export function register(context) {
@@ -42,17 +43,11 @@ registerFeature({
                         display: widget.element?.style?.display, height: node.size?.[1],
                         hidden: widget.hidden, optionHidden: widget.options?.hidden,
                     };
-                    widget.type = "hidden";
-                    widget.computeSize = () => [0, -4];
-                    widget.hidden = true;
-                    (widget.options ||= {}).hidden = true;
-                    if (widget.element?.style) widget.element.style.display = "none";
+                    setVisible({ widget, ...field.saved, size: field.saved.computeSize }, false);
                 } else if (field.saved) {
-                    widget.type = field.saved.type;
-                    widget.computeSize = field.saved.computeSize;
-                    widget.hidden = field.saved.hidden ?? false;
-                    (widget.options ||= {}).hidden = field.saved.optionHidden ?? false;
-                    if (widget.element?.style) widget.element.style.display = field.saved.display ?? "";
+                    setVisible({ widget, ...field.saved, size: field.saved.computeSize }, true);
+                    if (field.saved.hidden || field.saved.optionHidden)
+                        setVisible({ widget, ...field.saved, size: field.saved.computeSize }, false);
                     restoredHeight = Math.max(restoredHeight, field.saved.height || 0);
                     field.saved = null;
                 }

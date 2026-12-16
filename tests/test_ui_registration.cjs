@@ -11,7 +11,7 @@ test("entry registers every feature once and host discovers only the entry", () 
     assert.ok(files.length > 1);
     assert.ok(files.every(file => file.endsWith(".mjs")));
     const entry = fs.readFileSync("web/llmclient.js", "utf8");
-    assert.match(entry, /registerFrontend\(\{ app, api, getWidget, setButtonLabel \}\)/);
+    assert.match(entry, /registerFrontend\(\{ app, api, getWidget, setButtonLabel, report \}\)/);
     const catalog = fs.readFileSync("web/register.mjs", "utf8");
     const imports = [...catalog.matchAll(/from "\.\/modules\/([^"]+)"/g)].map(m => m[1]);
     assert.deepEqual(imports.slice().sort(), files.slice().sort());
@@ -41,27 +41,23 @@ test("one explicit owner dispatches all node features once in historical order",
         assert.deepEqual(calls.filter(c => c[0] === comfyClass).map(c => c[1]), expected);
         assert.deepEqual(features.filter(e => expected.includes(e.name)).map(e => e.name), expected);
     }
-    assert.throws(() => registerNodeLayouts({ registerExtension() {} }, features.slice(1)), /catalog/);
+    assert.throws(() => registerNodeLayouts({ registerExtension() {} }, features.slice(1), { strict: true }), /catalog/);
 });
 
-test("production dispatcher installs Debug Config migration and schema-default restoration", () => {
-    const registered = [];
-    loadUI.registerFrontend({ app: { registerExtension: e => registered.push(e) }, api: {} });
-    const names = ["console_logs", "log_level", "request_diagnostics", "cache_diagnostics",
-        "performance_profiling", "effective_prompt_trace", "live_stats_interval"];
-    const defaults = [true, "INFO", false, false, false, false, 1];
-    const node = { comfyClass: "LLMDebugConfig",
-        widgets: names.map((name, i) => ({ name, value: defaults[i] })), inputs: [] };
-    registered.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
-    node.widgets.at(-1).value = 2;
-    node.onConfigure({ widgets_values: [false, "DEBUG", true, false, true, false] });
-    assert.deepEqual(node.widgets.map(w => w.value), [false, "DEBUG", true, false, true, false, 1]);
-    const info = {};
-    node.onSerialize(info);
-    assert.equal(info.widgets_values_named.live_stats_interval, 1);
+test("production dispatcher restores current named Debug Config values", () => {
+    const registered=[];
+    loadUI.registerFrontend({app:{registerExtension:e=>registered.push(e)},api:{}});
+    const names=["console_logs","log_level","request_diagnostics","cache_diagnostics","performance_profiling","effective_prompt_trace","live_stats_interval"];
+    const defaults=[true,"INFO",false,false,false,false,1];
+    const node={comfyClass:"LLMDebugConfig",widgets:names.map((name,i)=>({name,value:defaults[i],type:"toggle"})),inputs:[]};
+    registered[0].nodeCreated(node);
+    node.onConfigure({widgets_values_named:{console_logs:false,log_level:"DEBUG",live_stats_interval:2}});
+    assert.equal(node.widgets[0].value,false);assert.equal(node.widgets[1].type,"hidden");
+    const info={};node.onSerialize(info);assert.equal(info.widgets_values_named.live_stats_interval,2);
+    assert.equal(info.widgets_values_named.log_level,"DEBUG");
 });
 
-test("Video Config receives only generic connected-widget support without changing Generate", () => {
+test("Video Config receives its own controls without changing Generate", () => {
     const features = [], calls = [], registered = [];
     loadUI({ app: { registerExtension: e => features.push(e.nodeCreated ? {
         name: e.name, nodeCreated: node => calls.push([node.comfyClass, e.name]),
@@ -71,7 +67,8 @@ test("Video Config receives only generic connected-widget support without changi
     const dispatcher = registered.find(e => e.name === "LLMClient.NodeLayouts");
     dispatcher.nodeCreated(video);
     dispatcher.nodeCreated(video);
-    assert.deepEqual(calls, [["LLMVideoConfig", "LLMClient.ConnectedText"]]);
+    assert.deepEqual(calls, [["LLMVideoConfig", "LLMClient.ConnectedText"],
+        ["LLMVideoConfig", "LLMClient.VideoConfig"]]);
     assert.deepEqual(NODE_FEATURES.LLMGenerate, ["ConnectedText", "JsonControls",
         "ReasoningModes", "Sessions", "GenerateLayout", "ExecutionStatus"]);
 });
@@ -88,4 +85,23 @@ test("composed hooks retain receiver, native result, before/after ordering and e
     const bad = { onConfigure() { throw new Error("native"); } };
     hookNode(bad, "onConfigure", { after: () => assert.fail("after must not run") });
     assert.throws(() => bad.onConfigure(), /native/);
+});
+
+
+test("missing or throwing feature cannot suppress unrelated layout registration", () => {
+    const errors = [], registered = [], calls = [];
+    registerNodeLayouts({registerExtension: e => registered.push(e)}, [
+        {name:"LLMClient.ConnectedText", nodeCreated() { throw Error("broken feature"); }},
+        {name:"LLMClient.VideoConfig", nodeCreated() { calls.push("video"); }},
+        {name:"LLMClient.Extract", nodeCreated() { calls.push("extract"); }},
+    ], {report: (...args) => errors.push(args)});
+    const dispatcher = registered[0];
+    dispatcher.nodeCreated({comfyClass:"LLMVideoConfig"});
+    dispatcher.nodeCreated({comfyClass:"LLMPatternExtract"});
+    assert.deepEqual(calls, ["video", "extract"]);
+    assert.ok(errors.length >= 3);
+    class NativeNode { onNodeCreated() { this.widgets = [{}]; } }
+    dispatcher.beforeRegisterNodeDef(NativeNode, {name:"LLMVideoConfig"});
+    const n = new NativeNode(); n.onNodeCreated(); dispatcher.nodeCreated(n);
+    assert.deepEqual(calls, ["video", "extract", "video"]);
 });

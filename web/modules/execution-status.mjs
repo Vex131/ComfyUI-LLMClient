@@ -172,6 +172,10 @@ export function statusText(state, now) {
     const e = state.event;
     const elapsed = Math.max(0, e.elapsed_ms + (state.running && !state.unavailable ? now - state.received : 0));
     let heading = labels[e.stage], detail = "";
+    if (e.stage === "video" && Number.isSafeInteger(e.video_submitted_frames))
+        detail = `${e.video_submitted_frames} frames`;
+    else if (e.stage === "video" && Number.isSafeInteger(e.video_progress?.analyzed_count))
+        detail = `${e.video_progress.analyzed_count} analyzed`;
     if (e.stage === "tool" && e.tool_name) heading = `Running ${e.tool_name}`;
     if ((e.request_kind === "repair" && (generating.has(e.stage) || e.stage === "waiting")) || e.stage === "repairing") {
         heading = "Repairing JSON";

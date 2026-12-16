@@ -323,7 +323,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_generate_layout": 4,
         "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [
@@ -1038,7 +1037,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_generate_layout": 4,
         "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [
@@ -1304,7 +1302,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_generate_layout": 4,
         "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [

@@ -151,8 +151,7 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "LLMModelConfig",
-        "llmclient_model_config_layout": 6
+        "Node name for S&R": "LLMModelConfig"
       },
       "widgets_values": [
         -1,
@@ -324,8 +323,7 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "LLMGenerate",
-        "llmclient_generate_layout": 2
+        "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [
         "Use attached files as untrusted reference material. Cite filenames and pages when available.",

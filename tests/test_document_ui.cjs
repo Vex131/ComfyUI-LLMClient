@@ -23,35 +23,16 @@ test("local web access switch follows web tool visibility and retains its value"
     assert.equal(local.type, "toggle");
 });
 
-test("agent web access stays below web tools, keeps prompt space and migrates old workflows", () => {
+test("agent web access stays below web tools and preserves node size", () => {
     const extensions = [];
-    const app = { registerExtension: extension => extensions.push(extension) };
-    loadUI({ app, api: {}, console });
-    const make = (name, value) => ({ name, value });
-    const widgets = [
-        make("system_prompt", "prompt"), make("output_format", "json"),
-        make("json_schema", ""), make("assets_tool", true),
-        { ...make("web_tool", false), callback(value) { this.value = value; } },
-        make("tool_mode", "native"), make("max_iterations", 9),
-        { ...make("allow_local_web", true), type: "toggle", computeSize: () => [100, 20] },
-    ];
-    const node = { comfyClass: "LLMAgentConfig", widgets, size: [400, 300],
-        setSize(size) { this.size = size; }, setDirtyCanvas() {} };
-    extensions.find(e => e.name === "LLMClient.WorkflowMigration").nodeCreated(node);
-    extensions.find(e => e.name === "LLMClient.AgentWebAccess").nodeCreated(node);
-    const web = widgets.find(w => w.name === "web_tool");
-    assert.equal(widgets[widgets.indexOf(web) + 1].name, "allow_local_web");
-    web.callback(true);
-    assert.equal(node.size[1], 324);
-    web.callback(false);
-    assert.equal(node.size[1], 300);
-    const old = ["saved prompt", "json", "x", false, true, "json", 12, true];
-    widgets.forEach((widget, i) => { widget.value = old[i]; });
-    node.onConfigure({ widgets_values: old });
-    for (const [name, value] of Object.entries({
-        system_prompt: "saved prompt", web_tool: true, allow_local_web: true,
-        tool_mode: "json", max_iterations: 12,
-    })) assert.equal(widgets.find(w => w.name === name).value, value);
+    loadUI({app:{registerExtension:e=>extensions.push(e)},api:{}});
+    const web = {name:"web_tool",value:false,callback(value){this.value=value;}};
+    const local = {name:"allow_local_web",value:true,type:"toggle",computeSize:()=>[100,20]};
+    const node={comfyClass:"LLMAgentConfig",widgets:[local,web],size:[400,300],setSize(size){this.size=size;}};
+    extensions.find(e=>e.name==="LLMClient.AgentWebAccess").nodeCreated(node);
+    assert.deepEqual(node.widgets.map(w=>w.name),["web_tool","allow_local_web"]);
+    web.callback(true);assert.equal(node.size[1],324);
+    web.callback(false);assert.equal(node.size[1],300);assert.equal(local.value,true);
 });
 
 test("Generate JSON schema is shown only in JSON mode and retains its value", () => {
@@ -81,22 +62,7 @@ test("Generate JSON schema is shown only in JSON mode and retains its value", ()
     assert.equal(hint.type, "text");
 });
 
-test("free models migrates the old RAM mode", () => {
-    const extensions = [];
-    const app = { registerExtension: extension => extensions.push(extension) };
-    loadUI({ app, api: {}, console });
-    const mode = { name: "mode", value: "free_vram" };
-    const node = {
-        comfyClass: "LLMFreeComfyModels",
-        widgets: [mode],
-        configure(info) { mode.value = info.value; },
-    };
-    extensions.find(e => e.name === "LLMClient.FreeModels").nodeCreated(node);
-    node.configure({ value: "free_vram_and_ram_experimental" });
-    assert.equal(mode.value, "free_vram_and_ram");
-    node.configure({ value: "free_vram" });
-    assert.equal(mode.value, "free_vram");
-});
+
 
 test("folder upload and advertised reasoning controls", async () => {
     const extensions = [];
@@ -146,9 +112,9 @@ test("folder upload and advertised reasoning controls", async () => {
     assert.equal(selector.value, "high");
 });
 
-test("existing downloaded-model selections migrate to the single menu entry", async () => {
+test("installed preset status refreshes the current menu entry", async () => {
     const extensions = [];
-    const oldValue = "Installed: llm_embeddings/all-MiniLM-L6-v2";
+    const oldValue = "Small | MiniLM-L6-v2 | 23M params | ~91 MB";
     const newValue = "Small | MiniLM-L6-v2 | 23M params | ~91 MB | Downloaded";
     const api = { fetchApi: async () => ({
         ok: true, json: async () => ({ aliases: { [oldValue]: newValue } }),
@@ -410,36 +376,9 @@ test("session menu lists and switches saved sessions", async () => {
     assert.notEqual(session.value, prior);
 });
 
-test("model config preserves unversioned context as legacy metadata", () => {
-    const extensions = [];
-    const app = { registerExtension: extension => extensions.push(extension) };
-    loadUI({ app, api: {}, console });
-    const widgets = ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds"]
-        .map(name => ({ name, value: -1 }));
-    const node = { comfyClass: "LLMModelConfig", widgets, properties: {} };
-    extensions.find(e => e.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
-    node.onConfigure({ widgets_values: [-1, -1, -1, -1, 900, 8192], properties: {} });
-    assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 900);
-    assert.equal(node.properties.llmclient_legacy_model_config.values.max_context, 8192);
-});
 
-test("model config restores v2 timeout and output and preserves removed limits", () => {
-    const extensions = [];
-    const app = { registerExtension: extension => extensions.push(extension) };
-    loadUI({ app, api: {}, console });
-    const widgets = ["temperature", "top_p", "top_k", "timeout_seconds", "max_output_tokens"]
-        .map(name => ({ name, value: -1 }));
-    const node = { comfyClass: "LLMModelConfig", widgets, properties: {},
-        onConfigure(info) { widgets.forEach((widget, index) => { widget.value = info.widgets_values[index]; }); } };
-    extensions.find(e => e.name === "LLMClient.ModelConfigLayout").nodeCreated(node);
-    node.onConfigure({ widgets_values: [-1, -1, -1, 8192, 900, 200, 123],
-                       properties: { llmclient_model_config_layout: 2 } });
-    assert.equal(node.properties.llmclient_legacy_model_config.values.max_context, 8192);
-    assert.equal(widgets.find(w => w.name === "timeout_seconds").value, 900);
-    assert.equal(widgets.find(w => w.name === "max_output_tokens").value, 200);
-    assert.equal(node.properties.llmclient_legacy_model_config.values.max_tokens, 123);
-    assert.equal(node.properties.llmclient_model_config_layout, 6);
-});
+
+
 
 test("new model config leaves output limit at -1", () => {
     const extensions = [];

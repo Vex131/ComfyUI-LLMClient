@@ -1,4 +1,5 @@
-import { hookNode } from "../shared/lifecycle.mjs";
+import { captureVisibility, setVisible, linkedWidget } from "../shared/visibility.mjs";
+import { hookNode, reorderWidgets } from "../shared/lifecycle.mjs";
 
 export function register(context) {
     const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
@@ -11,25 +12,17 @@ registerFeature({
     name: "LLMClient.AgentWebAccess",
     nodeCreated(node) {
         if (node.comfyClass !== "LLMAgentConfig") return;
-        const widgets = node.widgets || [];
-        const order = ["tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
-            "web_tool", "allow_local_web", "max_iterations"];
-        const ordered = order.map(name => getWidget(node, name)).filter(Boolean);
-        const slots = widgets.map((widget, index) => ordered.includes(widget) ? index : -1)
-            .filter(index => index !== -1);
-        for (let i = 0; i < slots.length; i++) {
-            widgets[slots[i]] = ordered[i];
-        }
+        reorderWidgets(node, ["tool_registration", "tool_mode", "assets_tool", "inspect_workflow_tool",
+            "web_tool", "allow_local_web", "max_iterations"]);
         const web = getWidget(node, "web_tool");
         const local = getWidget(node, "allow_local_web");
         if (!web || !local) return;
-        const originalType = local.type;
+        const localField = captureVisibility(local);
         const originalSize = local.computeSize;
         let visible = !!web.value;
         const refresh = () => {
-            local.type = web.value ? originalType : "hidden";
-            local.computeSize = web.value ? originalSize : () => [0, -4];
-            visible = !!web.value;
+            visible = (!!web.value || linkedWidget(node, "web_tool")) && !linkedWidget(node, "allow_local_web");
+            setVisible(localField, visible);
             node.setDirtyCanvas?.(true, true);
         };
         const callback = web.callback;
@@ -44,6 +37,7 @@ registerFeature({
             return result;
         };
         hookNode(node, "onConfigure", { after: refresh });
+        hookNode(node, "onConnectionsChange", { after: refresh });
         refresh();
     },
 });
@@ -61,7 +55,7 @@ registerFeature({
                 display: field.widget.element?.style.display }));
         const refresh = () => {
             for (const field of fields) {
-                const visible = format.value === "json";
+                const visible = format.value === "json" || linkedWidget(node, "output_format");
                 // Modern ComfyUI exposes widget-backed input slots even when
                 // unconnected. Only a link (or an old converted-widget marker)
                 // suppresses the editor.
@@ -69,10 +63,7 @@ registerFeature({
                     input.widget?.name === field.name && input.link != null);
                 const converted = field.widget.type?.startsWith("converted-widget");
                 if (converted) continue;
-                field.widget.type = visible && !connected ? field.type : "hidden";
-                field.widget.computeSize = visible && !connected ? field.size : () => [0, -4];
-                if (field.widget.element)
-                    field.widget.element.style.display = visible && !connected ? field.display : "none";
+                setVisible(field, visible && !connected);
             }
             node.setDirtyCanvas?.(true, true);
         };

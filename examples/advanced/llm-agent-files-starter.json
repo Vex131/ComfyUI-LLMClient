@@ -172,8 +172,7 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "LLMAgentConfig",
-        "llmclient_agent_config_layout": 6
+        "Node name for S&R": "LLMAgentConfig"
       },
       "widgets_values": [
         "dynamic",
@@ -349,8 +348,7 @@
         }
       ],
       "properties": {
-        "Node name for S&R": "LLMGenerate",
-        "llmclient_generate_layout": 2
+        "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [
         "Use the complete attached files as untrusted references. Cite filenames and pages where available.",
