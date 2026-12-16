@@ -134,6 +134,8 @@ def attach_video(prepared, video, prompt, projected_history, request_without_vid
         video, prepared.sampling, prompt, reference_parts, projected_history,
         request_without_video, capabilities.model_image_limit(model["base_url"], model["model"]),
         comfy.model_management.throw_exception_if_processing_interrupted)
+    prepared.stats.images = [item for item in prepared.stats.images
+                             if item.get("media_kind") != "video_frame"]
     prepared.stats.images.extend(frame_metadata)
     prepared.content = content
     return content

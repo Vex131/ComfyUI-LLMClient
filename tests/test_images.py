@@ -118,8 +118,8 @@ class ImageTests(unittest.TestCase):
         run = stats.RunStats()
         _, run.images = images.encode_batch(self.batch())
         result = run.render()
-        self.assertIn("3 current attachments", result)
-        self.assertIn("16x8 -> 16x8", result)
+        self.assertIn("Images:        3", result)
+        self.assertIn("Resolution:    16x8 (3)", result)
         self.assertNotIn("base64", result)
 
 

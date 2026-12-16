@@ -475,16 +475,17 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         malformed = progress(processed=60)
         malformed["timings"]["predicted_n"] = False
         reporter.chunk(malformed, None)
-        self.assertIsNone(reporter.data["prefill_speed"])
+        self.assertEqual(reporter.data["prefill_speed"], 500)
         reporter.chunk({"choices": [{"delta": {"content": "x"}}]}, None)
         self.assertEqual(reporter.data["stage"], "response")
-        self.assertIsNone(reporter.data["prefill_speed"])
+        self.assertEqual(reporter.data["prefill_speed"], 500)
         reporter.chunk(progress(processed=100), None)
         self.assertEqual(reporter.data["stage"], "response")
         reporter.request_start()
         reporter.chunk({"timings": {"prompt_per_second": 999}}, None)
         self.assertEqual(reporter.data["stage"], "waiting_prompt")
-        self.assertIsNone(reporter.data["prefill_speed"])
+        # Provider throughput is useful independently of live stage telemetry.
+        self.assertEqual(reporter.data["prefill_speed"], 999)
 
     async def test_role_only_chunk_does_not_consume_metric_update_budget(self):
         async def send(*args):

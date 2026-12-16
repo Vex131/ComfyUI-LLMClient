@@ -1,4 +1,4 @@
-// Opt-in DevTools helper for the isolated installed-host acceptance fixture.
+// Opt-in DevTools helper for an isolated installed-host acceptance profile.
 // Run through Playwright MCP browser_evaluate, never against a user profile.
 (async () => {
     const { app } = await import("/scripts/app.js");
@@ -13,15 +13,29 @@
     api.addEventListener("llmclient-execution", event => {
         state.events.push({ received: performance.now(), ...event.detail });
         if (state.capture && String(event.detail.node_id) === String(state.generate?.id)) {
-            // Capture the actual native canvas synchronously: brief application stages
-            // can finish before a separate DevTools screenshot command reaches Chrome.
+            // Run after every listener has applied this event, but before the next
+            // WebSocket task. The helper can be installed before renderer listeners.
+            queueMicrotask(() => {
             app.canvas.draw(true, true);
             const { stage } = event.detail;
+            const ink = document.createElement("canvas").getContext("2d"), panelText = [];
+            const fillText = ink.fillText.bind(ink);
+            ink.fillText = (text, x, y, ...args) => {
+                panelText.push({ text, x, y, font: ink.font, align: ink.textAlign });
+                return fillText(text, x, y, ...args);
+            };
+            const live = state.generate.widgets.find(widget => widget.name === "live_stats");
+            state.generate.widgets.find(widget => widget.name === "llm_execution_status")
+                ?.draw(ink, state.generate, state.generate.size[0], 0);
             state.frames[stage] = { event: event.detail, zoom: app.canvas.ds.scale,
                 size: Array.from(state.generate.size), renderingSize: Array.from(state.generate.renderingSize),
+                toggleY: live?.last_y, position: Array.from(state.generate.pos), panelText,
                 image: app.canvas.canvas.toDataURL("image/png") };
+            const first = `${stage}:first-request-${event.detail.request_index}`;
+            state.frames[first] ||= state.frames[stage];
             if (["reasoning", "response"].includes(stage) && ["repair", "compaction", "finalization"].includes(event.detail.request_kind))
                 state.frames[event.detail.request_kind] = state.frames[stage];
+            });
         }
     });
     const drafts = () => Object.entries(localStorage).filter(([key]) => /draft/i.test(key))
@@ -157,6 +171,114 @@
         }
         await pause(650);
         return { executions: state.executions, before, after: await state.measure(`checkpoint-${state.executions}`) };
+    };
+    // Presentation-only qualification when the opt-in provider fixture is absent.
+    // This stubs the queue response, NOT rendering or execution-status routing.
+    // No provider request is made; screenshots must be labeled deterministic.
+    state.visual = async (initialEvent = {}) => {
+        await app.loadGraphData({ last_node_id: 0, last_link_id: 0, nodes: [],
+            links: [], groups: [], config: {}, extra: {}, version: 0.4 },
+        true, true, "Live stats deterministic visual fixture");
+        const node = LiteGraph.createNode("LLMGenerate");
+        assert(node, "Generate registration missing");
+        app.graph.add(node);
+        node.pos = [240, 130];
+        node.size[0] = 360;
+        node.widgets.find(w => w.name === "prompt").value =
+            "Deterministic visual fixture — no provider request";
+        state.generate = node;
+        const originalFetch = api.fetchApi;
+        api.fetchApi = function (route, ...args) {
+            if (route === "/prompt") return Promise.resolve(new Response(JSON.stringify({
+                prompt_id: "ui-redesign-fixture", number: 1, node_errors: {},
+            }), { status: 200, headers: { "Content-Type": "application/json" } }));
+            return originalFetch.call(this, route, ...args);
+        };
+        try {
+            const prompt = await app.graphToPrompt();
+            prompt.output[String(node.id)] = { class_type: "LLMGenerate", inputs: {} };
+            await api.queuePrompt(0, prompt);
+        } finally {
+            api.fetchApi = originalFetch;
+        }
+        let sequence = 0;
+        const initial = JSON.stringify(node.serialize());
+        state.visualEvent = (extra = {}) => {
+            const event = { version: 1, prompt_id: "ui-redesign-fixture", node_id: String(node.id),
+                execution_id: "ui-fixture-execution", execution_started_ms: 1, sequence: ++sequence,
+                stage: "response", elapsed_ms: 3300, generated_tokens: 612, generated_characters: 2448,
+                token_count_source: "estimated", generation_speed: 222.2, speed_source: "estimated",
+                context_tokens: 103521, context_capacity: 262144, context_count_source: "estimated",
+                context_label: "context", cache_status: "pending", request_index: 1, ...extra };
+            api.dispatchEvent(new CustomEvent("llmclient-execution", { detail: event }));
+            app.canvas.draw(true, true);
+            const live = node.widgets.find(w => w.name === "live_stats");
+            return { stage: event.stage, toggleY: live.last_y, size: Array.from(node.size),
+                renderingSize: Array.from(node.renderingSize),
+                serializedUnchanged: JSON.stringify(node.serialize()) === initial };
+        };
+        app.canvas.ds.scale = 1;
+        app.canvas.ds.offset = [0, 0];
+        return state.visualEvent(initialEvent);
+    };
+    // Real Chrome glyph-ink acceptance, not baseline-only or mock-font geometry.
+    // Call for each deterministic stage/width after state.visual().
+    state.verifyClearance = async (snapshot, width = state.generate.size[0], now = snapshot.received) => {
+        const resource = performance.getEntriesByType("resource")
+            .find(entry => new URL(entry.name).pathname.endsWith("/modules/execution-status.mjs"));
+        assert(resource, "Installed status renderer missing");
+        const { statusLayout, drawStatus } = await import(resource.name);
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d"), text = [], bars = [], separators = [];
+        const layout = statusLayout(snapshot, width, now);
+        canvas.width = width; canvas.height = Math.ceil(layout.height);
+        const fillText = ctx.fillText.bind(ctx), fillRect = ctx.fillRect.bind(ctx);
+        const beginPath = ctx.beginPath.bind(ctx), moveTo = ctx.moveTo.bind(ctx);
+        const lineTo = ctx.lineTo.bind(ctx), stroke = ctx.stroke.bind(ctx);
+        let path = [];
+        ctx.fillText = (value, x, baseline, ...args) => {
+            if (value) {
+                const ink = ctx.measureText(value);
+                text.push({ text: value, font: ctx.font, color: ctx.fillStyle,
+                    x: x - ink.actualBoundingBoxLeft, right: x + ink.actualBoundingBoxRight,
+                    y: baseline - ink.actualBoundingBoxAscent, bottom: baseline + ink.actualBoundingBoxDescent,
+                    ascent: ink.actualBoundingBoxAscent, descent: ink.actualBoundingBoxDescent, baseline });
+            }
+            return fillText(value, x, baseline, ...args);
+        };
+        ctx.fillRect = (x, y, w, h) => {
+            if (w > 0 && h > 0) bars.push({ x, y, right: x + w, bottom: y + h, alpha: ctx.globalAlpha });
+            return fillRect(x, y, w, h);
+        };
+        ctx.beginPath = () => { path = []; return beginPath(); };
+        ctx.moveTo = (x, y) => { path.push([x, y]); return moveTo(x, y); };
+        ctx.lineTo = (x, y) => { path.push([x, y]); return lineTo(x, y); };
+        ctx.stroke = () => {
+            if (path.length === 2 && path[0][1] === path[1][1] &&
+                Math.abs(path[1][0] - path[0][0]) === layout.available)
+                separators.push({ x: path[0][0], right: path[1][0],
+                    y: path[0][1] - ctx.lineWidth / 2, bottom: path[0][1] + ctx.lineWidth / 2 });
+            return stroke();
+        };
+        drawStatus(ctx, snapshot, width, 0, now);
+        const minimum = (first, second) => {
+            const gaps = [];
+            for (const a of first) for (const b of second)
+                if (a !== b && Math.min(a.right, b.right) > Math.max(a.x, b.x))
+                    gaps.push(Math.max(a.y - b.bottom, b.y - a.bottom));
+            return gaps.length ? Math.min(...gaps) : null;
+        };
+        const clearance = { textText: minimum(text, text), textBar: minimum(text, bars),
+            textSeparator: minimum(text, separators), barSeparator: minimum(bars, separators) };
+        for (const item of text)
+            assert(item.x >= layout.left - 1 && item.right <= layout.right + 1 &&
+                item.y >= 0 && item.bottom <= layout.height, `Out-of-panel glyphs: ${item.text}`);
+        for (const [kind, threshold] of Object.entries({ textText: 3, textBar: 4, textSeparator: 6, barSeparator: 6 }))
+            assert(clearance[kind] == null || clearance[kind] >= threshold,
+                `${width}px ${snapshot.event.stage} ${kind}: ${clearance[kind]} < ${threshold}`);
+        assert(separators.every(line => line.bottom < layout.generation.top),
+            "Unexpected final-section separator");
+        return { width, stage: snapshot.event.stage, layout, text, bars, separators, clearance };
     };
     return { installed: true };
 })();

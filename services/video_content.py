@@ -72,9 +72,17 @@ def content(prompt, reference_parts, prepared):
             parts.append({"type": "text", "text": "Video frame at {:.17g} seconds".format(frame.timestamp)})
         encoded = base64.b64encode(frame.png_bytes).decode("ascii")
         parts.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}})
-        metadata.append({"original": list(frame.original_dimensions),
-                         "transmitted": list(frame.transmitted_dimensions),
-                         "encoded_bytes": frame.base64_bytes})
+        item = {"original": list(frame.original_dimensions),
+                "transmitted": list(frame.transmitted_dimensions),
+                "encoded_bytes": frame.base64_bytes, "media_kind": "video_frame"}
+        if not metadata:
+            item["video_summary"] = {
+                key: getattr(prepared, key) for key in
+                ("sampling", "effective_fps", "budget_reduced",
+                 "duplicate_reductions")
+                if hasattr(prepared, key)
+            }
+        metadata.append(item)
     return parts, metadata
 
 

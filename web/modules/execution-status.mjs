@@ -12,19 +12,41 @@ const labels = {
 };
 const terminal = new Set(["completed", "cancelled", "failed"]);
 const maxRoutes = 100, maxBuffered = 256, staleAfter = 10 * 60 * 1000;
-const statusHeight = 110;
 const generating = new Set(["reasoning", "response", "tool_call"]);
-const reading = new Set(["waiting_prompt", "prefill"]);
 const integers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const decimals = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
-
-function measurementFreshness(e) {
-    // Legacy snapshots retain their original expiry. New executions carry the
-    // backend-resolved interval, not a second frontend configuration default.
-    const interval = e.live_stats_interval;
-    return typeof interval === "number" && Number.isFinite(interval) && interval >= 0.1 && interval <= 10 ?
-        Math.max(1000, interval * 1000 + 1000) : 1000;
+const valueFont = "600 17px monospace", unitFont = "12px sans-serif";
+let measureContext;
+const measurements = new Map(), measurementLimit = 512;
+function measure(value, font) {
+    const key = `${font}\0${value}`;
+    if (measurements.has(key)) return measurements.get(key);
+    if (!measureContext && globalThis.document?.createElement)
+        measureContext = document.createElement("canvas").getContext("2d");
+    let width;
+    if (measureContext) {
+        measureContext.font = font;
+        width = measureContext.measureText(value).width;
+    } else width = value.length * (font === valueFont ? 10 : 7);
+    if (measurements.size >= measurementLimit) measurements.delete(measurements.keys().next().value);
+    measurements.set(key, width);
+    return width;
 }
+const chunks = (value, width, font) => {
+    if (measure(value, font) <= width) return [value];
+    const rows = [];
+    while (value) {
+        let low = 1, high = value.length;
+        while (low < high) {
+            const mid = Math.ceil((low + high) / 2);
+            if (measure(value.slice(0, mid), font) <= width) low = mid;
+            else high = mid - 1;
+        }
+        rows.push(value.slice(0, low));
+        value = value.slice(low);
+    }
+    return rows;
+};
 
 function cacheMetrics(e) {
     const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -43,12 +65,108 @@ function cacheMetrics(e) {
         { cached, fresh, percent: total > 0 ? 100 * cached / total : null, invalid: false };
 }
 
+// Snapshots use null for unavailable measurements. Preserve only measurements
+// belonging to the same execution; cache evidence is an atomic request group.
+function projectEvent(event, previous) {
+    previous ||= {};
+    const result = { ...event };
+    const groups = [
+        ["context_tokens", "context_count_source", "context_label"],
+        ["context_capacity"],
+        ["generated_tokens", "generated_characters", "token_count_source"],
+        ["prefill_speed", "prefill_speed_source", "prefill_request_index"],
+        ["generation_speed", "speed_source"],
+        ["iteration", "max_iterations"],
+    ];
+    for (const keys of groups) {
+        for (const key of keys)
+            if (event[key] == null && key in previous) result[key] = previous[key];
+    }
+    if (event.stage === "completed" && Number.isFinite(event.final_generation_speed) &&
+        event.final_generation_speed >= 0) {
+        result.generation_speed = event.final_generation_speed;
+        result.speed_source = "reported";
+    }
+    if (Number.isSafeInteger(event.prefill_invalidated_request_index) &&
+        event.prefill_invalidated_request_index === result.prefill_request_index) {
+        result.prefill_speed = result.prefill_speed_source = result.prefill_request_index = null;
+    }
+    const cache = ["cached_input_tokens", "new_input_tokens", "cache_hit_percent"];
+    if (cache.every(key => event[key] == null)) {
+        for (const key of [...cache, "cache_request_index"])
+            if (key in previous) result[key] = previous[key];
+    } else result.cache_request_index = event.cache_request_index ?? event.request_index;
+    if (Number.isSafeInteger(event.cache_invalidated_request_index) &&
+        event.cache_invalidated_request_index === result.cache_request_index) {
+        for (const key of [...cache, "cache_request_index"]) result[key] = null;
+    }
+    return result;
+}
+
 // Live stats OFF hides the entire optional status area: zero reserved height
 // at every phase, including terminal events. The Live stats switch itself is
 // a native widget and stays visible; only this reservation disappears.
-const panelHeight = state => !state || state.event.live_stats === false ? 0 :
-    statusHeight + (state.event.cache_status != null || state.event.cached_input_tokens != null ||
-        state.event.new_input_tokens != null || state.event.cache_hit_percent != null ? 20 : 0);
+export function statusLayout(state, width, now = state?.received ?? 0) {
+    const visible = !!state && state.event.live_stats !== false;
+    const left = 14, right = Math.max(left, width - 14), available = right - left;
+    if (!visible) return { height: 0, left, right, available };
+    const e = state.event, cache = cacheMetrics(e);
+    const hasContext = Number.isFinite(e.context_tokens) && e.context_tokens >= 0 &&
+        ["reported", "estimated"].includes(e.context_count_source) &&
+        ["context", "input", "last_known"].includes(e.context_label);
+    const hasCapacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0;
+    const [,,, count, speed] = statusText(state, now);
+    const prefill = prefillText(e);
+    const contextValue = hasContext ? `${e.context_count_source === "estimated" ? "≈" : ""}${integers.format(e.context_tokens)}` : "";
+    const capacityText = hasCapacity ? `/ ${integers.format(e.context_capacity)} tokens` : "";
+    const budgetCapacity = "/ 262,144 tokens";
+    // Ordinary snapshots reserve the same geometry before metrics arrive and
+    // after their estimates become exact. Values outside this envelope still
+    // wrap responsively instead of being clipped.
+    const ordinaryCount = "≈9,999,999", ordinarySpeed = "≈9,999.9";
+    const capacitySeparate = Math.max(measure(contextValue, valueFont),
+        measure(ordinaryCount, valueFont)) + 6 +
+        Math.max(measure(capacityText, unitFont), measure(budgetCapacity, unitFont)) > available;
+    const contextRows = hasContext ? chunks(contextValue, available, valueFont).length : 1;
+    const capacityRows = capacitySeparate ? Math.max(chunks(capacityText, available, unitFont).length,
+        chunks(budgetCapacity, available, unitFont).length) : 0;
+    const cacheColumn = (available - 16) / 3;
+    const cacheStacked = Math.max(
+        measure("Cached", unitFont), measure("New", unitFont), measure("Cache hit", unitFont),
+        measure(ordinaryCount, valueFont),
+        ...[cache.cached, cache.fresh].map(value => value == null ? 0 : measure(integers.format(value), valueFont))) > cacheColumn;
+    const cacheRows = value => value == null ? 1 : chunks(integers.format(value), available, valueFont).length;
+    const cacheExtra = cacheStacked ? 80 + (cacheRows(cache.cached) + cacheRows(cache.fresh) - 2) * 18 : 0;
+    const countColumn = Math.max(measure("Generated chars", unitFont), measure(ordinaryCount, valueFont),
+        count ? measure(count.split(" ")[0], valueFont) : 0);
+    const speedColumn = Math.max(measure("Decode speed", unitFont),
+        measure(ordinarySpeed, valueFont) + 5 + measure("tok/s", unitFont),
+        ...[speed, prefill].map(value => value ? measure(value.split(" ")[0], valueFont) + 5 + measure("tok/s", unitFont) : 0));
+    const generationStacked = countColumn + 2 * speedColumn + 24 > available;
+    const column = generationStacked ? available : (available - countColumn - 24) / 2;
+    const metricRows = (value, unit = false, limit = column) => value ? chunks(value.split(" ")[0],
+        Math.max(1, (generationStacked ? available : limit) - (unit ? measure("tok/s", unitFont) + 5 : 0)),
+        valueFont).length : 1;
+    const countRows = Math.max(metricRows(count, false, countColumn), metricRows(ordinaryCount, false, countColumn));
+    const speedRows = Math.max(metricRows(speed, true), metricRows(ordinarySpeed, true));
+    const prefillRows = Math.max(metricRows(prefill, true), metricRows(ordinarySpeed, true));
+    let cursor = 8;
+    const section = (height, gap = 0) => { const top = cursor; cursor += height + gap; return { top, height }; };
+    const heading = section(24);
+    const detailSection = e.iteration != null && e.max_iterations != null ? heading : null;
+    const context = section(51 + (contextRows - 1 + capacityRows) * 18, 6);
+    const cacheWideRows = cacheStacked ? 1 : Math.max(chunks(ordinaryCount, cacheColumn, valueFont).length,
+        ...[cache.cached, cache.fresh].map(value => value == null ? 1 :
+            chunks(integers.format(value), cacheColumn, valueFont).length));
+    const cacheSection = section(40 + cacheExtra + (cacheWideRows - 1) * 18, 6);
+    const generation = section(generationStacked ?
+        120 + (countRows + speedRows + prefillRows - 3) * 18 : 40 + (Math.max(countRows, speedRows, prefillRows) - 1) * 18);
+    return { height: cursor + 8, left, right, available, stacked: generationStacked, heading, context,
+        cache: cacheSection, generation, detail: detailSection, hasContext, hasCapacity, capacitySeparate,
+        count, speed, prefill, cacheMetrics: cache, contextRows, capacityRows, cacheStacked, countColumn,
+        generationStacked, countRows, prefillRows };
+}
+const panelHeight = (state, width, now) => statusLayout(state, width, now).height;
 
 export function statusText(state, now) {
     const e = state.event;
@@ -61,31 +179,35 @@ export function statusText(state, now) {
             heading += ` · ${e.repair_attempt}/${e.repair_limit}`;
     } else if (e.request_kind === "compaction" && generating.has(e.stage)) heading = "Compacting context";
     else if (e.request_kind === "finalization" && generating.has(e.stage)) heading = "Finalizing response";
-    if (!state.terminal && e.iteration != null && e.max_iterations != null)
+    if (Number.isSafeInteger(e.iteration) && e.iteration >= 0 &&
+        Number.isSafeInteger(e.max_iterations) && e.max_iterations > 0)
         detail = `Iteration ${e.iteration}/${e.max_iterations}`;
     else if (!state.terminal && e.request_index > 1 && ["repair", "finalization"].includes(e.request_kind))
         detail = `Request ${e.request_index}`;
     // A partially reported token sum is not a cumulative token measurement.
     // Prefer the complete character count rather than implying an exact total.
-    const tokens = Number.isFinite(e.generated_tokens) && e.generated_tokens >= 0 &&
+    const validSource = e.token_count_source == null ||
+        ["reported", "estimated", "characters", "partial"].includes(e.token_count_source);
+    const invalidTokens = e.generated_tokens != null &&
+        (!Number.isFinite(e.generated_tokens) || e.generated_tokens < 0);
+    const tokens = validSource && !invalidTokens && Number.isFinite(e.generated_tokens) && e.generated_tokens >= 0 &&
         !["characters", "partial"].includes(e.token_count_source);
-    const chars = Number.isFinite(e.generated_characters) ? e.generated_characters : 0;
-    const prompt = reading.has(e.stage);
-    const input = Number.isFinite(e.input_tokens) && e.input_tokens >= 0 &&
-        ["reported", "estimated"].includes(e.input_token_source);
-    const count = prompt ? (input ?
-        `${e.input_token_source === "estimated" ? "~" : ""}${integers.format(e.input_tokens)} input tokens` : "") :
-        tokens ? `${e.token_count_source === "estimated" ? "~" : ""}${integers.format(e.generated_tokens)} tokens` :
-        chars > 0 ? `${integers.format(chars)} characters` : "";
-    const speed = state.unavailable ? null : e.stage === "completed" ? e.final_generation_speed :
-        e.stage === "prefill" && now - state.received <= measurementFreshness(e) ? e.prefill_speed :
-        !state.terminal && generating.has(e.stage) && now - state.received <= measurementFreshness(e) ? e.generation_speed : null;
-    const speedText = Number.isFinite(speed) && speed >= 0 ?
-        `${e.speed_source === "estimated" && !prompt && e.stage !== "completed" ? "~" : ""}${decimals.format(speed)} tok/s` : "";
+    const chars = Number.isFinite(e.generated_characters) && e.generated_characters >= 0 ? e.generated_characters : null;
+    const count = !validSource || (invalidTokens && !["characters", "partial"].includes(e.token_count_source)) ? "" :
+        tokens ? `${e.token_count_source === "estimated" ? "≈" : ""}${integers.format(e.generated_tokens)} tokens` :
+        chars != null && (chars > 0 || ["characters", "partial"].includes(e.token_count_source)) ?
+            `${integers.format(chars)} characters` : "";
+    const speed = e.generation_speed ?? e.final_generation_speed;
+    const speedText = Number.isFinite(speed) && speed >= 0 &&
+        (e.speed_source == null || ["reported", "estimated", "measured"].includes(e.speed_source)) ?
+        `${e.speed_source === "estimated" ? "≈" : ""}${decimals.format(speed)} tok/s` : "";
     if (state.terminal) heading = labels[e.stage];
     return [state.unavailable ? "Disconnected" : heading,
         state.running && !state.unavailable ? `${(elapsed / 1000).toFixed(1)}s` : "", detail, count, speedText];
 }
+const prefillText = e => Number.isFinite(e.prefill_speed) && e.prefill_speed >= 0 &&
+    (e.prefill_speed_source == null || ["reported", "estimated"].includes(e.prefill_speed_source)) ?
+    `${e.prefill_speed_source === "estimated" ? "≈" : ""}${decimals.format(e.prefill_speed)} tok/s` : "";
 
 function ellipsis(ctx, text, width) {
     if (width <= 0) return "";
@@ -100,159 +222,177 @@ function ellipsis(ctx, text, width) {
 }
 
 export function drawStatus(ctx, state, width, y, now) {
-    if (!state || state.event.live_stats === false || width < 40) return;
-    const [heading, elapsed, detail, legacyCount, speed] = statusText(state, now);
+    const layout = statusLayout(state, width, now);
+    if (!layout.height || width < 40) return;
+    const { left, right, available, stacked } = layout;
     const e = state.event;
-    const hasContext = Number.isFinite(e.context_tokens) && e.context_tokens >= 0 &&
-        ["reported", "estimated"].includes(e.context_count_source) &&
-        ["context", "input", "last_known"].includes(e.context_label);
-    const capacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0 ? e.context_capacity : null;
-    // Keep legacy prompt text for older events, but always show cumulative output
-    // separately when the new context measurement is present.
-    const outputCount = hasContext && reading.has(e.stage) ?
-        statusText({ ...state, event: { ...e, stage: "response" } }, now)[3] : legacyCount;
-    const count = hasContext ? outputCount.replace(/ tokens$/, " generated tokens")
-        .replace(/ characters$/, " generated characters") : outputCount;
+    let [heading, elapsed, detail] = statusText(state, now);
+    let { count, speed, prefill } = layout;
+    const context = layout.hasContext;
+    if (context) count = count.replace(/ tokens$/, " generated tokens").replace(/ characters$/, " generated characters");
+    const cache = layout.cacheMetrics;
     const style = globalThis.document?.documentElement &&
         globalThis.getComputedStyle?.(globalThis.document.documentElement);
     const color = (name, fallback) => style?.getPropertyValue(name)?.trim() || fallback;
     const foreground = color("--input-text", globalThis.LiteGraph?.NODE_TEXT_COLOR || "#888");
     const muted = color("--descrip-text", foreground);
-    const left = 14, right = width - 14, available = right - left;
+    const hex = foreground.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+    const rgb = hex ? (hex.length === 3 ? [...hex].map(c => parseInt(c + c, 16)) :
+        [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16))) :
+        foreground.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i)?.slice(1).map(Number);
+    const lightTheme = globalThis.document?.body?.classList?.contains("light-theme") ||
+        (rgb && (rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722) < 128);
+    const blue = color("--llmclient-context-color", lightTheme ? "#5681af" : "#8da2b6");
+    const green = color("--llmclient-cache-color", lightTheme ? "#438a69" : "#8baa97");
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, y, width, panelHeight(state)); ctx.clip();
-    ctx.globalAlpha = 1;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "alphabetic";
-    ctx.strokeStyle = muted;
-    ctx.globalAlpha *= 0.25;
-    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(0, y, width, layout.height); ctx.clip();
+    ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.strokeStyle = muted; ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(left, y + 1); ctx.lineTo(right, y + 1); ctx.stroke();
-    ctx.globalAlpha *= 4;
-    // Static vector indicators: no emoji, animation loop or extra redraw timer.
-    ctx.strokeStyle = foreground;
-    ctx.lineWidth = 1.5;
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    const x = left + 6, cy = y + 23;
-    ctx.beginPath();
-    if (state.event.stage === "completed" && !state.unavailable) {
-        ctx.moveTo(x - 4, cy); ctx.lineTo(x - 1, cy + 3); ctx.lineTo(x + 5, cy - 4);
-    } else if (state.event.stage === "cancelled") ctx.rect(x - 4, cy - 4, 8, 8);
-    else if (state.unavailable || state.event.stage === "failed") {
-        ctx.moveTo(x, cy - 5); ctx.lineTo(x, cy + 1);
-        ctx.moveTo(x, cy + 4); ctx.lineTo(x, cy + 4.5);
-    } else ctx.arc(x, cy, 5, -Math.PI / 2, Math.PI);
-    ctx.stroke();
-    ctx.fillStyle = foreground;
-    ctx.font = "500 14px sans-serif";
+    ctx.globalAlpha = 1;
+    const text = (value, x, baseline, maxWidth, font = unitFont, fill = muted) => {
+        ctx.font = font; ctx.fillStyle = fill; ctx.textAlign = "left";
+        ctx.fillText(ellipsis(ctx, value, maxWidth), x, y + baseline);
+    };
+    const rightText = (value, x, baseline, maxWidth, font = unitFont, fill = muted) => {
+        ctx.font = font; ctx.fillStyle = fill; ctx.textAlign = "right";
+        ctx.fillText(ellipsis(ctx, value, maxWidth), x, y + baseline);
+        ctx.textAlign = "left";
+    };
+    ctx.font = "12px monospace";
     const timeWidth = ctx.measureText(elapsed).width;
-    const showTime = elapsed && available - timeWidth - 36 >= 48;
-    ctx.fillText(ellipsis(ctx, heading, available - 22 - (showTime ? timeWidth + 12 : 0)), left + 22, y + 28);
-    if (showTime) {
-        ctx.font = "12px monospace"; ctx.fillStyle = muted; ctx.textAlign = "right";
-        ctx.fillText(elapsed, right, y + 28); ctx.textAlign = "left";
-    }
-    const valueFont = "600 17px monospace", unitFont = "12px sans-serif";
-    const parts = text => {
-        const split = text.indexOf(" ");
-        return split < 0 ? [text, ""] : [text.slice(0, split), text.slice(split + 1)];
+    const showDetail = detail && !detail.startsWith("Request ");
+    ctx.font = unitFont;
+    const fullDetailWidth = showDetail ? ctx.measureText(detail).width : 0;
+    const detailWidth = fullDetailWidth <= available - 52 ? fullDetailWidth :
+        Math.max(0, available - 106);
+    const showTime = !showDetail && elapsed && available - timeWidth - 12 >= 80;
+    const iconX = left + 5, iconY = y + layout.heading.top + 10;
+    ctx.strokeStyle = foreground; ctx.lineWidth = 1.5; ctx.beginPath();
+    if (e.stage === "completed" && !state.unavailable) {
+        ctx.moveTo(iconX - 4, iconY); ctx.lineTo(iconX - 1, iconY + 3); ctx.lineTo(iconX + 5, iconY - 4);
+    } else if (e.stage === "cancelled") ctx.rect(iconX - 4, iconY - 4, 8, 8);
+    else if (state.unavailable || e.stage === "failed") {
+        ctx.moveTo(iconX, iconY - 5); ctx.lineTo(iconX, iconY + 1);
+        ctx.moveTo(iconX, iconY + 4); ctx.lineTo(iconX, iconY + 4.5);
+    } else ctx.arc(iconX, iconY, 5, -Math.PI / 2, Math.PI);
+    ctx.stroke();
+    text(heading, left + 18, layout.heading.top + 16,
+        available - 18 - (showDetail ? detailWidth + 8 : showTime ? timeWidth + 12 : 0),
+        "600 14px sans-serif", foreground);
+    if (showTime) text(elapsed, right - timeWidth, layout.heading.top + 16, timeWidth, "12px monospace");
+    if (showDetail) rightText(detail, right, layout.heading.top + 16, detailWidth);
+    const wrapped = (value, x, baseline, limit, font = valueFont, fill = foreground, alignRight = false) => {
+        const rows = chunks(value, limit, font);
+        rows.forEach((row, i) => (alignRight ? rightText : text)(row, x, baseline + i * 18, limit, font, fill));
+        return rows.length;
     };
-    const metricWidth = text => {
-        const [value, unit] = parts(text);
-        ctx.font = valueFont; const a = ctx.measureText(value).width;
-        ctx.font = unitFont; return a + (unit ? 5 + ctx.measureText(unit).width : 0);
+    const contextName = e.context_label === "input" ? "Input usage" :
+        e.context_label === "last_known" ? "Last known context" : "Context usage";
+    const capacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0 ? e.context_capacity : null;
+    const ratio = context && capacity ? e.context_tokens / capacity : null;
+    const percent = ratio > 0 && ratio * 100 < 0.05 ? "<0.1" : decimals.format(ratio * 100);
+    const percentText = ratio == null ? "—" :
+        `${e.context_count_source === "estimated" ? "≈" : ""}${percent}%`;
+    ctx.font = unitFont;
+    const percentWidth = ctx.measureText(percentText).width;
+    {
+        const top = layout.context.top;
+        text(contextName, left, top + 12, available - (percentText ? percentWidth + 8 : 0));
+        const contextValue = context ? `${e.context_count_source === "estimated" ? "≈" : ""}${integers.format(e.context_tokens)}` : "—";
+        wrapped(contextValue, left, top + 34, available, valueFont, context ? foreground : muted);
+        ctx.font = valueFont;
+        const valueWidth = ctx.measureText(contextValue).width;
+        if (capacity) wrapped(`/ ${integers.format(capacity)} tokens`,
+            layout.capacitySeparate ? left : left + valueWidth + 6,
+            top + (layout.capacitySeparate ? 34 + layout.contextRows * 18 : 34),
+            layout.capacitySeparate ? available : Math.max(0, available - valueWidth - 6), unitFont, muted);
+    }
+    {
+        const accent = ratio > 0.9 ? "#e05b55" : ratio >= 0.75 ? "#d69a24" : blue;
+        ctx.fillStyle = muted; ctx.globalAlpha = 0.25;
+        const barY = y + layout.context.top + 41 + (layout.contextRows - 1 + layout.capacityRows) * 18;
+        ctx.fillRect(left, barY, available, 5);
+        ctx.globalAlpha = 1;
+        if (ratio != null) {
+            ctx.fillStyle = accent;
+            ctx.fillRect(left, barY, available * Math.min(1, ratio), 5);
+        }
+        text(percentText, right - percentWidth, layout.context.top + 12, percentWidth);
+    }
+    ctx.strokeStyle = muted; ctx.globalAlpha = 0.25; ctx.lineWidth = 1;
+    for (const section of [layout.context, layout.cache]) {
+        if (!section ||
+            (section === layout.cache && !layout.generation && !layout.detail)) continue;
+        const separatorY = y + section.top + section.height + 2;
+        ctx.beginPath(); ctx.moveTo(left, separatorY);
+        ctx.lineTo(right, separatorY); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const hit = cache.percent == null ? "" :
+        decimals.format(cache.percent) === "100" && cache.fresh > 0 ? ">99.9%" :
+        cache.percent > 0 && cache.percent < 0.05 ? "<0.1%" :
+            `${decimals.format(cache.percent)}%`;
+    const cacheTop = layout.cache.top;
+    const cacheColumn = (available - 16) / 3;
+    {
+        const row = cacheTop + 12;
+        text("Cached", left, row, layout.cacheStacked ? available : cacheColumn);
+        wrapped(cache.cached == null ? "—" : integers.format(cache.cached), left, row + 20,
+            layout.cacheStacked ? available : cacheColumn, valueFont, cache.cached == null ? muted : foreground);
+        const hitRow = row + (layout.cacheStacked ?
+            22 + (cache.cached == null ? 1 : chunks(integers.format(cache.cached), available, valueFont).length) * 18 : 0);
+        const hitX = layout.cacheStacked ? left : left + cacheColumn + 8;
+        const centerX = value => layout.cacheStacked ? hitX :
+            (left + right - measure(value, value === "Cache hit" ? unitFont : valueFont)) / 2;
+        text("Cache hit", centerX("Cache hit"), hitRow, layout.cacheStacked ? available : cacheColumn);
+        wrapped(hit || "—", centerX(hit || "—"), hitRow + 20, layout.cacheStacked ? available : cacheColumn,
+            valueFont, hit ? green : muted);
+        const freshRow = hitRow + (layout.cacheStacked ? 40 : 0);
+        rightText("New", right, freshRow, layout.cacheStacked ? available : cacheColumn);
+        wrapped(cache.fresh == null ? "—" : integers.format(cache.fresh), right, freshRow + 20,
+            layout.cacheStacked ? available : cacheColumn, valueFont, cache.fresh == null ? muted : foreground, true);
+    }
+    const metric = (value, x, baseline, limit, align = "left") => {
+        const number = value?.split(" ")[0] || "—";
+        const unitText = value?.includes(" ") ? value.slice(value.indexOf(" ") + 1) : "";
+        const fullWidth = measure(number, valueFont) + (unitText ? 5 + measure(unitText, unitFont) : 0);
+        if (fullWidth <= limit) x += align === "center" ? (limit - fullWidth) / 2 :
+            align === "right" ? limit - fullWidth : 0;
+        if (!value) {
+            wrapped("—", x, baseline, limit, valueFont, muted);
+            return;
+        }
+        const split = value.indexOf(" ");
+        const display = value;
+        const numberPart = split < 0 ? display : display.slice(0, split);
+        const unit = split < 0 ? "" : display.slice(split + 1);
+        const numberLimit = unit ? Math.max(1, limit - measure(unit, unitFont) - 5) : limit;
+        const rows = wrapped(numberPart, x, baseline, numberLimit);
+        ctx.font = valueFont;
+        const last = chunks(numberPart, numberLimit, valueFont).at(-1);
+        const numberWidth = ctx.measureText(last).width;
+        if (unit && numberWidth + 5 < limit)
+            text(unit, x + numberWidth + 5, baseline + (rows - 1) * 18, limit - numberWidth - 5);
     };
-    const hasCache = panelHeight(state) > statusHeight;
-    const metricY = y + (hasCache ? 118 : 98);
-    const metric = (text, x) => {
-        const [value, unit] = parts(text);
-        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-        ctx.font = valueFont; ctx.fillStyle = foreground; ctx.fillText(value, x, metricY);
-        x += ctx.measureText(value).width + 5;
-        ctx.font = unitFont; ctx.fillStyle = muted; ctx.fillText(unit, x, metricY);
-    };
-    if (hasContext || hasCache) {
-        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-        const cache = cacheMetrics(e);
-        const gap = 8, columnWidth = (available - gap * 2) / 3;
-        const columns = [left, left + columnWidth + gap, left + 2 * (columnWidth + gap)];
-        const number = (value, prefix = "") => {
-            if (value == null) return "—";
-            const full = prefix + integers.format(value);
-            ctx.font = valueFont;
-            if (ctx.measureText(full).width <= columnWidth) return full;
-            const units = [[1e15, "Q"], [1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "k"]];
-            const [scale, suffix] = units.find(([scale]) => value >= scale) || [1, ""];
-            return ellipsis(ctx, `~${decimals.format(value / scale)}${suffix}`, columnWidth);
-        };
-        const names = [e.context_label === "input" ? "Input tokens" :
-            e.context_label === "last_known" ? "Last known context" : "Context tokens", "Cached input", "New input"];
-        const shortNames = [e.context_label === "last_known" ? "Last ctx" :
-            e.context_label === "input" ? "Input" : "Context", "Cached", "New"];
-        const values = [hasContext ? number(e.context_tokens, e.context_count_source === "estimated" ? "~" : "") : "—",
-            number(cache.cached), number(cache.fresh)];
-        for (let i = 0; i < 3; i++) {
-            ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-            ctx.font = unitFont; ctx.fillStyle = muted;
-            const label = ctx.measureText(names[i]).width <= columnWidth ? names[i] : shortNames[i];
-            ctx.fillText(ellipsis(ctx, label, columnWidth), columns[i], y + 46);
-            ctx.font = valueFont; ctx.fillStyle = foreground;
-            ctx.fillText(values[i], columns[i], y + 65);
-        }
-        const ratio = capacity == null ? null : e.context_tokens / capacity;
-        const accent = ratio > 0.9 ? "#e05b55" : ratio >= 0.75 ? "#d69a24" : foreground;
-        if (hasContext && ratio != null) {
-            ctx.fillStyle = muted; ctx.globalAlpha *= 0.25;
-            ctx.fillRect(left, y + 71, available, 4);
-            ctx.globalAlpha *= 4; ctx.fillStyle = accent;
-            ctx.fillRect(left, y + 71, available * Math.min(1, ratio), 4);
-            ctx.textAlign = "left"; ctx.font = unitFont; ctx.fillStyle = accent;
-            const prefix = e.context_count_source === "estimated" ? "~" : "";
-            ctx.fillText(ellipsis(ctx, `${prefix}${decimals.format(ratio * 100)}% of ${integers.format(capacity)}`,
-                available), left, y + 86);
-        }
-        if (hasCache) {
-            ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-            ctx.font = unitFont; ctx.fillStyle = muted;
-            const percent = cache.percent;
-            const hit = percent == null ? (cache.invalid ? "unknown" : state.terminal ? "—" : "Pending") :
-                decimals.format(percent) === "100" && cache.fresh > 0 ? ">99.9%" :
-                percent > 0 && percent < 0.05 ? "<0.1%" : `${decimals.format(percent)}%`;
-            const request = Number.isSafeInteger(e.request_index) && e.request_index > 1 ?
-                ` · Request ${e.request_index}` : "";
-            let label = `Cache hit: ${hit}${request}`;
-            if (ctx.measureText(label).width > available) label = `${hit} hit${request}`;
-            ctx.fillText(ellipsis(ctx, label, available), left, y + 98);
-        }
-    }
-    let fittedCount = count;
-    if (fittedCount && metricWidth(fittedCount) > available) {
-        fittedCount = fittedCount.replace("generated tokens", "gen tok")
-            .replace("generated characters", "gen chars").replace("input tokens", "input")
-            .replace("characters", "chars").replace("tokens", "tok");
-    }
-    if (fittedCount && metricWidth(fittedCount) > available) {
-        const [raw, unit] = parts(fittedCount);
-        const numeric = Number(raw.replace(/[~,]/g, ""));
-        const units = [[1e15, "Q"], [1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "k"]];
-        const scale = units.find(([threshold]) => numeric >= threshold);
-        if (scale) fittedCount = `~${decimals.format(numeric / scale[0])}${scale[1]} ${unit}`;
-    }
-    const countWidth = metricWidth(fittedCount);
-    if (fittedCount && countWidth <= available) metric(fittedCount, left);
-    if (speed && metricWidth(speed) + countWidth + 20 <= available)
-        metric(speed, right - metricWidth(speed));
-    else if (!speed && detail) {
-        ctx.font = "12px sans-serif"; ctx.fillStyle = muted;
-        const detailSpace = available - countWidth - (fittedCount ? 20 : 0);
-        if (ctx.measureText(detail).width <= detailSpace) {
-            ctx.textAlign = "right"; ctx.fillText(detail, right, metricY);
-        }
-    }
-    ctx.strokeStyle = muted; ctx.globalAlpha *= 0.25;
-    ctx.beginPath(); ctx.moveTo(left, y + panelHeight(state) - 1);
-    ctx.lineTo(right, y + panelHeight(state) - 1); ctx.stroke();
+    const column = layout.generationStacked ? available : (available - layout.countColumn - 24) / 2;
+    const secondX = layout.generationStacked ? left : left + layout.countColumn + 12;
+    const thirdX = layout.generationStacked ? left : secondX + column + 12;
+    const generationTop = layout.generation?.top;
+    text(count.endsWith("characters") || count.endsWith("generated characters") ? "Generated chars" : "Generated",
+        left, generationTop + 12, layout.generationStacked ? available : layout.countColumn);
+    const speedOffset = layout.generationStacked ? 40 + (layout.countRows - 1) * 18 : 0;
+    const decodeOffset = layout.generationStacked ? speedOffset + 40 + (layout.prefillRows - 1) * 18 : 0;
+    text("PP speed", secondX + (layout.generationStacked ? 0 : (column - measure("PP speed", unitFont)) / 2),
+        generationTop + speedOffset + 12, column);
+    if (layout.generationStacked) text("Decode speed", thirdX, generationTop + decodeOffset + 12, column);
+    else rightText("Decode speed", right, generationTop + 12, column);
+    // The section label supplies the unit; repeating it beside the number adds
+    // clutter and can crowd out the value at narrow widths.
+    metric(count.replace(/ (?:generated |input )?tokens$/, "").replace(/ (?:generated )?characters$/, ""),
+        left, generationTop + 34, layout.generationStacked ? available : layout.countColumn);
+    metric(prefill, secondX, generationTop + speedOffset + 34, column, layout.generationStacked ? "left" : "center");
+    metric(speed, thirdX, generationTop + decodeOffset + 34, column, layout.generationStacked ? "left" : "right");
     ctx.restore();
 }
 
@@ -270,7 +410,8 @@ export function register(context) {
             // Native clone/configure runs before the node is attached to a
             // graph; arranging that transient node throws in the canvas host.
             if (!node.graph) continue;
-            const visible = panelHeight(states.get(node));
+            const width = node.size?.[0] || 0;
+            const visible = `${width}:${panelHeight(states.get(node), width, now())}`;
             if (laidOut.get(node) !== visible) {
                 laidOut.set(node, visible);
                 node.arrange?.();
@@ -331,12 +472,8 @@ export function register(context) {
             route.retired.set(String(e.node_id), retired);
         }
         const done = terminal.has(e.stage);
-        if (done && previous?.event.execution_id === e.execution_id) {
-            const retained = {};
-            for (const key of ["context_tokens", "context_count_source", "context_capacity", "context_label"])
-                if (e[key] == null && key in previous.event) retained[key] = previous.event[key];
-            e = { ...e, ...retained };
-        }
+        e = projectEvent(e, previous?.route === route && previous.event.execution_id === e.execution_id ?
+            previous.event : null);
         states.set(node, { event: e, graph: route.graph, route, order: route.order, received: now(),
             running: !done, terminal: done, unavailable: false });
         updateTimer();
@@ -391,7 +528,7 @@ export function register(context) {
             if (!state || state.route !== route || state.terminal || !live(node, route.graph)) continue;
             state.event = { ...state.event, stage, elapsed_ms: state.event.elapsed_ms +
                 (state.running && !state.unavailable ? Math.max(0, now() - state.received) : 0),
-                generation_speed: null, speed_source: null };
+            };
             state.running = false;
             state.terminal = true;
             state.unavailable = false;
@@ -400,8 +537,7 @@ export function register(context) {
         if (changed) { updateTimer(); redraw(); }
     }
     function unavailable(s) {
-        s.event = { ...s.event, elapsed_ms: s.event.elapsed_ms + Math.max(0, now() - s.received),
-            generation_speed: null, speed_source: null };
+        s.event = { ...s.event, elapsed_ms: s.event.elapsed_ms + Math.max(0, now() - s.received) };
         s.unavailable = true;
     }
     function disconnect() {
@@ -526,7 +662,7 @@ export function register(context) {
                 get() {
                     const size = nativeSize.call(this);
                     if (!states.has(node) || this.flags?.collapsed) return size;
-                    projected[0] = size[0]; projected[1] = size[1] + panelHeight(states.get(node));
+                    projected[0] = size[0]; projected[1] = size[1] + panelHeight(states.get(node), size[0], now());
                     return projected;
                 },
             });
@@ -541,7 +677,10 @@ export function register(context) {
                 const callback = liveControl.callback;
                 liveControl.callback = function (...args) {
                     const result = callback?.apply(this, args);
-                    if (this.value === false) { states.delete(node); updateTimer(); redraw(); }
+                     if (this.value === false) {
+                         versions.set(node, versions.get(node) + 1);
+                         states.delete(node); prune(); updateTimer(); redraw();
+                     }
                     return result;
                 };
             }
@@ -550,37 +689,23 @@ export function register(context) {
                 type: "llm_execution_status",
                 serialize: false,
                 options: { serialize: false },
-                computeSize(width) { return [width || 0, arranging && states.has(node) ? panelHeight(states.get(node)) - 4 : -4]; },
+                computeSize(width) {
+                    // Native arrangement may omit width. Use the same node width
+                    // as renderingSize or the host may persist an overflow resize.
+                    const availableWidth = width ?? node.size?.[0] ?? 0;
+                    return [availableWidth, arranging && states.has(node) ?
+                        panelHeight(states.get(node), availableWidth, now()) - 4 : -4];
+                },
                 draw(ctx, owner, width, y) {
                     if (!ctx || owner.flags?.collapsed) return;
                     const state = states.get(node);
-                    if (!state && owner.widgets?.some(widget => widget.name === "live_stats")) {
-                        const style = globalThis.document?.documentElement &&
-                            globalThis.getComputedStyle?.(globalThis.document.documentElement);
-                        ctx.save();
-                        ctx.strokeStyle = style?.getPropertyValue("--descrip-text")?.trim() ||
-                            globalThis.LiteGraph?.NODE_TEXT_COLOR || "#888";
-                        ctx.globalAlpha *= 0.25;
-                        ctx.lineWidth = 1;
-                        ctx.beginPath(); ctx.moveTo(14, y - 2);
-                        ctx.lineTo(Math.max(14, width - 14), y - 2); ctx.stroke();
-                        ctx.restore();
-                    }
                     drawStatus(ctx, state, Math.max(0, width || 0),
                         owner.widgets?.some(widget => widget.name === "live_stats")
                             ? y : nativeSize.call(owner)[1], now());
                 },
             };
             node.addCustomWidget(statusWidget);
-            // Keep the real native Boolean widgets in the canvas layout and
-            // hit-testing flow, after the runtime-only status reservation.
-            const widgets = node.widgets || [];
-            const statusIndex = widgets.indexOf(statusWidget);
-            const controlIndex = widgets.findIndex(widget => widget.name === "live_stats");
-            if (statusIndex >= 0 && controlIndex >= 0 && statusIndex > controlIndex) {
-                widgets.splice(statusIndex, 1);
-                widgets.splice(controlIndex, 0, statusWidget);
-            }
+            // The runtime-only reservation follows every native configuration widget.
             hookNode(node, "onConfigure", { before() {
                 versions.set(node, versions.get(node) + 1);
                 states.delete(node); prune(); updateTimer(); redraw();

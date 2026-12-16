@@ -132,6 +132,91 @@ periodic snapshots, coalesced delivery and deferred timer activity. The live
 runner's opt-in `--interval-comparison` reduces its settings to OFF/0.25s/1s;
 all existing safety/restart gates still apply.
 
+### Live stats presentation qualification
+
+`tests/test_execution_status_ui.cjs` covers layout reservation, missing and
+partial metrics, native control ordering/position, responsive reflow, theme
+colors and measurement provenance, alongside routing, serialization and timer
+cleanup. Run the full frontend suite, not only the renderer tests. The current
+implementation passed `node --test tests/*.cjs` (147 passed, zero failures)
+and `python -m unittest discover -s tests -q` (887 tests, one opt-in skip) on the
+development host. `tests/test_live_prompt_measurements.py` exercises the real
+RunStats/Reporter bridge with request-scoped clocks, normalized cache accounting,
+delayed usage and unchanged final statistics. `tests/test_media_stats.py` and
+the image/video suites cover current media summaries and inherited-media exclusion.
+These offline results are not provider certification.
+
+Use the installed frontend in an isolated browser profile, never a user workflow.
+The existing helper `tests/fixtures/execution_status_browser.js` supports both
+the opt-in provider fixture and `statusAcceptance.visual()`: the latter stubs
+only the queue HTTP response and injects deterministic metadata events through
+normal frontend routing. It performs no inference. Use
+`statusAcceptance.visualEvent({...})` for pending/reported cache, prompt reading
+and terminal states. Label every resulting screenshot **deterministic fixture**.
+Keep evidence under ignored `artifacts/` or an external review directory.
+
+Call `await statusAcceptance.verifyClearance(snapshot, width, now)` with a
+renderer state (`event`, `received`, `running`, `terminal`, and optional
+`unavailable`) for each stage and width. It measures Chrome's actual glyph
+ascent/descent and horizontal ink bounds, bar rectangles, and separator strokes.
+It asserts text/bar clearance of at least 4 px and text/separator and
+bar/separator clearance of at least 6 px; wrapped text rows must retain at least
+3 px. Include missing, partial, zero, stale and disconnected states. Baseline-only
+or text/text-only checks are insufficient.
+
+Current evidence is in ignored `artifacts/live-stats-media/`; the earlier
+`artifacts/live-stats-spacing/` evidence is historical. Installed Chrome verified
+90 stage/width/theme observations at widths 240, 300, 360, 400 and 600. Current
+runtime heights are 343, 343, 183, 183 and 183 px respectively, stable through
+completion; OFF reserves zero. The matrix checks real glyph/bar/separator bounds.
+Independent review status is recorded in the focused implementation report.
+These fixtures are not real inference: real-provider behavior remains
+**UNVERIFIED**, and the ≤2% monitoring-overhead objective **INCONCLUSIVE**.
+
+For the loopback-only installed workflow fixture, run the host interpreter with
+`tests/serve_stats_acceptance.py --port 18190`. In an isolated installed browser,
+load `/browser.js` then `/media-browser.js` from that fixture origin. The latter
+provides `statusAcceptance.runMedia("text"|"image"|"video"|"mixed", agent, enabled)`
+and `measurementMatrix()`. It uses stock EmptyImage/CreateVideo nodes and the
+actual Generate → stats → LLM Text Preview path; no production provider settings
+are changed. The HTTP prompt uses a literal fixture provider descriptor to avoid
+changing the host's persisted model-discovery list. Capture is opt-in and records
+actual canvas frames after event listeners have applied each snapshot. Stop the
+task-owned fixture server after verification.
+
+For an isolated installed CPU-only host using current backend source and a paced
+read-only tool, use `tests/serve_stats_installed.py --comfy-root <ComfyUI path>
+--port 8190` with that host's interpreter. It reuses `run_workflow_http.py`,
+registers the current node catalog and stock CreateVideo, and serves disposable
+user data. This is a deterministic provider fixture, not real inference.
+
+Check default, narrow and wide widths, both native themes, several zoom levels,
+manual resize, collapsed nodes, reload and configuration usability. Record the
+native Boolean's actual canvas coordinates before/after expansion and cache
+availability, then click the same position to disable it. Verify immediate
+collapse, unchanged serialized dimensions, no stale resurrection on re-enable
+and no optional redraw timer while disabled. Exercise native Ctrl+C/V/Z/Shift+Z
+with Live stats enabled and verify pasted/restored nodes retain the preference
+but have no runtime measurements. Inspect screenshots visually; mock canvas
+assertions alone cannot establish professional visual acceptance.
+
+The synthetic SSE command `tests/benchmark_execution_status.py` measures
+transport/reporting rather than browser drawing. Measure drawing separately on
+the installed browser. Neither synthetic path certifies real-provider throughput
+or the still-INCONCLUSIVE ≤2% monitoring-overhead objective. Historical
+transport/render benchmarks from prior source versions are not current
+certification; use fresh runs for the current implementation.
+
+For current fixture-only installed-host evidence, the integrated queue/executor
+fixture may require selecting the fixture model discovered from the isolated
+fixture host (currently advertised as `SESSION_ACCEPT`). A cached
+`acceptance-llm` selection can fail after model discovery changes; use the
+advertised fixture model rather than changing provider configuration. The
+recorded ON/OFF run in `artifacts/live-stats-fidelity/` used deterministic SSE,
+not real inference. Keep provider health failures, screenshots and fixture
+results distinct from real-provider qualification. Do not start a model or send
+a real request unless separately authorized and available.
+
 ## Video support checks
 
 Video coverage that needs the host media stack runs on the installed ComfyUI

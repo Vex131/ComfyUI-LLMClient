@@ -154,7 +154,11 @@ it, and no attempt may present observational timings as a throughput claim.
 
 `web/modules/execution-status.mjs` owns runtime presentation and submission-to-
 node-instance routing. It keeps runtime data outside serialization and uses a
-shared event listener set and elapsed-time timer. No browser persistence or
+shared event listener set and elapsed-time timer. The native Live stats Boolean
+precedes the runtime widget. A shared width-dependent layout defines section
+geometry, drawing clips and the `renderingSize` extension; the widget reserves
+that extension only during host arrangement, so multiline controls retain their
+durable allocation. No browser persistence, durable-size fallback or
 global serialization patch is introduced. See the
 [measurement and lifecycle contract](../execution-status.md).
 
@@ -181,8 +185,9 @@ notification; correctness-critical accounting and persistence remain active.
 Frontend migration removes the old Logs widget without adding config nodes.
 Named preferences and validated legacy positional values preserve Live stats;
 the optional debug socket must not renumber existing linked inputs. The canvas
-renderer initializes section state explicitly and combines context/request cache
-metrics, retaining only the logical context-capacity bar. Internal continuation
+renderer initializes section state explicitly and separates logical context,
+request cache and generation measurements, retaining only the logical
+context-capacity bar. Internal continuation
 reasons remain available for diagnostics but not ordinary canvas or stats output.
 
 ## Workflow inspection boundary

@@ -1,15 +1,16 @@
 # Live execution status
 
-LLM Generate automatically shows a compact runtime status footer in supported
+LLM Generate automatically shows a compact runtime status panel in supported
 ComfyUI frontends. It supplements the normal active-node/workflow lifecycle.
 Advanced diagnostics use the optional LLM Debug Config node, not cache-management
-switches. The footer does **not** send
+switches. The panel does **not** send
 response or reasoning text to the browser. LLM Text Preview remains unchanged
 and final-result-only.
 
 The integrated status uses the native node background. It is absent
 while idle; execution adds a stable runtime drawing area through `renderingSize`,
-without changing saved geometry. Unavailable metrics are omitted.
+without changing saved geometry. Unavailable numerical metrics use a muted `—`
+in their reserved positions.
 
 ## ComfyUI console
 
@@ -34,7 +35,7 @@ Ordinary logs contain neither system/user prompts, responses, reasoning contents
 file contents, complete tool payloads nor signed sessions. Provider endpoints are
 reduced to hostnames, labels are bounded, and raw provider errors are not printed.
 Tool logs contain only the registered name, outcome and duration. These console
-logs complement, rather than replace or redesign, the existing live footer.
+logs complement the live panel.
 
 ### Debug configuration
 
@@ -102,8 +103,9 @@ Actual work can report preparation, image processing, document preparation,
 context counting, context compaction, provider waiting, reasoning generation,
 response generation, native tool-call generation, authorized tool execution,
 document retrieval, finalization, JSON validation and bounded JSON repair.
-Agent execution also reports the iteration/limit and actual generation request
-number. Only registered tool names are exposed, never arguments or results.
+Agent execution also displays the iteration/limit. Generation request numbers
+remain internal event metadata, not canvas labels. Only registered tool names
+are exposed, never arguments or results.
 Fast operations can finish before their intermediate status is rendered.
 
 “Waiting / reading prompt” starts at each generation request, before generated
@@ -126,14 +128,19 @@ monitoring connections are used.
   all requests, and is interpolated locally while running.
 - **Input tokens** during prompt reading belong to the current request, not
   cumulative execution output. Existing native counts or provider prompt usage
-  are reported; existing context estimates carry `~`. Missing counts are omitted.
+  are reported; existing context estimates carry `≈`. Missing counts show `—`.
   Total input tokens are not “processed tokens”: prefix caching can reduce
   actual prefill work substantially. No uncached-token count is inferred.
-- **Prompt-processing throughput** is not generation throughput. No speed is
-  calculated from input tokens divided by elapsed time, provider wait or time
-  to first token. Final-only prompt timings are not live telemetry. The supported
-  stream omits it unless documented prompt-progress telemetry supplies a live
-  rate; existing final provider timings remain in statistics where supported.
+- **PP speed** is independent of decode speed. Valid provider prompt throughput
+  takes priority, followed by provider `prompt_n / prompt_ms`. Otherwise, compatible
+  newly processed request input divided by request TTFT supplies an **≈** estimate
+  at the first reasoning, response or tool-function fragment. It excludes measured
+  cached input. Unknown cache usage is not zero: total input divided by TTFT is
+  not substituted. Delayed usage can establish the estimate later; higher-quality
+  timings replace it. TTFT includes transport, queueing and scheduling, so this
+  is effective throughput, not exact model prefill. Local preparation/counting
+  and tools precede the request boundary and are excluded. Final `stats.PP`
+  calculations are unchanged and never consume this estimate.
 - **Reported generated tokens** use normalized provider completion usage, not
   input/prompt or total billed tokens. They accumulate across ordinary
   generation, tool-call generation, compaction, finalization, repair and
@@ -146,19 +153,36 @@ monitoring connections are used.
   tool-function name/argument fragments. They do not count input text, documents,
   images or tool results. Hidden reasoning that the provider does not expose
   cannot be counted locally.
-- **Current speed** is available only with sufficient incremental reported or estimated token
+- **Decode speed** is available only with sufficient incremental reported or estimated token
   samples during generation. It excludes waiting before content and application
   phases such as tool execution, retrieval and validation. It is not cumulative
   tokens divided by workflow duration. Missing or very short measurements show
-   no speed; terminal states do not pretend that decoding is continuing.
+   no new speed.
   Locally measured speed is exposed-token **arrival throughput**, not an exact
   measurement of provider-internal decoding. Network buffering and short
-  within-stream pauses cannot reliably be distinguished from decoding. A gap
-   over one second resets the incremental arrival sample. The browser allows the
-   configured refresh interval plus a one-second delivery margin before expiring
-   a measurement (legacy events retain their one-second expiry). Non-generating
-   phases, request boundaries, disconnection and terminal states clear live speed.
-   Idle time between requests is always excluded.
+    within-stream pauses cannot reliably be distinguished from decoding. A gap
+    over one second resets the incremental arrival sample. Non-generating phases
+    and request boundaries stop sampling, but the last valid display value remains.
+    Idle time between requests is always excluded from new samples.
+
+### Last-valid display measurements
+
+Context/capacity, generated count or compatible character fallback, independent PP
+and decode speeds, and the actual iteration/maximum remain visible across tools,
+subsequent requests, finalization, completion, cancellation and failure. Values are
+the latest valid measurements, not a claim of instantaneous activity. Valid final
+decode reconciliation supersedes the retained sample. Missing data does not erase
+it; original approximation markers remain. Zero is a measured value.
+
+Cached/new counts and cache hit are retained as one request-associated group.
+A newer partial group replaces that group without borrowing missing components
+from another request. Contradictory evidence invalidates its owning group and PP
+estimate; it does not invalidate an unrelated earlier request. Retention uses one
+bounded runtime snapshot per node, not a history. New execution, reset/configure,
+node ownership changes and the existing Live stats OFF lifecycle clear it.
+Re-enabling does not resurrect an old execution. Late/stale events remain rejected.
+Agent iteration survives terminal states without advancing to the configured
+maximum; direct execution keeps its existing elapsed-time presentation.
 
 ### Continuous logical context
 
@@ -173,16 +197,17 @@ added: the next request's existing preparation/counting measures them.
 Capacity reuses `effective_capacity`: the lower applicable positive explicit
 `max_context` and reliable provider/model serving limit. Output limits, buffers
 and compaction thresholds are not the denominator. Unknown capacity shows the
-token measurement without a denominator, percentage or bar. Unavailable context
-is omitted rather than displayed as zero. If generated occupancy is unavailable,
+token measurement without a denominator, a `—` percentage and a neutral unfilled
+track. Unavailable context shows `—`, retaining any known capacity, rather than
+being displayed as zero. If generated occupancy is unavailable,
 the count is labeled input tokens; an unmeasured new request retains only an
 explicit last-known context.
 
-The thin bar is context utilization, **not generation progress**. Its numerical
-percentage is usage/capacity; estimated values retain `~`. Presentation colors
-change at 75% (amber) and above 90% (warning), without affecting execution or
+The context bar is utilization, **not generation progress**. Its numerical
+percentage is usage/capacity. Estimated values carry `≈`; exact reported values
+have no estimate marker. Presentation colors do not affect execution or
 compaction. Only bar width is clamped on overflow; the actual count and percentage
-remain visible. Narrow nodes may compact numbers, identifying rounded values.
+remain visible, including at narrow widths.
 
 Compaction retains the primary conversation's last-known context instead of
 substituting the temporary summarization request. Summary generation still
@@ -221,10 +246,10 @@ No tokenizer resources are loaded/downloaded, no dependencies are introduced,
 and no extra provider counting requests are made.
 
 Reported final usage replaces the request's provisional generated contribution,
-including downward reconciliation. Mixed reported/estimated contributions retain
-`~`; unavailable contributions cannot become an exact total. Live estimated
-speed also carries `~`, uses generation-only arrival samples, and is hidden
-during application work. Completed throughput uses existing generation-only
+including downward reconciliation. Estimated values carry `≈`; unavailable
+contributions cannot become an exact total. Live estimated
+speed also carries `≈`, uses generation-only arrival samples, and retains its last
+valid value during application work. Completed throughput uses existing generation-only
 statistics, not total execution duration.
 
 The initial 27 real Strata samples found absolute relative errors of 2.5–8.3%
@@ -311,7 +336,11 @@ saved node. Reloading returns the measurement display to idle.
 
 ### Monitoring preferences
 
-The native **Live stats** control sits below the final status divider.
+The native **Live stats** control sits after the regular configuration widgets,
+immediately **above** the optional runtime statistics. Expansion, cache updates
+and execution-stage changes occur below the control, keeping its hit target
+stationary. The host still owns Boolean rendering, keyboard interaction and
+workflow editing.
 It defaults ON, including old workflows; its Boolean API input is `live_stats`
 and has no socket. It is a per-node monitoring preference, not sampling,
 memory or cache configuration. Generate no longer has a Logs widget.
@@ -327,7 +356,7 @@ With Live stats OFF the optional execution-status area is hidden completely at
 every phase — before, during and after execution. Progress, context and cache
 statistics, speed, elapsed time and completion, cancellation or failure messages
 are not rendered, and the panel reserves zero height so the node shrinks to the
-Live stats switch and its divider. The switch and its divider remain visible.
+Live stats switch. The native switch remains visible.
 
 Preferences serialize by name alongside the existing workflow migration data.
 Save/reload, duplication and copy/paste preserve them; older positional layouts
@@ -355,31 +384,77 @@ structured-output validation, Agent permissions, signed session inheritance,
 persistent memory and automatic KV-cache continuity. Toggling them neither
 changes the provider request prefix nor clears a provider cache.
 
-### Compact context and request cache metrics
+### Runtime statistics layout
 
-Context tokens, cached input and newly evaluated input share a compact metrics
-section. A cache-hit row shows the percentage and identifies the request for
-multi-request executions. Missing measurements show a dash or **Pending**, never
-fabricated zeroes. There is no prompt-cache utilization bar or standalone cache
-diagnostics section. The logical context utilization bar remains when capacity
-is known, alongside approximate `~` markers, generated counts and speed.
-Pending-to-measured changes do not expand a separate section. Narrow nodes use
-concise labels and compact counts without forcing a wider node.
+The runtime section uses the native node background and theme text colors:
 
-Cache counts describe the **current request while active**, or the **most recent
-request** after it ends. A request number identifies multi-request executions.
+- A restrained stage indicator and heading sit opposite elapsed time. Long
+  headings are shortened to fit; request, iteration and repair details remain
+  separate from numerical measurements.
+- **Context usage** groups the current logical context count, effective capacity,
+  percentage and a five-pixel utilization bar. The current count has stronger
+   emphasis than the capacity. Missing capacity means no denominator, a muted
+   `—` percentage and a neutral unfilled track. Missing occupancy also shows `—`,
+   retaining any known capacity. Input-only and last-known context retain explicit labels.
+- **Cached / Cache hit / New** form a three-column request-scoped group,
+  aligned left/center/right. The valid hit percentage has restrained green
+  emphasis. There is no cache heading or cache bar. Unknown count, percentage and
+  hit rate render as muted `—`, never as zero or a fabricated percentage,
+  including when counts are partial. A known capacity remains visible when
+  occupancy is missing. Real zero is shown as a measured value. This is not
+  physical KV-cache occupancy.
+- **Generated / PP speed / Decode speed** form a separate three-column group.
+  PP and decode never exchange meanings. `tok/s` remains beside its numerical
+  value. Narrow nodes reflow whole groups rather than breaking ordinary numbers
+  or putting a speed unit on a separate line.
+  Missing generated count and speed also render as muted `—`. Character fallback
+  uses the **Generated chars** label, never tokens.
+- Estimated values carry **≈** individually; exact reported values are unmarked.
+  There is no provenance label, request-number label or estimate footer.
+  There are no metric-availability messages or bottom separator. Missing values
+  occupy the stable layout slots, so arrival or retention does not resize the
+  panel.
+
+Thousands separators remain consistent. Full counts and capacity reflow at narrow
+widths instead of being truncated or compacted into false estimates. Installed
+Chrome reserves 183 px at widths 360–600 and 343 px at 240–300.
+Narrow widths need whole-group stacking; no cache-heading/bar space is retained.
+The ordinary envelope includes counts through
+9,999,999, speeds through
+9,999.9 tok/s and context capacity through 262,144 tokens. Actual text
+measurements determine local narrow-width reflow; unusually large values can
+require more height rather than being hidden or clipped.
+Drawing, clipping and
+runtime height reservation use the same layout calculation. Extra height is
+runtime-only and always below the switch; it is not saved to workflows.
+
+The panel requires the host's `renderingSize` geometry API; older frontends
+without it receive no durable-size fallback. Native configuration controls and
+saved/manual node sizes are not resized to accommodate the panel.
+
+Installed-frontend qualification observed configuration-height reflow during
+native duplication/reload, also with Live stats OFF. An identical browser trial
+against the exact pre-redesign commit reproduced 650 → 578 → 506 px in both
+versions, establishing that this reflow predates the redesign. Exact manual-height
+restoration across those operations is **PARTIAL**, not certified by this UI
+refactor. Runtime event updates and panel expansion/collapse preserve durable
+dimensions; no statistics reservation is serialized. See the
+[redesign verification report](development/live-stats-ui-redesign-report.md).
+
+Cache counts describe the **most recent valid request-associated measurement**,
+retained until replaced or invalidated. Request attribution remains internal event metadata.
 They are not aggregate execution input or current context occupancy.
 Final `stats` may aggregate input across requests and therefore use a different
 denominator. Prompt-cache hit rate is never an MoE expert-cache hit rate.
 
 Context occupancy and request input have different scopes: cached plus new input
-need not equal the displayed conversation context. Starting a request clears
-prior confirmed cache measurements until current usage arrives. Valid compatible
+need not equal the displayed conversation context. Starting a request retains
+the preceding valid group until newer measurements arrive. Valid compatible
 counts determine the percentage; partial hits never round to 100% while new input
 is nonzero (near-total hits can show `>99.9%`). Malformed/contradictory measurements
 remain unknown, not a confirmed miss.
 
-Internal continuation status/reason lines are absent from the ordinary footer
+Internal continuation status/reason lines are absent from the ordinary panel
 and final `stats`, even with Debug Config connected. Signed continuation metadata
 is retained. Detailed compatibility explanations belong to optional cache
 diagnostics. Cached tokens alone do not establish eligible inherited-prefix reuse:
@@ -393,9 +468,25 @@ accounting across completed requests, including compaction; Steps counts
 non-compaction requests. Context is the latest completed non-compaction request's
 input (or its existing native/estimated fallback), not cumulative input or
 input plus generated output. Cache Rate follows aggregate
-compatible cache accounting; it need not match the footer's latest-request rate.
+compatible cache accounting; it need not match the panel's latest-request rate.
 Generation/prompt speed, TTFT and duration retain their existing timing semantics.
 The removed `Cache continuity: ...` line was internal diagnostics, not cache usage.
+
+Current prepared media append short blocks after the unchanged execution statistics:
+**Images**, grouped **Resolution**, **Payload**; and separately **Video Frames**,
+**Sampling**, grouped **Resolution**, **Payload**. Sampling describes the existing
+uniform/fixed-FPS method and observed average frames per segment second, with
+observed frame-budget or duplicate-selection reductions where available. It is not
+a guarantee of evenly spaced decoded frames. Requested targets are not labeled
+candidates. Identical transformations are counted once; unchanged sizes omit an arrow.
+Payload is existing base64-encoded attachment bytes in decimal MB, not source file
+size, HTTP wire bytes or VRAM. Small nonzero payloads retain additional precision
+instead of rounding to zero.
+
+These are current attachments prepared once for this execution, not cumulative
+resends or inherited session media. No video is decoded again for statistics and
+no media configuration dump is appended. Text-only output, field names/order,
+separators, optional fields and final accounting are unchanged.
 
 Existing workflows migrate named or supported positional widget saves, retaining
 Live stats and existing inference/session fields and links. Historical

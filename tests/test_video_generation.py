@@ -70,7 +70,10 @@ class VideoContentTests(unittest.TestCase):
         self.assertEqual(parts[4]["text"], "Video frame at 1.25 seconds")
         self.assertIn("not continuous observation", parts[3]["text"])
         self.assertEqual(base64.b64decode(parts[5]["image_url"]["url"].split(",")[1]), b"png")
-        self.assertEqual(metadata, [{"original": [8, 6], "transmitted": [4, 3], "encoded_bytes": 4}])
+        self.assertEqual(metadata, [{"original": [8, 6], "transmitted": [4, 3], "encoded_bytes": 4,
+                                     "media_kind": "video_frame",
+                                     "video_summary": {"sampling": "uniform", "effective_fps": 1,
+                                                       "budget_reduced": True}}])
         prepared.frame_timestamps = False
         self.assertEqual(len(video_content.content("", [], prepared)[0]), 3)
 
@@ -89,6 +92,42 @@ class VideoContentTests(unittest.TestCase):
         settings = {"video_config": dict(DEFAULT_SETTINGS.as_dict(), mode="native")}
         with self.assertRaisesRegex(ValueError, "sampled_frames"):
             video_content.allowances(settings, 0, [], {})
+
+    def test_actual_preparation_reports_selection_metadata(self):
+        settings = {"video_config": dict(DEFAULT_SETTINGS.as_dict(), sample_fps=4, max_frames=3)}
+        parts, metadata = video_content.prepare(tensor_video(count=2, rate=1), settings,
+                                                 "describe", [], [], {})
+        self.assertEqual(len(metadata), 2)
+        summary = metadata[0]["video_summary"]
+        self.assertEqual(summary["sampling"], "uniform")
+        self.assertEqual(summary["effective_fps"], 1)
+        self.assertTrue(summary["budget_reduced"])
+        self.assertEqual(summary["duplicate_reductions"], 1)
+        self.assertNotIn("requested_target_count", summary)
+        encoded = [part["image_url"]["url"].split(",")[1] for part in parts
+                   if part.get("type") == "image_url"]
+        self.assertEqual([item["encoded_bytes"] for item in metadata], list(map(len, encoded)))
+        from core.media_stats import media_lines
+        self.assertEqual(media_lines(metadata), [
+            "", "Video Frames:  2",
+            "Sampling:      Uniform, 1 frames/s, frame budget reduced, "
+            "1 duplicate selection removed",
+            "Resolution:    12x8 (2)",
+            "Payload:       {:.3g} MB".format(sum(map(len, encoded)) / 1_000_000)])
+
+    def test_attach_video_replaces_previous_frame_statistics(self):
+        preparation = load_nodes()["preparation"]
+        reference = {"original": [4, 4], "transmitted": [4, 4], "encoded_bytes": 4}
+        prepared = SimpleNamespace(content="prompt", sampling={},
+                                   stats=SimpleNamespace(images=[reference]))
+        frame = {"original": [8, 8], "transmitted": [8, 8], "encoded_bytes": 12,
+                 "media_kind": "video_frame"}
+        with patch.object(video_content, "prepare", return_value=("prompt", [frame])), \
+             patch.object(capabilities, "model_image_limit", return_value=None):
+            for _ in range(2):
+                preparation.attach_video(prepared, object(), "prompt", [], {},
+                                         {"base_url": "http://localhost", "model": "test"})
+        self.assertEqual(prepared.stats.images, [reference, frame])
 
 
 class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
@@ -166,12 +205,15 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(frames), 4)
         self.assertEqual([frame.getpixel((0, 0))[0] for frame in frames], [127, 0, 85, 255])
         self.assertIn("Reference images:", json.dumps(self.requests[0]))
-        self.assertIn("Images:     4 current attachments", result[3])
+        self.assertIn("Images:        1", result[3])
+        self.assertIn("Video Frames:  3", result[3])
         content = self.requests[0]["messages"][-1]["content"]
         for part in content:
             if part.get("type") == "image_url":
                 self.assertLess(context.estimate_tokens(part), 2000)
-        await self.nodes["generate"].LLMGenerate.execute(self.model, prompt="follow up", session=result[2])
+        followup = await self.nodes["generate"].LLMGenerate.execute(self.model, prompt="follow up", session=result[2])
+        self.assertNotIn("Video Frames:", followup[3])
+        self.assertNotIn("Images:", followup[3])
         self.assertEqual([frame.getpixel((0, 0))[0] for frame in self.frames(self.requests[-1])],
                          [127, 0, 85, 255])
 

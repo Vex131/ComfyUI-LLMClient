@@ -4,6 +4,7 @@ Synthetic token counts deliberately do not equal SSE chunk counts. This is
 transport/UI qualification, not tokenizer accuracy or real inference performance.
 """
 import asyncio
+import base64
 import dataclasses
 import json
 import time
@@ -60,7 +61,9 @@ class StatusProvider:
         for message in reversed(body.get("messages", [])):
             content = message.get("content")
             if isinstance(content, list):
-                content = "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+                content = next((part.get("text") for part in content if isinstance(part, dict)
+                                and isinstance(part.get("text"), str)
+                                and part["text"].startswith("STATUS_CASE:")), None)
             if isinstance(content, str) and content.startswith("STATUS_CASE:"):
                 return json.loads(content.removeprefix("STATUS_CASE:"))
         return None
@@ -72,6 +75,34 @@ class StatusProvider:
         case = options.get("case", "success")
         record = {"case": case, "id": options.get("id"), "started": time.monotonic(),
                   "finished": None, "chunks": 0}
+        # Bounded independent payload oracle for opt-in media acceptance. Retain
+        # lengths/dimensions only, never prompts, encoded payloads or raw pixels.
+        media = {"images": [], "video_frames": []}
+        current = next((message.get("content") for message in reversed(body.get("messages", []))
+                        if message.get("role") == "user"), None)
+        video = False
+        for part in current if isinstance(current, list) else ():
+            if not isinstance(part, dict):
+                continue
+            if str(part.get("text", "")).startswith("Sampled video segment"):
+                video = True
+            url = (part.get("image_url") or {}).get("url") if isinstance(part.get("image_url"), dict) else None
+            if isinstance(url, str) and url.startswith("data:image/png;base64,"):
+                encoded = url.split(",", 1)[1]
+                header = base64.b64decode(encoded[:32])
+                media["video_frames" if video else "images"].append({
+                    "encoded_bytes": len(encoded),
+                    "resolution": [int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")]})
+        record["media"] = media
+        record["tool_names"] = [tool.get("function", {}).get("name") for tool in body.get("tools", [])]
+        record["tool_outcomes"] = []
+        for message in body.get("messages", []):
+            if message.get("role") == "tool":
+                try:
+                    value = json.loads(message.get("content", ""))
+                    record["tool_outcomes"].append(value.get("status") if isinstance(value, dict) else None)
+                except (ValueError, TypeError):
+                    record["tool_outcomes"].append("non-json")
         self.records.append(record)
         await asyncio.sleep(options.get("wait", 0.55))
         if case == "failure":
@@ -83,8 +114,10 @@ class StatusProvider:
         # of prefill. Optional early usage exercises reported input accounting.
         await response.write(b': keepalive\n\ndata: {"choices":[{"delta":{"role":"assistant"}}]}\n\n')
         if options.get("input_tokens") is not None:
-            await response.write(("data: " + json.dumps({"choices": [], "usage": {
-                "prompt_tokens": options["input_tokens"]}}) + "\n\n").encode())
+            usage = {"prompt_tokens": options["input_tokens"]}
+            if options.get("cached_tokens") is not None:
+                usage["prompt_tokens_details"] = {"cached_tokens": options["cached_tokens"]}
+            await response.write(("data: " + json.dumps({"choices": [], "usage": usage}) + "\n\n").encode())
         if options.get("prefill"):
             # Documented NInfer wire shape, synthetic application handling only.
             # No production request options are enabled to obtain this telemetry.
@@ -112,14 +145,16 @@ class StatusProvider:
         tool_request = bool(body.get("tools")) and not result_seen
         try:
             if tool_request:
-                await emit({"reasoning_content": "synthetic tool reasoning"}, 2)
+                for index in range(6 if options.get("paced_tool_reasoning") else 1):
+                    await emit({"reasoning_content": "synthetic tool reasoning"}, (index + 1) * 2)
                 discovery = any(t["function"]["name"] == "execute_tool" for t in body["tools"])
                 name = "execute_tool" if discovery else "inspect_workflow"
                 args = {"name": "inspect_workflow", "arguments": {"section": "summary"}} if discovery else {
                     "section": "summary"}
                 await emit({"tool_calls": [{"index": 0, "id": "status-call", "type": "function",
-                                           "function": {"name": name, "arguments": json.dumps(args)}}]}, 8)
-                final_tokens = 8
+                                            "function": {"name": name, "arguments": json.dumps(args)}}]},
+                           20 if options.get("paced_tool_reasoning") else 8)
+                final_tokens = 20 if options.get("paced_tool_reasoning") else 8
             else:
                 count = options.get("chunks", 24)
                 for i in range(6):
@@ -146,9 +181,12 @@ class StatusProvider:
                 # provisional cumulative snapshots above.
                 prompt_tokens = (max(1, len(json.dumps(messages)) // 4) if case == "compaction"
                                  else options.get("input_tokens", 12))
-                await response.write(("data: " + json.dumps({"choices": [], "usage": {
+                usage = {
                     "prompt_tokens": prompt_tokens, "completion_tokens": final_tokens,
-                    "total_tokens": prompt_tokens + final_tokens}}) + "\n\n").encode())
+                    "total_tokens": prompt_tokens + final_tokens}
+                if options.get("cached_tokens") is not None:
+                    usage["prompt_tokens_details"] = {"cached_tokens": options["cached_tokens"]}
+                await response.write(("data: " + json.dumps({"choices": [], "usage": usage}) + "\n\n").encode())
             await response.write(b"data: [DONE]\n\n")
             await response.write_eof()
         except (ConnectionResetError, asyncio.CancelledError):

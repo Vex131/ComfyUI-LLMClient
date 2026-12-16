@@ -3,6 +3,7 @@ import time
 import math
 
 from .context import effective_capacity, estimate_request, usage_anchor
+from .media_stats import media_lines
 from . import execution_events
 try:
     from ..providers.client import normalize_usage
@@ -103,13 +104,21 @@ class RunStats:
             usage = request["usage"] or {}
             reporter = execution_events.current()
             if reporter and getattr(reporter, "live_stats", True):
-                details = usage.get("prompt_tokens_details") or {}
-                cached = _number(details.get("cached_tokens")) if isinstance(details, dict) else None
+                details = usage.get("prompt_tokens_details")
+                details = details if isinstance(details, dict) else {}
+                cached = _number(details.get("cached_tokens"))
                 _, inclusive, _, approximate, compatible = _input_accounting(request)
                 new = (inclusive - cached if compatible and not approximate
                        and cached is not None and cached <= inclusive else None)
+                measured_prompt = _number(usage.get("prompt_tokens"))
+                invalid_cache = (
+                    (details.get("cached_tokens") is not None and cached is None)
+                    or (measured_prompt is not None and
+                        measured_prompt < (cached or 0) + (_number(details.get("cache_write_tokens")) or 0)
+                        + (_number(usage.get("noncached_input_tokens")) or 0)))
+                execution_events.call("prompt_metrics", new)
                 execution_events.call("cache_usage", cached if compatible else None, new,
-                                      inclusive if compatible else None)
+                                      inclusive if compatible else None, invalid_cache)
         if isinstance(chunk.get("timings"), dict):
             request["timings"] = chunk["timings"]
         choices = chunk.get("choices") or []
@@ -299,12 +308,7 @@ class RunStats:
                                    context, display(rate_base, not cache_compatible), display(measured_cache), rate,
                                    display(new_total), display(summation(outputs), output_estimated),
                                    display(summation(reasoning), reasoning_estimated), tps, ttft, len(normal)))
-        image_lines = []
-        if self.images:
-            image_lines = ["Images:     {} current attachments, {:,} encoded bytes".format(
-                len(self.images), sum(item["encoded_bytes"] for item in self.images)),
-                "Dimensions: " + ", ".join("{}x{} -> {}x{}".format(
-                    *item["original"], *item["transmitted"]) for item in self.images)]
+        image_lines = media_lines(self.images)
         return "\n".join([
             "Context:    " + context, "Steps:      " + str(len(normal)),
             "Input:      " + display(input_total, input_estimated), "Output:     " + display(summation(outputs), output_estimated),

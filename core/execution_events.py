@@ -192,10 +192,13 @@ class Reporter:
                          token_count_source="characters", generation_speed=None, speed_source=None,
                          repair_attempt=None, repair_limit=None, request_kind=None,
                          input_tokens=None, input_token_source=None, prefill_speed=None,
+                         prefill_speed_source=None, prefill_request_index=None,
+                         prefill_invalidated_request_index=None,
                          context_tokens=None, context_count_source=None, context_capacity=None,
                          context_label=None, current_request_generated_tokens=None,
                          cache_status="unknown", cache_reason=None, cached_input_tokens=None,
                          new_input_tokens=None, cache_hit_percent=None,
+                         cache_request_index=None, cache_invalidated_request_index=None,
                           prompt_processing_ms=None, time_to_first_token_ms=None,
                           live_stats_interval=self.live_stats_interval)
 
@@ -429,8 +432,6 @@ class Reporter:
                         self.active["reported_sample"] = None
                         self.active["speed_pair"] = None
                         self.active["last_content"] = None
-                if name != "prefill":
-                    self.data["prefill_speed"] = None
                 self.emit(not _throttled)
             if name in ("completed", "cancelled", "failed"):
                 self.terminal = True
@@ -580,13 +581,21 @@ class Reporter:
             self.log_cache = boundary
             self.emit()
 
-    def cache_usage(self, cached, new, total):
+    def cache_usage(self, cached, new, total, invalidated=False):
         def bounded(value):
             return value if type(value) is int and 0 <= value <= 10**12 else None
         if not self.terminal:
             cached, new = bounded(cached), bounded(new)
             total = bounded(total)
+            invalidated = invalidated or (
+                total is not None and ((cached is not None and cached > total)
+                                       or (new is not None and new > total)
+                                       or (cached is not None and new is not None and cached + new != total)))
+            if invalidated:
+                cached = new = total = None
             self.data.update(cached_input_tokens=cached, new_input_tokens=new,
+                             cache_request_index=(self.data["request_index"] if cached is not None or new is not None else None),
+                             cache_invalidated_request_index=self.data["request_index"] if invalidated else None,
                              cache_hit_percent=(100 * cached / total
                                                 if total and cached is not None and cached <= total else None))
             self.emit()
@@ -601,6 +610,55 @@ class Reporter:
                              measured_input_tokens=(measured_input if type(measured_input) is int
                                                     and 0 <= measured_input <= 10**12 else None))
             self.emit()
+
+    def prompt_metrics(self, new_input, timings=None):
+        """Accept normalized same-request input and observed provider timings.
+
+        This feeds display measurements only; RunStats' final accounting is
+        deliberately independent. Missing cache data never means a cache miss.
+        """
+        if self.terminal or not self.live_stats or not self.active:
+            return
+        request = self.active
+        request["prompt_new"] = (new_input if type(new_input) is int
+                                 and 0 <= new_input <= 10**12 else None)
+        if isinstance(timings, dict):
+            request["prompt_timings"].update({
+                key: timings[key] for key in ("prompt_n", "prompt_ms", "prompt_per_second")
+                if key in timings
+            })
+        self._prompt_speed()
+
+    def _prompt_speed(self):
+        request = self.active
+        if not request:
+            return
+        def valid(value):
+            return (isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and math.isfinite(value) and 0 <= value <= 10**12)
+        timings = request["prompt_timings"]
+        speed, source = timings.get("prompt_per_second"), "reported"
+        if not valid(speed):
+            n, ms = timings.get("prompt_n"), timings.get("prompt_ms")
+            if type(n) is int and 0 <= n <= 10**12 and valid(ms) and ms > 0:
+                speed = 1000 * n / ms
+            else:
+                first, new = request["first"], request["prompt_new"]
+                elapsed = (first - request["started"]
+                           if first is not None and request["started"] is not None else None)
+                speed = new / elapsed if new is not None and elapsed is not None and elapsed > 0 else None
+                source = "estimated"
+        if valid(speed):
+            self.data.update(prefill_speed=speed, prefill_speed_source=source,
+                             prefill_request_index=self.data["request_index"],
+                             prefill_invalidated_request_index=None)
+        else:
+            invalidated = (self.data["prefill_request_index"] == self.data["request_index"]
+                           and self.data["prefill_speed"] is not None)
+            self.data.update(prefill_speed=None, prefill_speed_source=None,
+                             prefill_request_index=None,
+                             prefill_invalidated_request_index=(self.data["request_index"] if invalidated else
+                                                                self.data["prefill_invalidated_request_index"]))
 
     def request_start(self, native_count=None, estimate=None, capacity=None, purpose=None):
         try:
@@ -631,9 +689,14 @@ class Reporter:
             self.request_end()
             self.data.update(generation_speed=None, speed_source=None, cached_input_tokens=None,
                              new_input_tokens=None, cache_hit_percent=None,
+                             prefill_speed=None, prefill_speed_source=None, prefill_request_index=None,
+                             prefill_invalidated_request_index=None,
+                             cache_request_index=None, cache_invalidated_request_index=None,
                               prompt_processing_ms=None, time_to_first_token_ms=None, measured_input_tokens=None)
             kind = purpose or self.next_kind
             self.active = {"characters": 0, "tokens": None, "sample": None, "phase": None,
+                           "started": None, "first": None, "prompt_new": None,
+                           "prompt_timings": {},
                            "reported_sample": None, "speed_pair": None, "last_content": None,
                            "estimator": StreamingTokenEstimator(), "reasoning_seen": False,
                            "anchor_units": 0, "anchor_characters": 0,
@@ -662,6 +725,11 @@ class Reporter:
                 self.emit(True)
         except Exception:
             pass
+
+    def request_sent(self):
+        """Mark the outbound boundary after local continuation hashing/logging."""
+        if self.live_stats and not self.terminal and self.active and self.active["first"] is None:
+            self.active["started"] = time.monotonic()
 
     def request_end(self):
         try:
@@ -723,6 +791,8 @@ class Reporter:
                 self._progress()
                 return
             request = self.active
+            if isinstance(chunk.get("timings"), dict):
+                self.prompt_metrics(request["prompt_new"], chunk["timings"])
             choices = chunk.get("choices") or []
             delta = (choices[0].get("delta") or {}) if choices else {}
             content = delta.get("content")
@@ -770,14 +840,6 @@ class Reporter:
                         and 0 <= value <= 10**12 for value in values)
                         and cache < processed <= total):
                     self.data.update(input_tokens=total, input_token_source="reported")
-                    timings = chunk.get("timings")
-                    speed = timings.get("prompt_per_second") if isinstance(timings, dict) else None
-                    self.data["prefill_speed"] = (speed if isinstance(speed, (int, float))
-                                                   and not isinstance(speed, bool)
-                                                   and math.isfinite(speed) and speed > 0
-                                                   and isinstance(timings.get("predicted_n"), (int, float))
-                                                   and not isinstance(timings.get("predicted_n"), bool)
-                                                   and timings.get("predicted_n") == 0 else None)
                     self.stage("prefill", _throttled=self.data["stage"] == "prefill")
             if request["phase"] in ("response", "tool_call") and next_stage == "reasoning":
                 next_stage = request["phase"]
@@ -791,6 +853,9 @@ class Reporter:
                 request["last_content"] = None
             if next_stage:
                 now = time.monotonic()
+                if request["first"] is None:
+                    request["first"] = now
+                    self._prompt_speed()
                 source = "measured" if fresh else "estimated"
                 previous = request["reported_sample"] if fresh else request["sample"]
                 last = request["last_content"]
@@ -816,7 +881,7 @@ class Reporter:
                         request["speed_pair"] = None
             if next_stage and self.data["stage"] != next_stage:
                 self.stage(next_stage)
-            elif next_stage or fresh or prompt_tokens is not None or isinstance(progress, dict):
+            elif next_stage or fresh or prompt_tokens is not None or isinstance(progress, dict) or isinstance(chunk.get("timings"), dict):
                 self.emit()
             self._progress()
         except Exception:

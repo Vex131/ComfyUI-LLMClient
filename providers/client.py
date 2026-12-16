@@ -107,6 +107,7 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
                 scope = continuation.observe(url, api_key, body, epoch)
                 if scope is not None:
                     execution_events.call("cache_status", scope.status, scope.reason)
+                execution_events.call("request_sent")
                 resp = await stack.enter_async_context(
                     session.post(url, json=body, headers=_headers(api_key), allow_redirects=False))
             except (aiohttp.ClientConnectorCertificateError, aiohttp.ClientConnectorSSLError):
