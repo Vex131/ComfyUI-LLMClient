@@ -26,25 +26,29 @@ frames to image-capable models; no native video or audio transport is supported.
 
 | Setting | Default | Range / meaning |
 | --- | --- | --- |
-| `mode` | auto | auto, sampled_frames, native; auto resolves to sampled frames; explicit native fails until qualified |
-| `sampling` | uniform | uniform or fixed_fps |
-| `sample_fps` | 2.0 | 0.1–30; requested density, not interpolation |
-| `max_frames` | 32 | 1–32; upper limit, not a guaranteed count |
-| `max_resolution` | 768 | 64–4096; longest transmitted edge, aspect preserved, no upscaling |
-| `start_time` | 0.0 | Inclusive nonnegative logical seconds after upstream transforms |
-| `end_time` | -1.0 | Exclusive logical end, greater than start; -1 means video end |
-| `frame_timestamps` | true | Logical timestamp labels before frames; internal timestamps are always preserved |
+| `mode` | `auto` | `auto` or `sampled_frames`; both use sampled images. Explicit legacy `native` fails. |
+| `sampling` | `smart_adaptive` | `all_frames`, `fixed_fps`, `fixed_interval`, `uniform_count`, `scene_detection`, `adaptive_motion`, or `smart_adaptive`. |
+| `sample_fps` | 2.0 | Any positive finite requested FPS for `fixed_fps`; frames are selected, not interpolated. |
+| `interval_seconds` | 5.0 | Positive spacing for `fixed_interval`. |
+| `target_frames` | 128 | Positive target count for `uniform_count`. |
+| `minimum_fps` / `maximum_fps` | 0.1 / 2.0 | Positive density bounds for adaptive strategies; minimum must not exceed maximum. |
+| `scene_sensitivity` / `motion_sensitivity` | 0.5 / 0.5 | Active detector sensitivity from 0 to 1. |
+| `remove_duplicates` | true | Remove visually similar selected frames; ignored for `all_frames`. |
+| `context_overflow` | `reduce_frames` | `error`, `reduce_frames`, `reduce_resolution`, or `balanced`. |
+| `max_resolution` | 768 | Any nonnegative maximum transmitted longest edge; 0 means original resolution; no upscaling. |
+| `min_resolution` | 256 | Positive minimum longest edge used by resolution-reduction policies; it must not exceed a nonzero maximum. |
+| `start_time` / `end_time` | 0 / -1 | Inclusive/exclusive logical segment; -1 means video end. |
+| `frame_timestamps` | true | Include logical timestamp labels; internal timing remains available. |
 
-Desired targets are `ceil(segment_duration * sample_fps)`. Uniform sampling
-reduces the grid to the effective frame budget while preserving complete-segment
-coverage; fixed-FPS preserves its requested grid and rejects insufficient budgets.
-Both select only existing unique eligible frames, without interpolation; actual
-timestamps and density may differ from the requested grid. Reference images and
-sampled frames share a 32-current-turn attachment allowance (a configured mixed
-allowance or reliable provider limit may reduce it further). Lower output
-resolution does not reduce sequential source decode work. See the
-[sampled-frame video guide](video-support.md) for all settings, source/resource
-ceilings, session behavior, privacy and troubleshooting.
+The controls displayed depend on the selected strategy; hidden, linked, and
+inactive saved values are preserved. `all_frames` is bounded by independent
+decode, attachment, context, payload, and serialization limits. V2 requires
+reliable serving capacity or an explicit Context Management target. Context
+planning is approximate and does not replace the final provider count gate.
+The current node has sixteen settings, with no version, old frame allowance,
+or upgrade control. Old saved settings should be reviewed before executing. See the
+[sampled-frame video guide](video-support.md) and
+[`examples/video/`](../examples/video/README.md).
 
 ### LLM Generate
 
@@ -129,7 +133,7 @@ speed. The field is appended after existing widgets to preserve positional saves
 
 ### LLM Context Management
 
-ID: `LLMContextManagement`; output `context_management` (`LLM_CONTEXT_MANAGEMENT`). Defaults: `max_context=-1`, `auto_compaction=false`, buffer `15%`, `keep_recent_tokens=2048`, `include_workflow_context=false`. Capacity discovery/planning remains active with compaction off. Buffer is proactive planning headroom, not a hard limit; `keep_recent_tokens` is used only for compaction planning. See [Context and memory](context-and-memory.md).
+ID: `LLMContextManagement`; output `context_management` (`LLM_CONTEXT_MANAGEMENT`). Defaults: `max_context=-1`, `auto_compaction=false`, buffer `15%`, `keep_recent_tokens=2048`, `include_workflow_context=false`. Capacity discovery/planning remains active with compaction off. V2 video specifically requires reliable serving capacity or an explicit target even when compaction is off; it plans baseline request, output reserve, and uncertainty/management margin before decoding. The margin is planning headroom, not a provider limit. See [Context and memory](context-and-memory.md).
 
 ### LLM Agent Config
 
@@ -155,7 +159,7 @@ ID: `LLMPatternExtract`. Inputs: multiline `text` (empty), optional connected `t
 
 ### LLM Typed Pattern Extract
 
-ID: `LLMTypedPatternExtract`. Inputs: multiline `text` (empty), optional connected `text_input` (takes precedence), `mode=json`, and multiline `patterns`. Outputs are twelve fixed slots, indices 0–11: three each of STRING, INT, FLOAT, BOOLEAN, retaining the established type/index ordering. Declarations use `label : TYPE = path`; each type fills its slots in declaration order. Unconfigured slots block their consumers. See [Typed extraction](typed-extraction.md).
+ID: `LLMTypedPatternExtract`. Inputs: multiline `text` (empty), optional connected `text_input` (takes precedence), `mode=json`, and multiline `patterns`. The backend retains twelve fixed typed slots (three per type); the editor presents only configured outputs and any still-linked unused output. API indices remain fixed even when editor positions are compact. Declarations use `label : TYPE = path`; each type fills its slots in declaration order. Unconfigured slots block their consumers. See [Typed extraction](typed-extraction.md).
 
 ### LLM Unload
 
@@ -165,6 +169,6 @@ ID: `LLMUnload`. Inputs: required `model` (`LLM_PROVIDER`), `mode` (`release_all
 
 ID: `LLMFreeComfyModels` (display name **Free ComfyUI Models**). Inputs: required `anything` (matched passthrough type) and `mode` (`free_vram` default or `free_vram_and_ram`). Outputs, in order: `anything` (same matched type, unchanged), `status` STRING. It frees ComfyUI-managed models/unused device cache (or also invokes Python garbage collection); it does not control external LLM servers or guarantee referenced weights leave memory.
 
-## Compatibility
+## Current workflow contract
 
-The former public Chat and Agent node workflows are manual replacements: there is no automatic graph transform and no retired public Chat/Agent node. Old Chat/Agent session files remain archived on disk but are not auto-imported, merged, or selectable in Generate. Back up/archive them before any manual transition; do not assume old workflows still execute unchanged. Configuration migration markers are Model 6, Agent 6, Context 2, Generate 4. Generate v4 removes Logs while retaining Live stats and existing linked input positions. Model v5 scalar reasoning effort and image labels are copied to old Generate nodes connected directly to that config. Removed image limits, resizing, and vision overrides are preserved as legacy metadata but no longer applied by Model Config; use upstream resize nodes where needed. Moved linked controls require manual reconnection, and old API prompts must use the new inputs. Ambiguous raw values and links are preserved for manual reconfiguration; positional values are never silently reinterpreted. Unrelated file and typed-extraction migrations remain preserved.
+Only the current fourteen nodes and their current inputs are supported. The extension does not migrate old graphs, infer old widget positions, alias retired node inputs, or import historical Chat/Agent sessions. Recreate obsolete nodes and reconnect them using the current schema. Keep old workflow files and session backups separately; the extension does not delete them. Current workflows save their widget values by name and retain their current socket connections.

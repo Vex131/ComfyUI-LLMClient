@@ -17,6 +17,10 @@ and deterministic, skips symlinks/junctions, and retains each source path
 relative to the selected directory. A path on the browser computer is not
 automatically visible to ComfyUI.
 
+Load Files accepts only `file_path`. Recreate Load Files nodes from older
+workflows if they still contain obsolete path fields or sockets; reconnect the
+current `files` output and select the intended path before executing.
+
 Use **Choose file to upload** or **Choose folder to upload**. The UI accepts
 multiple supported files, uploads them under a generated folder in
 `ComfyUI/input/llm_documents/`, then sets the widget to

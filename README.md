@@ -140,7 +140,7 @@ The extension registers fourteen nodes:
 | **LLM Debug Config** | Opt into execution-local logs and bounded diagnostics; prompt tracing can disclose instructions. |
 | **LLM Video Config** | Configure sampled-frame preparation; connect through Model Config, not Generate. |
 
-See the [node reference](docs/nodes.md) for sockets, defaults, migration details,
+See the [node reference](docs/nodes.md) for sockets, defaults, current settings,
 and limitations.
 
 ## Choosing workflow behavior
@@ -169,7 +169,9 @@ and limitations.
 
 ## Workflow templates
 
-These ten templates appear in the workflow browser:
+These ten templates appear in the workflow browser. The sampled-video template
+uses V2 adaptive sampling by default; additional importable video examples cover
+common sampling and overflow-policy choices in [`examples/video/`](examples/video/README.md).
 
 | Template | Example |
 | --- | --- |

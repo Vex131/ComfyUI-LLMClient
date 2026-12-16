@@ -358,7 +358,7 @@ statistics, speed, elapsed time and completion, cancellation or failure messages
 are not rendered, and the panel reserves zero height so the node shrinks to the
 Live stats switch. The native switch remains visible.
 
-Preferences serialize by name alongside the existing workflow migration data.
+Current preferences serialize by name.
 Save/reload, duplication and copy/paste preserve them; older positional layouts
 are restored without shifting old inference fields. Normal graph edits
 participate in the host's undo/redo lifecycle.
@@ -460,7 +460,7 @@ is retained. Detailed compatibility explanations belong to optional cache
 diagnostics. Cached tokens alone do not establish eligible inherited-prefix reuse:
 that needs compatible session evidence and its own conservative denominator.
 
-### Final stats and migration
+### Final stats
 
 Final `stats` remain available independently of Live stats. Input, Output,
 Reasoning, Cache Read and Total retain their established aggregate execution
@@ -472,21 +472,28 @@ compatible cache accounting; it need not match the panel's latest-request rate.
 Generation/prompt speed, TTFT and duration retain their existing timing semantics.
 The removed `Cache continuity: ...` line was internal diagnostics, not cache usage.
 
-Current prepared media append short blocks after the unchanged execution statistics:
-**Images**, grouped **Resolution**, **Payload**; and separately **Video Frames**,
-**Sampling**, grouped **Resolution**, **Payload**. Sampling describes the existing
-uniform/fixed-FPS method and observed average frames per segment second, with
-observed frame-budget or duplicate-selection reductions where available. It is not
-a guarantee of evenly spaced decoded frames. Requested targets are not labeled
-candidates. Identical transformations are counted once; unchanged sizes omit an arrow.
+Current prepared media append short blocks after the unchanged execution
+statistics: **Images**, grouped **Resolution**, **Payload**; and separately
+**Video Frames**, **Sampling**, grouped **Resolution**, **Payload**. The video
+summary names the method (including V2 methods), reports observed effective
+frames/second, and where available reports budget reduction, removed duplicate
+selections, estimated visual tokens, video token budget, and overflow
+adjustments. These are preparation summaries, not provider usage or proof of
+acceptance; content-aware methods are frame-selection heuristics, not semantic
+scene recognition. Requested targets are not guarantees of transmitted frames.
+Identical transformations are counted once; unchanged sizes omit an arrow.
 Payload is existing base64-encoded attachment bytes in decimal MB, not source file
 size, HTTP wire bytes or VRAM. Small nonzero payloads retain additional precision
 instead of rounding to zero.
 
 These are current attachments prepared once for this execution, not cumulative
-resends or inherited session media. No video is decoded again for statistics and
-no media configuration dump is appended. Text-only output, field names/order,
-separators, optional fields and final accounting are unchanged.
+resends or inherited session media. Preparation metadata also records requested,
+selected, submitted, analyzed and source counts; scene candidates; duplicate
+removals; preparation duration; segment duration; estimated tokens; available
+tokens; and adjustments when provided by the sampler. These are not additional
+provider counts. No video is decoded again for statistics and no full
+configuration dump is appended. Text-only output, field names/order, separators,
+optional fields and final accounting are unchanged.
 
 Existing workflows migrate named or supported positional widget saves, retaining
 Live stats and existing inference/session fields and links. Historical

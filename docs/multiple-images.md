@@ -21,17 +21,17 @@ Malformed input fails before inference.
 
 These limits are checked separately from context capacity:
 
-* 32 images per current batch;
-* 128 MiB serialized outbound request, including history and other attachments;
-* 128 MiB serialized session storage.
+* Provider-advertised complete-request attachment and byte restrictions;
+* Host-derived allocation and payload headroom checks, rather than fixed cumulative content caps.
 
-When VIDEO is also connected, reference images and sampled frames share the
-32-current-attachment limit (four reference images leave at most 28 frames).
-Reliable complete-request provider limits also account for the outgoing
-historical image representation. Video's transmitted-edge/source/decode limits
-are separate from ordinary IMAGE encoding; see [Sampled-frame video](video-support.md).
+When VIDEO is also connected, V2 computes frame allowance from applicable reliable provider complete-request image limits after reference images, including projected historical images.
+There is no universal 32-frame configuration cap: `all_frames` and other
+strategies are constrained by the effective per-request allowance and separate
+decode, context, payload and serialization limits. Video transmitted-edge/source/decode
+limits are separate from ordinary IMAGE encoding; see
+[Sampled-frame video](video-support.md).
 
-There is no fixed pixel-dimension or megapixel ceiling. The aggregate encoded
+Ordinary IMAGE inputs retain their original dimensions; resize them upstream if desired. There is no fixed pixel-dimension or megapixel ceiling. The aggregate encoded
 image data is checked against the outbound request byte budget before sending;
 the full serialized request (including history) is checked separately. The
 provider determines visual token consumption and supported image dimensions.
@@ -45,7 +45,7 @@ optional supplied schema; structured-output settings do not
 change image batching, context protection, or provider capability requirements.
 See [Structured output](structured-output.md) for JSON behavior and constraints.
 
-Vision is automatic: known text-only models reject connected images; unknown capabilities allow the provider to decide. The internal 32-image safety limit applies to the current batch. When reliable provider `max_images` metadata is
+Vision is automatic: known text-only models reject connected images; unknown capabilities allow the provider to decide. There is no extension-wide attachment ceiling. When reliable provider `max_images` metadata is
 available, it is checked against the complete prepared outgoing history plus
 current attachments—not only the current batch. If that count cannot be
 preflighted, it remains unavailable so ordinary old-history compaction can
@@ -73,13 +73,14 @@ context. Transport bytes and visual context tokens are different resources.
 
 ## Memory, privacy and caching
 
-Encoded image URLs are stored inline in memory-enabled session JSON files,
-including every image in order. Base64 adds roughly one third over compressed
-PNG size, before JSON overhead. Sessions can therefore grow substantially.
-The storage cap fails explicitly and preserves the existing file; it never
-silently deletes historical images. Choose a new session when a cap is reached.
+Encoded image URLs are deduplicated into immutable content-addressed sidecars,
+scoped to each persisted session. Legacy inline session JSON remains readable.
+Loading reconstructs the exact image URL, ordering and content before provider
+projection. Base64 adds roughly one third over compressed PNG size; sessions
+can still consume substantial disk and request memory. Resource failures preserve
+the existing committed file and never silently delete historical images.
 The sessions menu's existing deletion action removes the session file and
-marks it deleted; it is not secure erasure or deletion from provider systems.
+marks it deleted and removes its media sidecars; this is not secure erasure or deletion from provider systems.
 
 Reopening preserves encoded history without re-encoding it. Historical images
 follow the existing checkpoint/compaction policy; the stored transcript is not

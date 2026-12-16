@@ -14,7 +14,7 @@ below it is `python`):
 ```text
 python -m unittest discover -s tests -q
 node --test tests/*.cjs
-python -m compileall -q core nodes providers services tools tests api __init__.py config.py routes.py
+python -m compileall -q core nodes providers services tools tests api __init__.py config.py
 ```
 
 The first command runs Python unit/regression tests, including architecture,
@@ -77,7 +77,7 @@ and are deliberately not template-browser entries.
 | Measured usage anchors, estimate provenance, cache/reasoning breakdowns, attachments and compaction | `tests/test_context.py`, `tests/test_context_corrections.py` |
 | Native count endpoint discovery, bounded count/cache/fallback, final authoritative validation, runtime capacity, payload compatibility and mixed input/cache accounting | `tests/test_native_count.py`, `tests/test_context_boundary.py`, `tests/test_stats.py` |
 | Active Agent call/result recovery, permission policy, cancellation and no repeated side effects | `tests/test_agent.py`, `tests/test_agent_policy.py`, `tests/test_timeouts.py` |
-| Sessions/checkpoints and migration | `tests/test_memory.py`, `tests/test_settings_migration.py` |
+| Sessions/checkpoints and current settings | `tests/test_memory.py`, `tests/test_current_settings.py` |
 | Extraction caps, links, PDF page attribution, malformed/encrypted/unsupported files, index freshness and CPU executor | `tests/test_rag.py`, `tests/test_document_cpu_executor.py`, `tests/test_file_integration.py` |
 | Credential-store selection and masked handling | `tests/test_credstore.py` |
 | Workflow/API/node serialized compatibility | `tests/test_file_host_compat.py`, `tests/test_workflow_frontend.py`, `tests/test_file_examples.py` |
@@ -114,13 +114,13 @@ disabled collection, request payload invariance, execution-local logging, bounde
 profiling, retry-boundary tracing and redaction. The replay compares seven
 configurations: minimal, live-only, routine logging with live OFF/ON, DEBUG,
 profiling and all diagnostics. It is not a replacement for active Direct/Agent
-Chrome checks after a user-confirmed restart. Legacy widget/socket migration
+Chrome checks after a user-confirmed restart. Current widget/socket serialization
 fixtures and explicit canvas state/cache-validation tests are in
 `tests/test_generate_ui.cjs` and `tests/test_execution_status_ui.cjs`.
 
 Interval and retry regressions additionally live in `tests/test_retry_diagnostics.py`,
 `tests/test_execution_events.py` and `tests/test_ui_registration.cjs`. The last
-test exercises production feature dispatch, not just isolated migration hooks.
+test exercises production feature dispatch, not just isolated widget hooks.
 Controlled interval comparison:
 
 ```text
@@ -138,9 +138,9 @@ all existing safety/restart gates still apply.
 partial metrics, native control ordering/position, responsive reflow, theme
 colors and measurement provenance, alongside routing, serialization and timer
 cleanup. Run the full frontend suite, not only the renderer tests. The current
-implementation passed `node --test tests/*.cjs` (147 passed, zero failures)
-and `python -m unittest discover -s tests -q` (887 tests, one opt-in skip) on the
-development host. `tests/test_live_prompt_measurements.py` exercises the real
+offline suite passed `node --test tests/*.cjs` (119 passed, zero failures)
+and `python -m unittest discover -s tests -q` (962 tests, one opt-in skip) on
+the development host. `tests/test_live_prompt_measurements.py` exercises the real
 RunStats/Reporter bridge with request-scoped clocks, normalized cache accounting,
 delayed usage and unchanged final statistics. `tests/test_media_stats.py` and
 the image/video suites cover current media summaries and inherited-media exclusion.
@@ -460,25 +460,104 @@ for the per-provider capability contracts.
 
 ## Video support qualification status
 
-Sampled-frame video preparation, generation, sessions and final qualification
-are PASS within their bounded scope; the Phase 5 closure PASS preserves the
-earlier PARTIAL qualification history. The Phase 4 native-provider
-investigation remains **blocked at investigation**: no installed native
-transport is positively established and an explicit `native` request still
-fails. Audio is outside scope. Dated per-phase reports, browser evidence and
-integrity manifests are preserved in the external development archive and Git
-history; the user-facing status is [docs/video-support.md](../video-support.md).
+The earlier V2 result is **PARTIAL**, not accepted qualification. Operator
+reports and independent review exposed migration, conditional visibility,
+inactive-field isolation, timestamp fitting and accounting gaps despite the
+passing suites below. Current correction evidence must distinguish installed
+canvas/DOM behavior, actual provider acceptance and synthetic algorithm fixtures.
+Do not treat the historical method-layout checks as proof that the reported
+all-fields-visible installation was fixed.
+
+Correction regressions include `tests/test_video_reporting_corrections.py`,
+the V2 resource/integration suites and local synthetic video workflow fixtures.
+Report source/analyzed/selected/submitted counts separately. Compare content-aware
+methods against timestamp-based temporal baselines at equal submitted budgets
+and resolution; contact sheets and timelines are required alongside metrics.
+Native video remains **DEFERRED**, independently of sampled-video acceptance.
+
+The generated sampling qualification is offline and CPU-side. Use the installed
+host interpreter, with `COMFYUI_ROOT` set if ComfyUI is not under the current
+user's home directory:
+
+```text
+host-python -m unittest tests.test_video_corrections_sampling tests.test_video_resource_v2 tests.test_video_v2_integration tests.test_video_reporting_corrections -q
+host-python tests/qualify_video_sampling_corrections.py
+host-python tests/qualify_video_sampling_matrix.py
+```
+
+The runners write contact sheets, labeled timelines and measurements under
+ignored `artifacts/video-correction/`. The matrix runner also streams a generated
+ten-minute 30-FPS physical file for sparse-versus-sequential comparison. Record
+the actual fixture scale, codec, selected PNG/timestamp equality and decoded
+work; do not extrapolate these results to all codecs or a two-hour source.
+Raw-frame retention measurements do not establish peak process RSS.
+
+Current offline regression gate (2026-12-17): **962 Python tests** with one
+opt-in credential-store skip and zero failures or errors, **119 frontend tests**,
+and **34 workflow/example validation tests** passed. Python compilation, 18
+frontend module syntax checks and both tracked/staged whitespace checks passed.
+These are offline fixture results on a single Windows host with one Python and
+one Node version; they do not certify installed-host browser behavior, other
+operating systems or real-provider acceptance.
+
+Focused workflow and example validation uses the ComfyUI host interpreter
+(`C:\path\to\ComfyUI\venv\Scripts\python.exe` on Windows) because video fixtures
+depend on the host media stack:
+
+```text
+<COMFYUI_VENV_PYTHON> -m unittest tests.test_public_templates tests.test_session_examples tests.test_file_examples tests.test_video_final_examples tests.test_video_node_v2 tests.test_video_resource_v2 tests.test_video_final_workflows -v
+```
+
+These checks validate saved graph structure and offline implementation
+contracts; they do not execute a real inference request.
+`tests.test_video_final_workflows` exercises current local synthetic transport
+workflows, including segment selection, mixed references, repair, session
+chain, frame-limit failure and cancellation, against a loopback fixture
+responder; it does not contact a live provider.
+
+Earlier installed-host V2 fixture checks (method/policy layouts, legacy linked
+migration/reload/upgrade, native copy/paste/clone/undo/redo/export/import,
+rendered widget/socket hover text and Live Stats ON/OFF) are historical and
+predate the current-only schema cleanup; they do not qualify this changed build.
+Nine V2 recipes previously passed native import, value/default checks, installed
+node-rectangle checks and generated-prompt equality after serialization/reload;
+input/model placeholders were not submitted to real inference. The original
+all-fields-visible cause remains **INCONCLUSIVE**, and the node-title description
+tooltip was not observed on that host. Configured real-provider endpoints were
+unavailable, so actual provider token consumption and physical multimodal KV
+reuse remain **BLOCKED / UNVERIFIED**. Overall sampled-video qualification
+remains **PARTIAL**, not accepted solely from the passing offline gates.
+
+Historical V2 implementation regression gates passed on 2026-12-16: 921 Python
+tests (one opt-in credential-store skip), 149 frontend tests, Python syntax and
+patch whitespace checks. Independent review passed after remediation.
+End-to-end qualification remained **PARTIAL**; those were not real-provider
+certification results. Historical installed-host loopback execution passed with
+40 video frames and two reference images, both Live Stats ON and OFF. Browser
+checks at that time covered all seven method layouts, four policies, a
+native-deferred tooltip, legacy import, serialization/reload and keyboard
+copy/paste; keyboard undo/redo remained **INCONCLUSIVE**. Resource measurements
+used synthetic CPU tensors, including 33,001 analyzed frames; they do not
+certify physical-file throughput or decoder peak memory. Real-provider
+multimodal inference, provider-observed KV reuse, and exhaustive codec coverage
+remain **UNVERIFIED**. Native provider video remains **DEFERRED**, and
+investigation is **blocked at investigation**; explicit `native` fails. Audio is
+outside scope. User-facing behavior and limits are in
+[Sampled-frame video](../video-support.md).
 
 ## Current Generate verification evidence and boundaries
 
-Repository-consolidation regression gate (2026-12-15, offline): the Python
-suite ran 863 tests with one opt-in skip and no failures; the frontend suite
-passed 123 checks; Python compile checks, frontend syntax checks and whitespace
-checks passed. These are offline fixture results on a single Windows host with
-one Python and one Node version. They do not certify installed-host browser
+Current offline regression evidence is recorded in
+[Video support qualification status](#video-support-qualification-status); it is
+fixture-only on one Windows host and does not certify installed-host browser
 behavior, other operating systems, real providers, constrained decoding,
-diffusion or GPU resource behavior. Installed-host and browser acceptance
-remain separate, explicitly gated procedures documented above.
+diffusion or GPU resource behavior. Installed-host and browser acceptance remain
+separate, explicitly gated procedures documented above.
+
+Historical repository-consolidation regression gate (2026-12-15, offline,
+superseded): the Python suite ran 863 tests with one opt-in skip and no failures;
+the frontend suite passed 123 checks; Python compile checks, frontend syntax
+checks and whitespace checks passed.
 
 ## Verification history (superseded snapshots)
 
@@ -530,3 +609,7 @@ never as permanent repository files; review ZIPs are generated outside the
 repository. Required regression fixtures and user-facing examples remain
 permanent. See [AGENTS.md](../../AGENTS.md) for the permanent development
 policy.
+
+### Current-only schema cleanup
+
+Historical workflow conversion and obsolete input aliases are not part of the current contract. Use freshly created current nodes and verify native save/reload, connected sockets, dynamic visibility, and output labels in the installed frontend. Earlier qualification records do not qualify this changed build. Real-host and real-provider qualification of the current-only cleanup remains PARTIAL.

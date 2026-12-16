@@ -1,247 +1,226 @@
 # Sampled-frame video
 
-Connect **Load Video** or **Create Video** directly to LLM Generate's optional
-native ComfyUI **VIDEO** socket. Select an image-capable model. Direct and Agent
-requests use chronological sampled PNG frames; the original video and its audio
-are not sent. IMAGE and supported documents can be supplied at the same time.
+Connect **Load Video** or **Create Video** directly to Generate's native
+ComfyUI **VIDEO** socket. Connect optional **LLM Video Config** through **LLM
+Model Config**:
 
 ```text
 LLM Video Config → LLM Model Config → LLM Generate
 Load Video / Create Video ── VIDEO ──→ LLM Generate
 ```
 
-Video Config is optional and connects to Model Config, not Generate. Its eight
-settings are:
+The provider receives chronological PNG frames as image content, not the source
+video. Audio is never demuxed or sent. Use an image-capable model. Sampling is a
+set of visual observations, not continuous motion understanding; do not infer
+events between frames. IMAGE references and supported documents can accompany
+the video.
 
-| Setting | Default | Range / meaning |
+## Video Config V2
+
+V2 is the default when Video Config is absent. `mode=auto` resolves to sampled
+frames. Explicit `native` is deferred and fails. The settings node itself does
+not decode video; its output connects only to Model Config. A shared config can
+feed several models, but does not share execution state or sessions.
+
+| Setting | Default | Meaning |
 | --- | --- | --- |
-| `mode` | `auto` | `auto`, `sampled_frames`, or `native`; auto resolves to sampled frames. Explicit native fails until native support is qualified. |
-| `sampling` | `uniform` | `uniform` or `fixed_fps`. |
-| `sample_fps` | `2.0` | 0.1–30.0 FPS; requested density, not interpolation. |
-| `max_frames` | `32` | Integer 1–32; an upper bound, not a guaranteed count. |
-| `max_resolution` | `768` | Integer 64–4096; transmitted longest edge, aspect preserved, no upscaling. |
-| `start_time` | `0.0` | Finite nonnegative logical seconds after upstream trims/composition. |
-| `end_time` | `-1.0` | `-1` means video end; otherwise a finite logical second greater than start. End is exclusive. |
-| `frame_timestamps` | `true` | Include logical timestamp labels in request text. Internal timestamps remain available when labels are off. |
+| `sampling` | `smart_adaptive` | `all_frames`, `fixed_fps`, `fixed_interval`, `uniform_count`, `scene_detection`, `adaptive_motion`, or `smart_adaptive`. |
+| `sample_fps` | 2.0 | Requested rate for `fixed_fps`; any positive finite rate is accepted. Source frames are selected, never interpolated. |
+| `interval_seconds` | 5.0 | Positive interval for `fixed_interval`. |
+| `target_frames` | 128 | Positive requested count spread across the segment for `uniform_count`. |
+| `minimum_fps` / `maximum_fps` | 0.1 / 2.0 | Density bounds for content-aware sampling; minimum must not exceed maximum. |
+| `scene_sensitivity` / `motion_sensitivity` | 0.5 / 0.5 | Active content detector sensitivity in [0, 1]. |
+| `remove_duplicates` | method-dependent | False for Fixed FPS, Fixed Interval and Uniform Count; true for content-aware methods. Explicit selections override the applicable default. Disabled and inapplicable for All Frames. |
+| `context_overflow` | `reduce_frames` | `error`, `reduce_frames`, `reduce_resolution`, or `balanced` response to a context/frame budget. |
+| `max_resolution` | 768 | Longest transmitted edge. `0` preserves original resolution; positive caps do not upscale. |
+| `min_resolution` | 256 | Minimum longest edge for resolution-reduction policies. |
+| `start_time` / `end_time` | 0 / -1 | Inclusive start and exclusive end on the transformed logical timeline; -1 means source end. |
+| `frame_timestamps` | true | Adds logical timestamps to request text; internal timing remains available when disabled. |
 
-Without connected video, these preparation settings do not affect text/image
-requests. Configuration is not a provider sampling parameter.
-One Video Config may feed several Model Config nodes, and one Model Config may
-feed several Generate nodes. Shared settings do not share execution state or
-conversation history.
+Strategy controls follow the selected sampling method in the UI:
 
-## Sampling, attachments, and resource limits
-
-The desired target count is `ceil(segment_duration * sample_fps)` (at least one
-for a nonempty segment). The requested target grid and actual source timestamps
-are distinct: frames are selected from existing eligible source frames, with no
-interpolation. Duplicate source frames are emitted once, in chronological order;
-ties between equally near frames select the earlier frame. Consequently actual
-timestamps and density can differ from the requested grid.
-
-- **Uniform** sampling reduces its target count to the effective allowance before
-  selection and spreads targets across the full segment. Coverage is retained,
-  but density may be lower than requested.
-- **Fixed FPS** preserves the requested grid and rejects if its desired count
-  exceeds the effective allowance. It does not lower FPS, truncate the segment,
-  switch strategy, or duplicate frames.
-- Reference images and newly sampled frames share a **32 attachment allowance
-  per current turn**. A configured mixed-turn image-count allowance, when
-  present, also applies. Reliable provider complete-request image limits may
-  further reduce the video allowance, including for projected historical images.
-  The 32 current-turn ceiling is not a new total-history limit for image-only
-  sessions.
-- Final complete-request image and serialized-size checks still apply after
-  preparation. Request and session limits remain **128 MiB each**. Preparation
-  does not silently discard media to fit.
-- Visual-token estimates are advisory, including for context planning: an
-  estimate alone does not reject a request. Compatible provider-reported usage
-  is authoritative. Base64 image data is not counted as ordinary text. Encoded
-  frame size and complete request size are different quantities.
-
-For example, at the default 2 FPS with no competing images or stricter provider
-limit:
-
-| Segment duration | Desired targets | Uniform, max 32 | Fixed FPS, max 32 |
-| ---: | ---: | --- | --- |
-| 5 s | 10 | Up to 10 unique selected frames, spread over the segment | Accepts grid; up to 10 unique source frames |
-| 10 s | 20 | Up to 20, full-segment coverage | Accepts grid; up to 20 unique source frames |
-| 30 s | 60 | Reduces to at most 32, full-segment coverage | Rejects: 60 targets exceed 32 |
-| 90 s | 180 | Reduces to at most 32, full-segment coverage | Rejects: 180 targets exceed 32 |
-| 300 s | 600 | Reduces to at most 32, full-segment coverage | Rejects: 600 targets exceed 32 |
-| Longer than 300 s | `ceil(duration × 2)` | At most 32, full-segment coverage | Rejects whenever desired targets exceed the effective allowance |
-
-Actual unique source-frame counts may be lower than targets because the source
-may not contain a frame near every target. A smaller `max_resolution` reduces
-transmitted dimensions and can reduce encoded bytes, but **does not reduce
-sequential source decode/scan work**.
-
-At 32 selections, effective densities are at most about 1.07 FPS over 30 seconds,
-0.36 FPS over 90 seconds, and 0.11 FPS over five minutes. These are not continuous
-observation. A two-hour, 30-FPS file has about 216,000 source frames, far above the
-32,768-frame work ceiling even though only 32 frames would be transmitted.
-Resolution and pixel-work limits can reject a source sooner. Bounded expanded
-tensor tests accept 32,768 scans and reject scan 32,769; at 3840×2160 they accept
-7,716 scans and reject the next under the 64-billion-pixel ceiling. These are
-scan-boundary tests, not certification of a four-minute 4K codec/file workload.
-Select a shorter logical segment, use uniform sampling, reduce reference images,
-and use existing authorized context controls rather than assuming arbitrary
-long movies will fit.
-
-Preparation has additional independent ceilings; these are safety limits, not a
-total-process-memory guarantee:
-
-| Resource | Ceiling / policy |
-| --- | --- |
-| Selected frames | 32 maximum; caller/provider allowances can lower it |
-| Transmitted longest edge | 4096 pixels maximum; default 768; no upscaling |
-| Source width and height | 8192 pixels each |
-| Decoded source pixels per frame | 16,777,216 |
-| Retained raw decoded selection candidates | At most 2; combined plane bytes at most 128 MiB |
-| Individual tensor frame | 128 MiB conservative conversion-width accounting |
-| Decode/scan work per preparation | 32,768 frames and 64,000,000,000 pixels |
-| Demux work | 131,072 packets per file decoding pass |
-| Input reads | 2 GiB per source open; 1 MiB per read |
-| Composed source chunks | 1024 |
-| Encoded transport-equivalent media | At most 128 MiB, and no more than the caller's remaining byte allowance; accounting includes Base64 expansion plus 256 bytes/frame |
-| Session and complete request | Existing 128 MiB limit each |
-| Decoder / processing | One codec thread; CPU processing |
-| Duration discovery | Trustworthy metadata required; no unbounded fallback or decoded probe frames |
-| Audio | Not demuxed, decoded, extracted, or returned |
-
-Codec buffers, native conversions, encoder temporaries, allocator behavior and
-other request data add to memory use. Sampled RSS observations are measurements,
-not certified maxima. Limits fail atomically; there is no automatic retry or
-resampling.
-
-## Sources, transforms, and privacy
-
-Supported input paths are the installed ComfyUI file, tensor, and composed
-video sources. File sources require trustworthy duration metadata and use
-bounded keyframe pre-roll; tensors transfer only selected frames to CPU;
-composed sources stream chunks in logical order. Only the supported concrete
-host source implementations are accepted. Unknown subclasses, missing or
-ambiguous duration, invalid/nonmonotonic timestamps, empty eligible segments,
-and unsupported frame/color cases fail clearly rather than using guessed
-timestamps or hidden fallbacks. Some container/codec combinations may require
-upstream re-encoding; universal codec support is not claimed.
-HDR/float color transformations are unsupported; there is no automatic tone
-mapping. Packets returning multiple decoded frames fail closed under the
-candidate-retention policy. Private host storage fields are version-qualified;
-ComfyUI upgrades require interface requalification.
-
-Sampling follows the logical timeline after upstream trims and composed offsets.
-Rotation and display-coordinate crop follow ComfyUI's video transforms; configured
-times are relative to that transformed logical object. The selected output
-contains immutable PNG bytes and timing/diagnostic metadata, not decoder objects,
-raw audio, source paths, or mutable source handles. Caller-owned buffers remain
-caller-owned.
-
-This is sampled visual understanding—not native video transport, audio
-understanding, or continuous motion observation. Frames, prompts, and relevant
-history are sent to the configured provider. Canonical sessions retain inline
-encoded images and sampling text, not the original video; persisted images do
-not require the source file. Session files are unencrypted under
-`ComfyUI/user/llmclient/sessions`. Process-signed session output strings are not
-reusable after restarting ComfyUI: re-execute the upstream node; saved memory
-remains available.
-Remote providers may have different retention and privacy policies from local
-inference. Selected PNGs and their related text leave ComfyUI for the configured
-provider; original audio is never transmitted.
-
-## Sessions and continuation
-
-Memory controls persistence, not inheritance:
-
-| Memory chain | In-flight history | Persistent history |
+| Sampling method | Additional controls | Intended use |
 | --- | --- | --- |
-| OFF → OFF | Both turns, including video | None |
-| ON → OFF | Both; inherited persistent identity | First turn only |
-| OFF → ON | Temporary prefix promoted into destination | Prefix and enabled turn |
-| ON → ON | Both; first persistent identity wins | Both, once |
-| ON → OFF → ON | All three, including temporary-only video | First and third only |
+| All Frames | None | Exact frame-by-frame inspection of short clips, including identical consecutive frames. |
+| Fixed FPS | `sample_fps` | Predictable timing for choreography, gestures and animation. |
+| Fixed Interval | `interval_seconds` | Sparse observations of long recordings, surveillance or construction progress. |
+| Uniform Count | `target_frames` | A predictable quantity distributed over logical elapsed time, independent of source FPS. |
+| Scene Detection | `minimum_fps`, `maximum_fps`, `scene_sensitivity` | Distinct shots, compositions and visual environments rather than dense action coverage. |
+| Adaptive Motion | `minimum_fps`, `maximum_fps`, `motion_sensitivity` | Movement progression, including slowly accumulated displacement. |
+| Smart Adaptive | Both sensitivities and density bounds | Combined full-video, visual-scene and motion representation under a context budget. |
 
-Inherited frames are reused without decoding or encoding them again. An inherited
-persistent identity takes precedence over a downstream local selector. A
-temporary middle turn in ON → OFF → ON remains available in flight but is not
-saved. Receiving models must allow images actually present in the outgoing
-request; incompatible inherited media is not silently removed.
+Common controls are mode, sampling, overflow policy, maximum resolution, segment
+start/end and timestamp labels. Duplicate removal is offered except for All
+Frames. Minimum resolution is shown only for Reduce Resolution or Balanced.
+When a connected controlling input has an unknown runtime value, the frontend
+conservatively exposes potentially applicable controls. The node has no version
+field, frame allowance, or upgrade button.
 
-All eight Video Config fields are excluded from structural continuation
-signatures: changing preparation settings alone does not invalidate an existing
-request prefix or re-prepare inherited frames. Actual provider/model,
-instructions, tools, format, and lifecycle changes remain significant.
-Session envelopes are process-signed; restarting ComfyUI invalidates old output
-strings but does not delete saved canonical history.
+Linked or inactive values are preserved, not cleared. `all_frames` can be very expensive:
+it requests every eligible source frame and remains subject to independent
+provider attachment/context restrictions and host allocation safeguards.
 
-KV-cache continuation is automatic and best effort. Structural compatibility
-does not guarantee cache residency or a cache hit. Cache misses do not stop
-generation. Agent and multiple-request boundaries remain conservatively
-unverified even when provider cached-token usage is observed. Visual estimates
-alone do not establish context rejection or cache reuse.
+Content-aware processing uses small CPU-side RGB previews and no additional AI
+model or GPU allocation:
 
-## Troubleshooting
+* **Scene Detection** combines color distributions, spatial color histograms,
+  coarse composition and spatial edge maps. Adjacent changes and cumulative
+  distance from a scene anchor form visual intervals before representative
+  selection. Exposure/structure quality and temporal centrality favor interior
+  frames instead of blank or fading boundaries.
+* **Adaptive Motion** estimates bounded global camera translation and local
+  block displacement, compensates uniform exposure shifts, and accumulates
+  apparent movement over time. It allocates observations to progression rather
+  than using the scene-sensitivity control.
+* **Smart Adaptive** combines baseline coverage and scene representatives with
+  motion, novelty, representative quality and elapsed time. Constrained budgets
+  reserve slots for distinct scene representatives and movement before filling
+  logical-time gaps; smaller reductions also use time-aware candidate buckets.
+  It is not a simple OR between scene and motion thresholds.
 
-- **“native” mode fails:** expected until an installed provider/model has
-  positively established a native-video contract. Use `auto` or
-  `sampled_frames`; do not infer support from image capability or HTTP success.
-- **Model does not support images / vision disabled:** choose an image-capable
-  receiving model and permit visual input. This also applies to historical
-  sampled media actually included in an outgoing request. Frames are not silently
-  discarded. A compatible context checkpoint that legitimately projects out old
-  images does not require image capability solely because canonical history
-  still retains them.
-- **Fixed-FPS budget error:** reduce `sample_fps`, shorten the selected segment,
-  or increase available frame allowance within supported limits. Fixed-FPS will
-  not lower density automatically. For long clips, uniform sampling covers the
-  whole selected segment with up to the available number of frames.
-- **Attachment or request-size limit:** reduce reference images, FPS or duration,
-  manage retained history through existing authorized session/context controls,
-  or select a provider/model with a larger supported allowance. A resolution
-  reduction may lower encoded size, but does not reduce sequential decode work.
-- **Duration, timestamp, or unsupported-source error:** verify the source has
-  trustworthy video duration and valid frames; trim/re-encode unsupported
-  containers or use a supported ComfyUI video source. Audio/container duration
-  is not substituted for video duration.
-- **High preparation work on a long clip:** this path scans/decodes source
-  frames sequentially within bounded work ceilings to select targets. Fewer
-  output pixels do not make that scan cheaper. Shorten the selected interval or
-  use a source with less decode work.
-- **Context estimate looks high:** visual-token estimates are advisory, not
-  provider usage and not by themselves a rejection. Check provider-reported
-  usage and actual request/context errors separately.
-- **Context capacity exceeded:** shorten the selected segment or use fewer
-  frames/references; lower transmitted resolution to reduce visual context and
-  use the existing Context Management controls for eligible older history.
-  Current-turn media is preserved during supported overflow recovery.
-- **Session size exceeded:** inline images and serialization overhead must fit
-  the 128-MiB limit. Start a new conversation or reduce newly supplied media.
-  A failed turn is not partially persisted; disabling memory alone does not
-  shrink the in-flight session.
-- **Structured JSON fails validation:** local enforcement cannot force a model
-  to obey JSON-only instructions. Markdown fences are not valid strict JSON.
-  Use the existing native/auto JSON enforcement when supported, or improve the
-  prompt/model. Invalid output is rejected rather than stripping or silently
-  weakening validation; bounded repair requests retain current media.
-- **Old session string after restart:** re-execute the upstream Generate node;
-  persistent session memory remains available.
+These are classical visual heuristics, not semantic scene recognition. The
+small preview and bounded translation search can miss fine detail, large
+camera displacements, subtle motion or visually similar environments.
+Global translation compensation is not reliable camera/subject separation:
+camera-only movement can still trigger motion selections. Reported motion means
+apparent visual progression, not proven subject activity.
 
-Future enhancements (not currently implemented or qualified) may investigate
-native provider transport, audio, scene-aware selection, or additional codec
-support. No such capability is implied by this guide.
+Maximum density is a real constraint, including for short visual scenes.
+When two candidates are closer than `1 / maximum_fps`, deterministic selection
+must omit one rather than silently exceed that density. The initial eligible
+frame anchors coverage; an ending frame is not guaranteed if it conflicts with
+an accepted candidate. A very small context budget can instead prioritize a
+distinct scene representative over endpoint coverage. Context reduction can omit additional scenes and motion
+stages. Review represented/omitted scene counts rather than assuming complete
+scene coverage from the method name.
 
-## Qualification status
+The default workflow template demonstrates adaptive sampling. Importable
+single-purpose workflows and guidance for common setups are in
+[`examples/video/`](../examples/video/README.md).
 
-Phases 1–3 document sampled preparation, generation, sessions, and their bounded
-qualification evidence. Phase 4's native-provider investigation remains
-deferred/blocked: no installed native transport is positively established, and
-explicit `native` still fails. Do not interpret this as a Phase 5 pass or as
-unexecuted measurement evidence. Final Phase 5 acceptance is PASS within the
-bounded sampled-frame scope and preserves the earlier PARTIAL history; audio
-remains outside scope.
+### Choosing a method
 
-Dated per-phase reports, browser evidence and integrity manifests are preserved
-in the project's external development archive and Git history. The
-developer-facing status is recorded in the
-[architecture](development/architecture.md#provider-capability-and-qualification-status)
-and [testing](development/testing.md#video-support-qualification-status) guides.
+* **Short clips / animation inspection:** All Frames when every frame matters;
+  select Error to prevent an automatic loss of temporal detail. Use a short
+  segment and an adequate context capacity.
+* **Fast action, dancing and choreography:** Fixed FPS gives a predictable timing
+  grid. Adaptive Motion is intended to spend more observations on movement
+  progression; it cannot identify actions or poses semantically.
+* **Slow motion:** Fixed FPS is the safest predictable baseline. Apparent-motion
+  analysis can accumulate gradual visual displacement but cannot reliably
+  identify cinematic slow motion.
+* **Movies and environmental transitions:** Scene Detection targets visual
+  shot/composition representation. Similar-looking locations can remain
+  indistinguishable; continuous camera movement is not proof of a semantic
+  location change.
+* **Long recordings:** Fixed Interval provides an easily interpreted sparse
+  schedule; Uniform Count gives a predictable quantity covering the segment.
+* **General video understanding:** Smart Adaptive is intended to combine visual
+  scene representation, movement and temporal coverage. Inspect the actual
+  submitted count and reported omissions when context is tight.
+
+Classical visual analysis is not an AI understanding model. Camera pan, shake,
+occlusion, lighting, blur and compression can affect apparent motion or scene
+boundaries. A frame budget may be too small to represent every short scene or
+movement stage; no sampler can guarantee observation of unsampled events.
+
+## Budget behavior and context
+
+V2 planning requires either reliable active serving capacity from the provider
+or an explicit **LLM Context Management** `max_context` target, even when
+automatic compaction is off. The effective capacity cannot exceed known reliable
+serving capacity. Planning accounts for the baseline request (history, inherited
+media, references, readable files, tools, schema and other request content) and
+the configured output-token reserve. Conservative fallback planning retains a
+15% capacity uncertainty allowance or a larger explicit Context Management
+margin. An equivalent authoritative count of the complete prepared multimodal
+request takes precedence over a larger generic estimate; cached input still
+occupies context. With compaction enabled, eligible older history is compacted
+before video decode when needed.
+
+Visual-token costs are approximate planning estimates, not provider counts or a
+guarantee the provider will accept the request. The generic conservative estimate
+is 256 base tokens plus 256 per 512-pixel tile, without an implicit 2048-pixel
+cap. No verified model-specific visual formula is currently provided; the
+implementation does not guess one from a model name. The existing llama.cpp
+complete-request counter can be authoritative for an identified compatible
+instance and a successfully counted equivalent prepared request. Strata and
+vLLM text-only counting paths do not establish exact multimodal usage; generic
+providers use the conservative fallback. Unsupported request shapes and counter
+failure retain conservative safeguards. Final transformed requests are checked
+again before dispatch. No estimate alone establishes exact visual usage.
+
+Counting an initially prepared candidate can avoid unnecessary generic-estimate
+reduction. If that candidate overflows or counting becomes unavailable, fitting
+may require bounded additional preparation under the selected policy. This is
+not a provider-generation retry and must not replay completed Agent tools.
+
+Overflow policies apply to V2 media fitting:
+
+* `error` does not adapt frame count or resolution.
+* `reduce_frames` spreads a reduced set using actual logical timestamps across the
+  selected segment (default), not candidate-list positions. Uneven source FPS
+  therefore does not give a high-FPS interval disproportionate coverage.
+* `reduce_resolution` reduces resolution down to `min_resolution`.
+* `balanced` first reduces resolution modestly, then reduces frame count as
+  needed. A policy cannot bypass hard resource limits.
+
+Frame and image attachments share any explicit user attachment allowance, with
+provider complete-request limits enforced separately. There is no extension-wide
+32-image, 32-frame or 128-MiB request/session content ceiling. Encoded payload and
+serialization allocations are checked against current host memory headroom.
+Resolution reduction may lower visual context and encoded bytes, but does not
+eliminate necessary scene/motion analysis. Media fitting does not silently
+truncate or itself retry generation. Existing bounded context-overflow recovery
+can compact eligible history and retry a provider request without replaying
+completed Agent tools.
+
+## Sources, limits, and privacy
+
+Supported sources are ComfyUI's built-in file, tensor-components and composed
+video implementations. File duration metadata must be trustworthy; tensors
+transfer only selected frames to CPU; composed inputs follow logical chunk
+order. Unsupported implementations, invalid timestamps, unsupported color
+formats, unknown duration and empty intervals fail explicitly. Codec/container
+coverage is not universal. HDR/float transforms and audio are unsupported; no
+automatic tone mapping or guessed duration is used.
+
+V2 has no fixed cumulative source-duration or total decoded-frame ceiling.
+Eligible single-file temporal requests can seek backward to keyframes and
+decode preroll to the nearest actual presentation timestamp, rather than
+indexing the entire source first. Ambiguous seeks fall back to sequential
+selection. This optimization is not universal: composed sources, unsupported
+timelines and analysis-dependent requests may require the sequential path.
+Sparse decoding reports an unknown eligible source count rather than inventing
+one from nominal FPS.
+
+Sequential processing uses a temporary disk-backed SQLite frame index and CPU
+preview analysis, with automatic index cleanup; it does not retain every decoded
+source frame in memory. Processing time and temporary-disk use therefore grow
+with the source and selected interval. Each individual allocation is checked
+against representable size and available host memory with headroom; decode
+candidates are released as scanning proceeds. Selected attachments, provider
+frame allowances, context, encoded payload, request/session serialization and
+host memory remain independent constraints. Long clips can still be slow or exhaust available disk,
+memory, or provider/context budget.
+
+Only selected PNG frames and associated text are sent. Memory-enabled canonical
+sessions retain exact frame content, not the source video. Persistent storage
+deduplicates identical inline image references into content-addressed sidecar
+files and reconstructs the exact image content when loading; the source video is
+not needed. Session data is unencrypted under
+`ComfyUI/user/llmclient/sessions`. Runtime signed session outputs do not survive
+a ComfyUI restart; re-execute upstream Generate while saved memory remains
+available.
+
+## Current workflows and qualification
+
+Video Config accepts only its current sixteen settings. There is no historical frame allowance, version field, upgrade button, or automatic workflow conversion. Recreate obsolete Video Config nodes and choose the desired sampling method and overflow policy explicitly.
+
+Sampled-frame processing is the implemented path. Native provider video is
+**DEFERRED**; native investigation is **blocked at investigation**, and explicit
+`native` fails. Audio is outside scope. Current end-to-end qualification remains
+**PARTIAL** until all current release gates complete; historical PASS records
+are not current verification. See [architecture](development/architecture.md)
+and [testing](development/testing.md#video-support-qualification-status) for
+current boundaries.

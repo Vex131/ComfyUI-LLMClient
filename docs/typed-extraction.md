@@ -100,3 +100,5 @@ connections against the real fixed V3 output schema.
 See [structured output](structured-output.md) for upstream validation and
 [the API example](../examples/api/multiple-images-structured-api.json) for multiple
 images, schema validation, and all four typed outputs without diffusion loading.
+
+The editor displays configured typed outputs using their declaration labels. It retains a linked unused output to avoid deleting workflow connections. The backend still uses its original fixed typed indices; editor prompt serialization maps compact socket positions to the canonical backend names. API prompts sent directly to the server retain the fixed indices described above. A connected patterns input has unknown runtime declarations, so its full output set is available.

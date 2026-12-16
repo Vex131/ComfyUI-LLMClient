@@ -15,7 +15,7 @@ workflow. These guides describe current behavior.
 - [Structured output](structured-output.md) — JSON modes and validation
 - [Text Preview](text-preview.md) — final output display
 - [Typed extraction](typed-extraction.md) — pattern extraction
-- [Sampled-frame video](video-support.md) — bounded visual frame sampling and limitations
+- [Sampled-frame video](video-support.md) — V2 sampling strategies, context fitting, resource limits, and legacy migration
 
 ## Development
 
@@ -25,4 +25,6 @@ workflow. These guides describe current behavior.
 
 ## Examples
 
-See [workflow examples](../examples/README.md) for API and editor recipes.
+See [workflow examples](../examples/README.md) for API and editor recipes, and
+the [V2 video workflow examples](../examples/video/README.md) for eight
+importable sampling/overflow configurations.

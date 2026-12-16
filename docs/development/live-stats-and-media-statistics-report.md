@@ -2,18 +2,20 @@
 
 ## Acceptance classification
 
-Implementation and deterministic installed-host qualification are **PASS**.
-Overall provider/performance qualification remains **PARTIAL**; real-provider
-behavior is **UNVERIFIED** and the ≤2% monitoring-overhead objective is
-**INCONCLUSIVE**. These classifications do not promote historical results.
+Historical implementation and deterministic installed-host qualification for
+this media-statistics snapshot were **PASS**. Current offline regression checks
+pass below; overall provider/performance qualification remains **PARTIAL**;
+real-provider behavior is **UNVERIFIED** and the ≤2% monitoring-overhead
+objective is **INCONCLUSIVE**. Historical results do not qualify the later
+current-only schema cleanup.
 
-| Area | Status | Current evidence |
+| Area | Status | Recorded evidence |
 | --- | --- | --- |
 | Cache/generation layout | PASS | Three-column cache and Generated/PP/decode groups; 90 installed Chrome theme/width/stage observations and inspected screenshots |
 | Independent prompt/decode measurements | PASS | Provider-rate priority, compatible duration/count fallback, request-boundary TTFT estimate, delayed usage and invalidation regressions |
 | Last-valid lifecycle and iterations | PASS | Execution-local atomic cache groups, owning-request invalidation, terminal reconciliation, stale/OFF/reset tests; installed two-iteration/tool capture |
 | Concise current-media statistics | PASS | Actual text/image/video/mixed Generate → stats → Text Preview workflows, independent received-payload counts/dimensions/byte oracle and inherited-media tests |
-| Compatibility and regression | PASS | 147 frontend tests; 887 Python tests, one opt-in skip; syntax and whitespace checks |
+| Compatibility and regression | PASS | Current offline suite: 119 frontend tests; 962 Python tests, one opt-in skip; syntax and whitespace checks |
 | Real-provider and monitoring qualification | PARTIAL | Loopback SSE, isolated WebSocket replay and Chrome draw timings measured; real-provider qualification UNVERIFIED, ≤2% target INCONCLUSIVE |
 
 ## Implementation
@@ -101,9 +103,9 @@ included in the external evidence bundle, not embedded as permanent fixtures.
 
 Final regression commands:
 
-- `node --test tests/*.cjs`: **147 passed**, zero failures.
-- `python -m unittest discover -s tests -q`: **887 tests**, **OK**, one opt-in skip.
-- `python -m compileall -q core nodes providers services tools tests api __init__.py config.py routes.py`: exit 0.
+- `node --test tests/*.cjs`: **119 passed**, zero failures.
+- `python -m unittest discover -s tests -q`: **962 tests**, **OK**, one opt-in skip.
+- `python -m compileall -q core nodes providers services tools tests api __init__.py config.py`: exit 0.
 - `git diff --check` and `git diff --cached --check`: exit 0.
 
 The transport regression deliberately adds 80 seconds of local continuation

@@ -57,11 +57,14 @@ supported aliases. Provider-specific behavior matters:
 
 The fallback estimate is intentionally inexpensive: roughly four visible
 characters per token plus representation/message/tool overhead. Image base64
-transport is not counted as ordinary text. A bounded header-only local probe can
-estimate visual dimensions; generic allowance is 256 base tokens plus 256 per
-512-pixel tile after limiting the longest edge to 2048 pixels. Unknown dimensions
-and remote image URLs use 1024 tokens; no remote URL is fetched. Actual visual
-encoders differ, so this is not an exact multimodal count.
+transport is not counted as ordinary text. For general image planning, a bounded
+header probe estimates dimensions using a generic 256-token base plus 256 per
+512-pixel tile, capped at a 2048-pixel longest edge; unknown dimensions and
+remote URLs use 1024 tokens. V2 video planning uses a separate conservative
+visual estimate of 256 base tokens plus 256 per 512-pixel tile **without** the
+2048-pixel cap, so original-resolution frames are accounted at their transmitted
+dimensions. No remote URL is fetched. Neither estimate is a model-specific or
+exact multimodal count.
 
 The normal statistics display contains `Context`, `Steps`, `Input`, `Output`,
 `Reasoning`, `Cache Read`, `Cache Rate`, `Total`, a blank line,
@@ -126,8 +129,25 @@ overflow; the current prompt, complete files/images, system instructions and
 active-turn tool exchanges stay intact, without repeating completed tool effects.
 Compatibility transformations are recounted and validated before transmission.
 
-An approximate count—whether fully estimated or measured-prefix-plus-estimated
-suffix—must never prevent generation. This applies when Context Management is
+V2 video has an additional pre-decode planning gate: it requires reliable active
+serving capacity or an explicit Context Management `max_context` target, whether
+or not compaction is enabled. It counts a native baseline when available, otherwise
+estimates the complete baseline request (including projected history, references,
+readable files, tools and schema), subtracts an explicit output reserve, and
+uses a 15% uncertainty allowance or the larger configured management margin for
+conservative fallback. A trustworthy equivalent complete prepared multimodal
+count takes precedence over generic visual estimation, without that generic
+uncertainty reserve becoming an independent hard rejection. Text-only counting
+cannot establish authoritative visual usage. Unsupported complete-request shapes
+retain fallback safeguards. Eligible history can be compacted before decoding
+when management is enabled. Preparation runs in an async worker; bounded
+policy-permitted re-preparation may be needed after count overflow or fallback.
+Final transformed requests are revalidated before dispatch. Completed Agent tool
+effects are never repeated to fit media.
+
+Outside the explicit conservative V2 media-planning safeguard, an approximate
+count—whether fully estimated or measured-prefix-plus-estimated suffix—must never
+prevent generation. This applies when Context Management is
 disconnected, disabled or enabled; to mandatory attachments, transformed Agent
 requests, workflow context, summary planning and post-compaction requests. There
 is currently no certified exact full-request preflight API for all supported
@@ -238,7 +258,7 @@ instructions to re-run an upstream Generate node. Consumers that previously read
 the array must read `entry.messages`; those messages intentionally exclude active
 system instructions and request-only references. For the final answer alone,
 continue using `output`. Socket type, names, order and existing connections remain
-unchanged. Existing saved files require no destructive migration.
+unchanged. The current storage format is retained; this cleanup does not delete existing session files.
 
 Authentication uses a process-local signing key, not a session registry or
 credential-store key. A server restart invalidates exported runtime envelopes:
@@ -274,8 +294,7 @@ KV tensors, credentials, a duplicate transcript or a provider connection. Live
 descriptors are not written to durable memory. Promotion or a persistent session
 name does not itself change the inference prefix.
 
-Continuity is automatic and best-effort, including when memory is off; old
-`cache_policy` values are ignored. No cache miss or incompatibility alone fails
+Continuity is automatic and best-effort, including when memory is off. No cache miss or incompatibility alone fails
 generation. Compatibility and measured results are separate: eviction, unsupported
 providers and external workloads can prevent reuse, and no physical reuse is guaranteed.
 
@@ -376,6 +395,12 @@ Output-format guidance, schema content, images and image configuration are part
 of the outgoing request representation. Changing them can invalidate compatible
 usage anchors or checkpoint representations; estimates remain advisory for
 multimodal requests.
+
+For session-backed sampled media, canonical history retains exact image content
+while request projections may deduplicate repeated inline references. The
+session-media envelope is runtime-signed; a runtime output string is not portable
+across ComfyUI restarts. Saved canonical content remains available through the
+session selector.
 
 When a generation is genuinely rejected for context overflow, enabled management
 may attempt one meaningful older-history reduction and retry generation once.

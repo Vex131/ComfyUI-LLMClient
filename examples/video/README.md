@@ -10,18 +10,45 @@ Before queueing:
    a provider certification or automatic server launcher.
 2. Upload/select a video in Load Video, and an image where used.
 3. Review every node and prompt. These workflows contain no diffusion models.
-4. For custom sampling, choose `uniform` or `fixed_fps` in Video Config and set
-   an interval within your input's duration. The illustrated 0–5 second interval
-   must be adjusted for shorter videos.
+4. V2 Video Config defaults to `smart_adaptive`. Set the segment to fit your
+   source and review the active strategy controls. Video context planning
+   requires reliable serving capacity or an explicit Context Management target.
 
 | Workflow | Purpose |
 | --- | --- |
 | `basic.json` | Default video understanding, final answer and ordinary stats |
-| `custom-sampling.json` | Video Config through shared Model Config; compare uniform/timestamp ON with fixed-FPS/timestamp OFF after changing settings |
+| `custom-sampling.json` | Fixed FPS video sampling with a shared Model Config and context-aware frame fitting |
 | `reference-structured.json` | Reference IMAGE + VIDEO, schema-validated review; configurable existing JSON enforcement |
 | `review-refine.json` | A writes prompt → B reviews owned input fixture with A's session → C refines using B's session |
 | `persistent.json` | Memory-enabled video turn and inherited text follow-up; no preset persistent identity |
 | `agent.json` | Read-only workflow inspection tool, no assets/web tools, sampled analysis |
+
+## V2 importable recipes
+
+Import any workflow under [`v2/`](v2/) into ComfyUI. Each is a complete,
+credential-free frontend graph derived from the custom-sampling workflow. The
+local provider URL and model are placeholders; select a real image-capable
+provider/model before queueing. These workflows demonstrate settings, not
+provider acceptance or model quality.
+
+| Workflow | Video Config choice |
+| --- | --- |
+| `v2/smart-adaptive.json` | Default content-aware scene and motion sampling |
+| `v2/all-frames.json` | Every eligible frame; original resolution (`max_resolution=0`) |
+| `v2/sparse-interval.json` | Fixed interval with frame reduction policy |
+| `v2/fixed-fps.json` | Requested FPS with fail-on-overflow policy |
+| `v2/uniform-count.json` | Requested frame quantity across the logical segment |
+| `v2/scene-detection.json` | Scene-aware selection |
+| `v2/motion-adaptive.json` | Motion-aware selection |
+| `v2/resolution-reduction.json` | Reduce frame resolution to fit context |
+| `v2/balanced-overflow.json` | Balance modest resolution and frame-count reductions |
+
+Regenerate these nine graphs and the public V2 template after changing their
+shared graph structure with:
+
+```text
+python examples/video/build_v2_examples.py
+```
 
 For `review-refine.json`, Load Video intentionally replaces an expensive video
 generator. To use your own generator later, replace that source with its VIDEO

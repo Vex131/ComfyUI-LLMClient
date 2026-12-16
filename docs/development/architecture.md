@@ -7,7 +7,7 @@ the current implementation; provider capability differences remain real.
 ## Runtime layout and dependency direction
 
 ```text
-__init__.py, config.py, routes.py
+__init__.py, config.py
 api/routes.py
 core/
   generation/{preparation.py,direct.py,agent.py}
@@ -29,8 +29,7 @@ resources/ tests/ docs/ examples/
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
 registers fourteen public node classes; adding an importable class alone does not
-register a node. `api/routes.py` owns the ten HTTP endpoints; root `routes.py`
-is a compatibility alias. Workflow-profile resources remain under
+register a node. `api/routes.py` owns the ten HTTP endpoints. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
 
 The dependency direction is adapters to shared contracts: `nodes/generate.py`
@@ -53,15 +52,19 @@ call signatures and test substitution points. Generic/OpenAI-compatible
 requests use shared capability and transport functions rather than redundant adapters.
 Avoid introducing one-off per-strategy wrapper packages or a second dispatcher.
 
-The frontend loader is `web/llmclient.js`. `web/register.mjs` collects the feature
+The deployed frontend loader is a single generated `web/llmclient.js` entry.
+Run `python tools/build_frontend.py` after editing the local `.mjs` sources;
+`python tools/build_frontend.py --check` detects a stale bundle. This avoids
+independent module caching and Windows `.mjs` MIME failures. `web/register.mjs` collects the feature
 catalog and `web/nodes/layouts.mjs` owns the ordered feature plan for each node.
 Only the node-layout dispatcher and the global Vault panel register with the host.
+Registration failures are reported per feature rather than aborting the entire
+catalog; the browser console exposes `globalThis.__LLMClientFrontend` for
+startup diagnosis.
 `web/shared/lifecycle.mjs` composes Generate lifecycle hooks while preserving
 the original callback and its return value. Feature implementations remain in
 `web/modules/`.
-Preserve existing node IDs, sockets, ordering and migration aliases when editing
-node schemas. API descriptors are validated for conflicting canonical/legacy
-values; aliases are compatibility surfaces, not arbitrary extra fields. Practical
+Preserve current node IDs, sockets and ordering when editing node schemas. Only current schema inputs are supported; do not add historical aliases or workflow migration code. Practical
 extension steps are maintained here so the architecture guide remains useful
 without separate how-to documents.
 
@@ -83,6 +86,13 @@ succeeds. Persistent storage appends eligible turn deltas, never blindly replace
 saved messages with execution-local history. Context metadata is excluded when
 it would reference omitted history. Direct/agent request projection does not
 rewrite canonical tool history.
+
+`core/session_media.py` extracts exact inline image content into SHA-256-addressed,
+per-session sidecars, deduplicates repeated references within the saved entry,
+and reconstructs the original content on load. This is a storage representation,
+not lossy media processing. The signed runtime envelope scopes continuation
+provenance and persistent identity; graph-level session references are not used
+as authority.
 
 `web/modules/sessions.mjs` owns pending graph hints and bounded confirmed runtime
 metadata, separately from the serialized local selector. Session data is never
@@ -109,8 +119,7 @@ from being persisted.
 Structural compatibility is advisory, not token identity or resident-cache proof.
 Observed provider discovery epochs and unload invalidation can reject stale
 descriptors, but do not make an external restart or eviction race impossible.
-Continuity is automatic and best-effort with or without memory; legacy
-`cache_policy` arguments are ignored. Cache incompatibility or unavailable
+Continuity is automatic and best-effort with or without memory. Cache incompatibility or unavailable
 provider support alone never fails generation. Measured cache accounting remains
 separate from structural compatibility.
 
@@ -166,8 +175,7 @@ global serialization patch is introduced. See the
 
 `LLMDebugConfig` is a typed configuration producer, not an engine or global
 service. Generate's optional `debug` input is resolved before the tracking
-decorator initializes its reporter. The removed `console_logs` Generate field
-is accepted only as ignored legacy API data; explicit Debug Config is the sole
+decorator initializes its reporter. Explicit Debug Config is the sole
 source of optional logging preferences. No connection means routine logging OFF.
 
 Logging, bounded profiling and optional final-outbound system tracing belong to
@@ -182,8 +190,7 @@ Agent, compaction, repair and finalization without another provider request.
 Live OFF plus no Debug Config retains the minimal monitoring path and terminal
 notification; correctness-critical accounting and persistence remain active.
 
-Frontend migration removes the old Logs widget without adding config nodes.
-Named preferences and validated legacy positional values preserve Live stats;
+Current named preferences preserve Live stats;
 the optional debug socket must not renumber existing linked inputs. The canvas
 renderer initializes section state explicitly and separates logical context,
 request cache and generation measurements, retaining only the logical
@@ -203,8 +210,7 @@ receive the existing inspection object and do not create parallel caches or
 retain raw prompts. Keep executable evidence authoritative and retain the same
 limits, fingerprint representation and privacy policy when extending reports.
 `core/protocol.py` is shared by the agent and workflow context so direct workflow
-awareness no longer imports the agent execution engine. The old workflow and
-agent compatibility imports still resolve to their original module objects.
+awareness no longer imports the agent execution engine. Runtime imports use canonical modules.
 
 ## Extending frontend behavior
 
@@ -241,10 +247,11 @@ composing before/after node callbacks, especially on Generate, so the native
 callback runs once and lifecycle order is explicit. Keep widget values and
 serialization unchanged; the owner determines feature installation order.
 
-Run `node --test tests/*.cjs` and the recursive frontend syntax check described
+Regenerate the entry with `python tools/build_frontend.py` and run
+`python tools/build_frontend.py --check`. Run `node --test tests/*.cjs` and the recursive frontend syntax check described
 in the testing guide. Add tests through the production registration path when
 multiple features interact, not only isolated feature tests. Preserve existing
-node IDs, sockets, widget ordering, auto-grow behavior and migration aliases.
+node IDs, sockets, widget ordering and auto-grow behavior.
 
 ## Shared contracts and ownership
 
@@ -378,22 +385,16 @@ class ExampleText(io.ComfyNode):
 Explicitly import and append its class in `nodes/registry.py`'s
 `NODE_CLASSES` tuple. Importing a module does not register a node; there is no
 separate display-name registry. Keep existing IDs and input/output names and
-order unchanged. If renaming a widget/API field, migrate the old serialized
-form, preserve socket positions, and consider both widget serialization and
-prompt/API serialization. Canonical and legacy descriptor values must be
-validated, including conflicting values. Add tests for schema/registration,
+order unchanged. When changing a current schema, verify both named widget serialization and prompt/API serialization. Obsolete inputs and graphs are unsupported; do not convert them automatically. Add tests for schema/registration,
 execution, saved-workflow compatibility and frontend behavior. Do not register
 demo classes in production.
 
 Node modules adapt host inputs and outputs; shared behavior belongs in core,
 provider or service owners. For file fingerprints or other filesystem work,
 use bounded/off-event-loop operations and fail closed when freshness is unknown.
-Compatibility imports must alias the same module object, not reimplement or
-re-import equivalent state. Runtime modules import canonical owners directly;
-legacy `providers/` aliases remain available to external callers and compatibility
-tests only. `CanonicalImports` in `tests/test_architecture.py` enforces this
+Runtime modules and tests import canonical owners directly. Retired import aliases are not shipped. `CanonicalImports` in `tests/test_architecture.py` enforces this
 boundary. It is not a claim that all runtime dependencies form a strict DAG. `tests/test_architecture.py`,
-`tests/test_registration_scenarios.py` and the frontend migration tests are
+`tests/test_registration_scenarios.py` and the current frontend tests are
 relevant starting points.
 
 ## Extending the tool catalog
@@ -488,42 +489,57 @@ the provider saw the same request.
 ## Sampled-frame video subsystem
 
 `nodes/video_config.py` produces the optional `LLM_VIDEO_CONFIG` connection;
-`services/{video_config,video_sampling,video_content,video}.py` own bounded
-preparation, frame selection, decoding and content projection. `prepare_video()`
-runs once per execution through the shared preparation path and returns
-immutable `PreparedVideo`/`VideoChunkMetadata`/`PreparedFrame` values: no
-decoder handle, tensor, audio reference or filesystem path survives preparation.
-Sampled frames enter canonical messages as ordinary PNG `image_url` parts;
-there are no native video fields, no audio transport and no raw PTS values.
-Ordering is fixed: reference images first (with labels), then sampled-segment
-metadata, then chronological frames; timestamp labels use logical timestamps.
+`services/video_config.py` validates the current sixteen-field contract, while
+`services/{video_sampling,video_analysis,video_content,video}.py` own temporal
+grids, CPU visual signals, selection, decoding and projection. `web/modules/video-config.mjs`
+owns method/policy-linked controls and current named widget serialization. V2 defaults to
+`smart_adaptive`, has no configured 32-frame cap, supports original resolution
+with `max_resolution=0`, and applies explicit overflow policies. Old video configuration shapes are rejected.
+
+Shared generation preparation resolves serving capacity and plans the full
+baseline request plus output reserve and uncertainty/management margin before
+video decode. When compaction is enabled, eligible history is compacted first.
+Preparation runs in an async worker; equivalent provider counting can inspect a
+complete prepared candidate before conservative fitting. Counter fallback or
+authoritative overflow can require bounded policy-permitted re-preparation;
+completed tool effects are never replayed. Media fitting uses a conservative
+generic visual estimate, not a universal tokenizer. An authoritative equivalent
+complete-request count takes precedence over a larger estimate, and the final
+transformed provider request remains a separate gate. Text-only counters are not
+promoted to authoritative multimodal counters. Prepared sampled frames contain immutable PNG
+bytes and timing/diagnostic metadata; no decoder handle, tensor, audio reference
+or filesystem path survives preparation. Sampled frames are ordinary canonical
+image content: there are no native video fields, audio transport or raw PTS.
 
 Invariants that regressions protect:
 
-* All eight Video Config fields are excluded from the preparation signature, so
-  a settings-only change never invalidates provider continuity. Nested video
-  configuration is deep-validated at both the preparation-settings and prepare
-  boundaries.
-* Budget resolution is ordered and fail-closed: reject unsupported native or
-  capability requests before decoding; encode references once; count
-  projected-history images; resolve the allowance as the minimum of configured
-  `max_frames`, the 32-image model ceiling, the mixed-turn allowance minus
-  references and the provider limit minus projected inputs minus references;
-  reserve wire bytes; pass the allowance to selection before frames are chosen;
-  complete-request gates stay. A zero allowance fails before decoding. Uniform
-  sampling redistributes over the selected segment; fixed-FPS sampling rejects
-  an oversized grid instead of silently downgrading.
+* Video preparation settings are excluded from the provider-continuation
+  signature, so settings-only changes do not invalidate inherited request
+  prefixes. Nested configuration is deep-validated at preparation boundaries.
+  Only current settings are accepted.
+* Budget resolution is ordered and fail-closed: resolve available capacity and
+  baseline context before decoding; encode references once; count projected
+  history; apply applicable current-turn and provider image limits; apply the
+  selected V2 overflow policy; reserve wire bytes; and retain final complete-
+  request gates. V2 sampling methods are all-frames, fixed FPS, fixed interval,
+  uniform count, scene detection, adaptive motion and smart adaptive. They select
+  existing source frames and never interpolate.
 * The decoder transfers and deletes each packet list and frame in `finally`;
   intermediate state is id-to-plane-bytes scalars, never frame references.
 * The projected-image policy applies to outgoing request projections, not the
   canonical transcript; media compacted away does not make a text-only request
   incompatible with its session.
-* Resource ceilings (edge pixels, frame counts, packet/read budgets, chunk and
-  memory limits) fail closed; audio is never demuxed; HDR/float frames and
+* Eligible single-file temporal requests use verified nearest-PTS sparse seeks
+  with decoder preroll and a safe sequential fallback. Other file/composed
+  processing uses a temporary disk-backed SQLite index and CPU previews,
+  with automatic cleanup and host-memory-aware allocation
+  checks rather than arbitrary cumulative frame/source-duration caps. Current
+  turn/provider/context, payload, serialized-request/session and temporary-disk
+  resources remain relevant. Audio is never demuxed; HDR/float frames and
   multi-frame packets fail rather than tone-map or guess; there is no duration
   fallback; private host fields are version-qualified, so a ComfyUI/PyAV upgrade
-  requires re-audit. The maintained user-facing limits table lives in the
-  [sampled-frame video guide](../video-support.md).
+  requires re-audit. Maintained user-facing resource and source behavior lives in
+  the [sampled-frame video guide](../video-support.md).
 
 ## Provider capability and qualification status
 
@@ -531,11 +547,10 @@ Capability statements distinguish three values: confirmed supported, confirmed
 unsupported, and unknown-unverified. Native video support is never inferred from
 model family, vision capability or an HTTP 200 response.
 
-* **Sampled-frame video** is the shipped capability, qualified PASS within its
-  bounded scope. **Native provider video** is deferred and not implemented: an
-  explicit `native` request still fails. **Audio** is outside scope and never
-  demuxed or transmitted. Larger frame budgets and automatic segmentation are
-  deferred enhancements.
+* **Sampled-frame video** is implemented; current qualification remains **PARTIAL**
+  until current release gates complete. **Native provider video** is **DEFERRED**
+  and not implemented: explicit `native` still fails. **Audio** is outside scope
+  and never demuxed or transmitted.
 * The Phase 4 native-provider investigation is **blocked at investigation**;
   resumption requires a positively established runtime, a video-capable
   model/encoder, a documented contract, enforceable limits and truthful
@@ -562,7 +577,8 @@ model family, vision capability or an HTTP 200 response.
   research-based. Agent physical continuity, near-capacity long context,
   multimodal prefix reuse, unload/restore, full installed browser matrices and
   the ≤2% overhead target remain unqualified. See [testing](testing.md#live-qualified-session-continuity)
-  for the dated qualification record.
+  for the dated qualification record. Historical video PASS results are not
+  current verification of the V2 redesign.
 
 ## Documentation maintenance
 
