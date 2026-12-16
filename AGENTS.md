@@ -12,7 +12,16 @@ These rules keep the repository clean and maintainable for public release.
    permanent repository files.
 4. Write generated evidence (browser captures, replay artifacts, transcripts)
    to ignored locations such as `artifacts/` or to an external workspace.
-5. Generate review ZIPs and verification bundles outside the repository.
+5. Deliver all review artifacts directly to `C:\Users\Naavil\Downloads\` on the
+   operator's local laptop. For remote development through SSH, transfer artifacts
+   using the established SSH/SCP connection. Do not use remote Documents, AppData,
+   Temp or repository directories as final delivery destinations. Do not create
+   additional local destination subdirectories. Verify transferred artifact
+   integrity and report exact local upload-ready paths. Preserve review artifacts
+   until the operator authorizes cleanup. Never claim successful local delivery
+   without verification. If transfer is unavailable, provide an exact retrieval
+   command. Ordinary repository exports are not substitutes for focused review
+   packages.
 6. Browser screenshots and test transcripts are not permanent repository files
    unless they are intentionally maintained product assets or required test
    fixtures.
