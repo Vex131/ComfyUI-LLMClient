@@ -1,3 +1,4 @@
+from tests import tool_dispatch_fixture
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -6,7 +7,8 @@ import json
 import aiohttp
 
 from providers.client import ContextOverflowError, provider_http_error, stream_post
-from providers import agent, client
+from providers import client
+from core.agent import engine as agent
 
 
 class FailingRequest:
@@ -170,12 +172,12 @@ class ConnectionErrorTests(unittest.IsolatedAsyncioTestCase):
         error = ContextOverflowError("Max context reached: tools")
         with patch.object(agent, "chat_turn", side_effect=error) as turn:
             with self.assertRaises(ContextOverflowError):
-                await agent.run_loop(None, "", "", "m", [], tool_impls={"x": None})
+                await tool_dispatch_fixture.run_loop(None, "", "", "m", [], tool_impls={"x": None})
             self.assertEqual(turn.call_count, 1)
         calls = [("", "", [{"id": "1", "name": "x", "arguments": "{}"}]), error]
         with patch.object(agent, "chat_turn", side_effect=calls) as turn:
             with self.assertRaises(ContextOverflowError):
-                await agent.run_loop(None, "", "", "m", [], tool_impls={"x": None},
+                await tool_dispatch_fixture.run_loop(None, "", "", "m", [], tool_impls={"x": None},
                                      max_iterations=1)
             self.assertEqual(turn.call_count, 2)
 
@@ -183,7 +185,7 @@ class ConnectionErrorTests(unittest.IsolatedAsyncioTestCase):
         validated = []
         calls = [('{"tool":"x","args":{}}', "", []), ('{"final":"done"}', "", [])]
         with patch.object(agent, "chat_turn", side_effect=calls) as turn:
-            await agent.run_loop(None, "", "", "m", [{"role": "user", "content": "q"}],
+            await tool_dispatch_fixture.run_loop(None, "", "", "m", [{"role": "user", "content": "q"}],
                                  tool_impls={"x": None}, tool_mode="json", max_iterations=1,
                                  validate_request=validated.append)
         self.assertEqual(validated, [call.args[3] for call in turn.call_args_list])
@@ -197,7 +199,17 @@ class ConnectionErrorTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(agent, "chat_turn") as turn:
             with self.assertRaises(ContextOverflowError):
-                await agent.run_loop(None, "", "", "m", [], validate_request=reject)
+                await tool_dispatch_fixture.run_loop(None, "", "", "m", [], validate_request=reject)
+            turn.assert_not_called()
+
+    async def test_async_validation_runtime_error_does_not_trigger_tool_fallback(self):
+        async def reject(payload):
+            raise RuntimeError("tool validation failed")
+
+        with patch.object(agent, "chat_turn") as turn:
+            with self.assertRaisesRegex(RuntimeError, "tool validation failed"):
+                await tool_dispatch_fixture.run_loop(None, "", "", "m", [], tool_impls={"x": None},
+                                     tool_mode="auto", validate_request=reject)
             turn.assert_not_called()
 
     async def test_agent_closing_validation_exception_propagates(self):
@@ -209,6 +221,6 @@ class ConnectionErrorTests(unittest.IsolatedAsyncioTestCase):
         calls = [("", "", [{"id": "1", "name": "x", "arguments": "{}"}])]
         with patch.object(agent, "chat_turn", side_effect=calls) as turn:
             with self.assertRaises(ContextOverflowError):
-                await agent.run_loop(None, "", "", "m", [], tool_impls={"x": None},
+                await tool_dispatch_fixture.run_loop(None, "", "", "m", [], tool_impls={"x": None},
                                      max_iterations=1, validate_request=validate)
             self.assertEqual(turn.call_count, 1)

@@ -110,8 +110,8 @@ def estimate_tokens(value):
 def image_tokens(image):
     """Approximate visual encoding, not base64 transport tokens.
 
-    Generic allowance: 256 base + 256 per 512px tile, longest edge capped
-    at 2048px. Unknown dimensions use 1024 tokens. No remote URL is fetched.
+    Generic allowance: 256 base + 256 per 512px tile without resizing.
+    Unknown dimensions use 1024 tokens. No remote URL is fetched.
     Provider vision encoders vary; only compatible usage anchors are measured.
     """
     url = image.get("url", "") if isinstance(image, dict) else image
@@ -119,13 +119,18 @@ def image_tokens(image):
         try:
             from PIL import Image
             # Image.open reads headers only. Bound the decoded header probe.
-            header = url.split(",", 1)[1][:65536]
+            start = url.find(",") + 1
+            header = url[start:start + 65536]
             data = base64.b64decode(header + "=" * (-len(header) % 4))
-            with Image.open(io.BytesIO(data)) as picture:
-                width, height = picture.size
+            if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
+                # Header-only dimensions do not allocate/decompress source pixels.
+                width = int.from_bytes(data[16:20], "big")
+                height = int.from_bytes(data[20:24], "big")
+            else:
+                with Image.open(io.BytesIO(data)) as picture:
+                    width, height = picture.size
             if width > 0 and height > 0:
-                scale = min(1, 2048 / max(width, height))
-                return 256 + 256 * math.ceil(width * scale / 512) * math.ceil(height * scale / 512)
+                return visual_tokens(width, height)
         except (ImportError, ValueError, OSError):
             pass
     return 1024
@@ -184,7 +189,7 @@ def input_budget(sampling, management=None):
     maximum = sampling.get("max_context", -1)
     if isinstance(maximum, bool) or not isinstance(maximum, int) or maximum <= 0:
         return None
-    output = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
+    output = sampling.get("max_output_tokens", -1)
     reserve = output if isinstance(output, int) and not isinstance(output, bool) and output > 0 else 0
     if management and management.get("enabled"):
         reserve += parse_buffer(management.get("buffer", "15%"), maximum)
@@ -198,15 +203,85 @@ def effective_capacity(target=None, provider_capacity=None):
     return min(limits) if limits else None
 
 
-def validate_request(messages, tools, sampling, management=None, reference=None, history_compactable=None,
-                     estimator=None, native_count=None, provider_capacity=None):
-    """Reject only an equivalent authoritative count of this exact request.
+def visual_tokens(width, height):
+    """Conservative generic planning allowance, NOT a model-specific count.
 
-    Estimates and historical usage remain advisory. The planning buffer is not
-    a physical limit; only explicit output tokens reserve final-request space.
+    Unlike the legacy display heuristic, original-resolution V2 frames have no
+    implicit 2048px tokenizer resize. Unknown encoders may still differ greatly.
+    """
+    if type(width) is not int or type(height) is not int or min(width, height) < 1:
+        raise ValueError("Invalid visual dimensions for video context planning.")
+    return 256 + 256 * math.ceil(width / 512) * math.ceil(height / 512)
+
+
+def video_budget(payload, sampling, *, native_count=None, management=None, count_candidate=False):
+    """Plan new video against the existing effective context, including cache.
+
+    Estimates are intentionally usable for the user's V2 media-fitting policy;
+    this does not turn them into authoritative general request rejection.
+    """
+    maximum = effective_capacity(sampling.get("max_context"))
+    if maximum is None:
+        raise ValueError(
+            "Video context capacity is unknown. Connect LLM Context Management with an explicit "
+            "max_context, or use a provider exposing verified active serving capacity.")
+    measured = (isinstance(native_count, dict) and native_count.get("status") == "ok"
+                and native_count.get("equivalent") is True
+                and native_count.get("authoritative") is True
+                and type(native_count.get("tokens")) is int and native_count["tokens"] >= 0)
+    baseline = (native_count["tokens"] if measured else int(estimate_request(
+        payload.get("messages", []), payload.get("tools"),
+        response_format=payload.get("response_format"))))
+    baseline += estimate_tokens(payload.get("_schema_reserve", ""))
+    # Unknown visual encoders require explicit planning headroom. The 15% reserve
+    # is uncertainty allowance, not an advertised provider/context restriction.
+    margin = 0 if count_candidate and measured else math.ceil(maximum * 0.15)
+    if not count_candidate and management and management.get("enabled"):
+        margin = max(margin, parse_buffer(management.get("buffer", "15%"), maximum))
+    output = sampling.get("max_output_tokens", -1)
+    reserved = output if type(output) is int and output > 0 else 0
+    remaining = maximum - baseline - reserved - margin
+    if remaining <= 0 and not count_candidate:
+        raise ContextBudgetError(
+            f"No estimated video context remains: capacity {maximum}, existing input "
+            f"{baseline}{' measured' if measured else ' estimated'}, output reservation {reserved}, "
+            f"uncertainty/management margin {margin}. Compact eligible history, increase explicit "
+            "context within serving capacity, or reduce other inputs.")
+    return {"available_tokens": max(0, remaining), "capacity": maximum, "existing_tokens": baseline,
+            "reserved_output": reserved, "safety_margin": margin,
+            "estimation": "generic conservative visual estimate; provider acceptance not guaranteed"}
+
+
+def validate_request(messages, tools, sampling, management=None, reference=None, history_compactable=None,
+                     estimator=None, native_count=None, provider_capacity=None, response_format=None):
+    """Validate the final request using an equivalent count when available.
+
+    Ordinary estimates remain advisory. V2 video requests additionally use a
+    conservative fallback planning guard when an equivalent count is unavailable.
+    The fallback margin is not a measured provider or physical limit.
     """
     input_budget(sampling, management)
     maximum = effective_capacity(sampling.get("max_context"), provider_capacity)
+    exact = (isinstance(native_count, dict) and native_count.get("status") == "ok"
+             and native_count.get("authoritative") is True and native_count.get("equivalent") is True
+             and type(native_count.get("tokens")) is int and 0 <= native_count["tokens"] <= 10**12)
+    if maximum is not None and sampling.get("_video_budget_active") is True and not exact:
+        # New suffix/tool/repair content may grow after initial media planning.
+        # Reject before dispatch, without replaying tools or changing inherited
+        # media. This remains explicitly an estimate, not a provider restriction.
+        estimated = int(estimate_request(messages, tools, response_format=response_format))
+        output = sampling.get("max_output_tokens", -1)
+        reserve = output if type(output) is int and output > 0 else 0
+        margin = math.ceil(maximum * 0.15)
+        if management and management.get("enabled"):
+            margin = max(margin, parse_buffer(management.get("buffer", "15%"), maximum))
+        if estimated + reserve + margin > maximum:
+            raise ContextBudgetError(
+                f"Estimated V2 request context {estimated} plus reserved output {reserve} "
+                f"and uncertainty/management margin {margin} exceeds "
+                f"effective capacity {maximum} after request changes. Reduce current video density, "
+                "other inputs or tool results, or compact eligible history. "
+                "This is a conservative planning rejection, not measured provider usage.")
     if maximum is None or not isinstance(native_count, dict):
         return
     tokens = native_count.get("tokens")
@@ -214,7 +289,7 @@ def validate_request(messages, tools, sampling, management=None, reference=None,
             or native_count.get("equivalent") is not True or isinstance(tokens, bool)
             or not isinstance(tokens, int) or not 0 <= tokens <= 10**12):
         return
-    output = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
+    output = sampling.get("max_output_tokens", -1)
     reserve = output if isinstance(output, int) and not isinstance(output, bool) and output > 0 else 0
     if tokens + reserve > maximum:
         raise ContextBudgetError(
@@ -248,7 +323,7 @@ class Compactor:
         if config.get("strategy", "compaction") != "compaction":
             raise ValueError("Unsupported context management strategy.")
         self.max_context = sampling.get("max_context", -1)
-        self.max_output = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
+        self.max_output = sampling.get("max_output_tokens", -1)
         if isinstance(self.max_context, int) and not isinstance(self.max_context, bool) and self.max_context > 0:
             self.budget = validate_budget(self.max_context, self.max_output, config.get("buffer", "15%"))
         else:

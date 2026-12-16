@@ -46,7 +46,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     system = cfg["system_prompt"] or ""
 
     tool_enabled = wc.tool_enabled(cfg)
-    include_context = wc.include_context(cfg.get("include_workflow_context"), cfg.get("workflow_context", "disabled"))
+    include_context = wc.include_context(cfg.get("include_workflow_context"))
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
                                            entry, run_stats, hidden, include_context, tool_enabled, video=video)
@@ -142,24 +142,6 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
         checkpoint = (wc.checkpoint_for(entry) if aware or historical
                       else entry.get("context_checkpoint"))
     projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
-    if video is not None:
-        suffix = messages[1 + len(prepared_run.history_view):]
-        projected = messages[:1] + projected_history + suffix + [{"role": "user", "content": content}]
-        budget_view = context.attach_files(
-            policy.outbound(execution_context.attach(projected), active_policy), reference)
-        if schema:
-            budget_view = agent.schema_messages(budget_view, schema, final_request=not schemas,
-                                                json_protocol=cfg["tool_mode"] == "json")
-        if schemas and cfg["tool_mode"] != "native":
-            budget_view = agent._react_messages(budget_view, schemas)
-        budget_payload = client.build_chat_payload(model_id, budget_view, prepared_run.sampling, seed)
-        # Auto mode can retry either representation. Count both tool schemas and
-        # their textual protocol, plus native response-format schema overhead.
-        budget_payload["tools"] = list(schemas)
-        if schema:
-            budget_payload["_schema_reserve"] = schema.schema_text
-        content = preparation.attach_video(prepared_run, video, prompt, projected_history,
-                                           budget_payload, model)
     messages.append({"role": "user", "content": content})
 
     sampling = prepared_run.sampling
@@ -306,10 +288,43 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             anchor = run_stats.last_anchor() or (entry.get("context_usage_anchor") if compatible else None)
             return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
 
-        options["validate_request"] = lambda payload: context.validate_request(
-            payload["messages"], payload.get("tools"), sampling, context_management, reference,
-            history_compactable, lambda view, tools=None: measured_estimate(
-                view, tools, payload.get("response_format")))
+        async def validate_request(payload):
+            execution_events.stage("counting")
+            count = await client.count_chat(session, base_url, api_key, payload)
+            context.validate_request(
+                payload["messages"], payload.get("tools"), sampling, context_management, reference,
+                history_compactable, lambda view, tools=None: measured_estimate(
+                    view, tools, payload.get("response_format")), count,
+                client.reliable_context(base_url, api_key, model_id),
+                response_format=payload.get("response_format"))
+        options["validate_request"] = validate_request
+        if video is not None:
+            react = cfg["tool_mode"] == "json" and bool(schemas)
+            initial_tools = schemas if not react else []
+            native_format = (client.json_response_format(schema)
+                             if schema and not schemas and client.use_native_json(
+                                 schema, cfg.get("json_enforcement", "auto"), base_url, model_id)
+                             else None)
+            budget_source = messages
+            if schema:
+                budget_source = agent.schema_messages(
+                    messages, schema, final_request=not schemas, json_protocol=react,
+                    response_format=native_format)
+            budget_view = await prepare_messages(budget_source, initial_tools)
+            if react:
+                budget_view = agent._react_messages(budget_view, schemas)
+            elif cfg["tool_mode"] == "json" or (cfg["tool_mode"] == "auto" and not schemas):
+                budget_view = agent.project_native_history(budget_view)
+            budget_payload = client.build_chat_payload(model_id, budget_view, sampling, seed)
+            if initial_tools:
+                budget_payload["tools"] = list(initial_tools)
+                budget_payload["tool_choice"] = "auto"
+            if native_format is not None:
+                budget_payload["response_format"] = native_format
+            content = await preparation.attach_video_request(
+                session, api_key, prepared_run, video, prompt, budget_payload, model,
+                context_management)
+            messages[-1] = {"role": "user", "content": content}
         result = await agent.run_loop(
             session, base_url, api_key, model_id, messages,
             sampling=sampling,

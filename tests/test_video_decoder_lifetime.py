@@ -15,6 +15,7 @@ from PIL import Image
 
 from services import video
 from services.video_config import VideoSettings
+from tests.test_video_preparation import video_settings
 
 
 @unittest.skipUnless(sys.implementation.name == "cpython", "immediate lifetime observation requires CPython")
@@ -107,7 +108,7 @@ class DecoderLifetimeTests(unittest.TestCase):
                 stack.enter_context(patch.object(Image.Image, "save", side_effect=RuntimeError("PNG failure")))
             try:
                 result = video.prepare_video(
-                    object(), settings or VideoSettings(), available_frames=frames,
+                    object(), settings or video_settings(), available_frames=frames,
                     available_bytes=byte_limit,
                     interrupt=(lambda: interrupt(state)) if interrupt else None)
                 return result, live, events, None
@@ -123,8 +124,10 @@ class DecoderLifetimeTests(unittest.TestCase):
                          [(0., (0, 0, 1, 1))])
         self.assertEqual((result.max_retained_raw_frames, result.max_retained_raw_bytes), (1, 53))
         self.assertEqual(list(live), [])
+        # V2 performs an index pass and an encode pass, each with its own decoder.
         self.assertEqual([e[:2] for e in events if e[0].endswith("close")],
-                         [("close", "A"), ("handle_close", "A")])
+                         [("close", "A"), ("handle_close", "A"),
+                          ("close", "A"), ("handle_close", "A")])
 
     def test_preroll_empty_packet_end_and_exhaustion(self):
         specs = [("A", 2, 2, [[("P0", 0, 10)], [], [("P1", 1, 20)],
@@ -133,12 +136,14 @@ class DecoderLifetimeTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual([(f.timestamp, f.source_identity) for f in result.frames],
                          [(0., (0, 2, 1, 1)), (1., (0, 3, 1, 1))])
-        self.assertEqual((result.max_retained_raw_frames, result.max_retained_raw_bytes), (2, 90))
-        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:1")], [()])
-        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:2")], [()])
-        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:4")], [("F0",)])
-        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:5")], [("F1",)])
-        self.assertEqual([e[2] for e in events if e[:2] == ("close", "A")], [("F1",)])
+        # The second pass stops at the selected frame and never decodes the
+        # post-segment END packet, so F1 is never retained alongside it.
+        self.assertEqual((result.max_retained_raw_frames, result.max_retained_raw_bytes), (2, 70))
+        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:1")], [(), ()])
+        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:2")], [(), ()])
+        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:4")], [(), ("F0",)])
+        self.assertEqual([e[2] for e in events if e[:2] == ("packet", "A:5")], [()])
+        self.assertEqual([e[2] for e in events if e[:2] == ("close", "A")], [(), ()])
         self.assertEqual(list(live), [])
 
     def test_early_selection_closes_without_decoding_later_packets(self):
@@ -146,10 +151,14 @@ class DecoderLifetimeTests(unittest.TestCase):
                               [("F2", 2, 30)], [("F3", 3, 40)]])]
         result, live, events, error = self.run_fixture(specs, frames=1)
         self.assertIsNone(error)
+        # Midpoint 1.5 is a tie between 1.0 and 2.0; selection keeps the earlier frame.
         self.assertEqual([(f.timestamp, f.source_identity) for f in result.frames],
-                         [(2., (0, 2, 1, 1))])
-        self.assertNotIn("F3", [e[1] for e in events if e[0] == "decoded"])
-        self.assertEqual([e[2] for e in events if e[0] == "close"], [()])
+                         [(1., (0, 1, 1, 1))])
+        # The index pass scans all four frames; the encode pass stops after F1
+        # and never decodes the later F2/F3 packets.
+        self.assertEqual([e[1] for e in events if e[0] == "decoded"],
+                         ["F0", "F1", "F2", "F3", "F0", "F1"])
+        self.assertEqual([e[2] for e in events if e[0] == "close"], [(), ()])
         self.assertEqual(list(live), [])
 
     def test_explicit_decoder_close_releases_current_frame_before_handle_close(self):
@@ -173,25 +182,33 @@ class DecoderLifetimeTests(unittest.TestCase):
         self.assertEqual([(f.timestamp, f.source_identity) for f in result.frames],
                          [(0., (0, 0, 1, 1)), (2., (2, 2, 1, 1))])
         self.assertEqual((result.max_retained_raw_frames, result.max_retained_raw_bytes), (2, 80))
-        self.assertEqual([e[2] for e in events if e[:2] == ("close", "B")], [("A0",)])
+        self.assertEqual([e[2] for e in events if e[:2] == ("close", "B")], [(), ("A0",)])
         self.assertEqual(list(live), [])
 
     def test_real_raw_limit_includes_discarded_preroll(self):
-        ceiling = video.MAX_RAW_FRAME_BYTES
+        ceiling = 128 * 1024 * 1024
         specs = [("A", 0, 1, [[("A0", 0, ceiling // 2)]]),
                  ("B", 2, 1, [[("B0", 0, ceiling // 2 + 1)], [("B2", 2, 1)]])]
-        result, live, events, error = self.run_fixture(specs)
+        original = video.check_allocation
+        def guard(size, purpose, **kwargs):
+            if purpose in ("decoded packet frames", "retained raw video frames") and size > ceiling:
+                raise ValueError("retained raw frame resources")
+            return original(size, purpose, **kwargs)
+        with patch.object(video, "check_allocation", side_effect=guard):
+            result, live, events, error = self.run_fixture(specs)
         self.assertIsNone(result)
         self.assertIsInstance(error, ValueError)
         self.assertIn("retained raw", str(error))
-        self.assertEqual([e[2] for e in events if e[:2] == ("close", "B")], [("A0",)])
+        self.assertEqual([e[2] for e in events if e[:2] == ("close", "B")], [(), ("A0",)])
         self.assertNotIn("B0", live)
-        self.assertNotIn("B2", [e[1] for e in events if e[0] == "decoded"])
+        # B2 is indexed in the first pass; the failing second pass raises while
+        # decoding B0 preroll and never reaches the later B2 packet.
+        self.assertEqual([e[1] for e in events if e[0] == "decoded"],
+                         ["A0", "B0", "B2", "A0", "B0"])
 
     def test_failure_and_cancellation_close_boundaries(self):
         cases = [
             ("invalid", [("A", 0, 2, [[("bad", None, 10)]])], None, None, False, "bad"),
-            ("multi", [("A", 0, 2, [[("m0", 0, 10), ("m1", 1, 10)]])], None, None, False, "m0"),
             ("decoder", [("A", 0, 2, ["error"])], None, None, False, None),
             ("wire", [("A", 0, 2, [[("wire", 0, 10)]])], None, 1, False, "wire"),
             ("png", [("A", 0, 2, [[("png", 0, 10)]])], None, None, True, "png"),
@@ -212,7 +229,7 @@ class DecoderLifetimeTests(unittest.TestCase):
                 if cancel_stage:
                     self.assertIsInstance(error, KeyboardInterrupt)
                 else:
-                    expected = {"invalid": "timestamp", "multi": "multiple frames",
+                    expected = {"invalid": "timestamp",
                                 "decoder": "decoder failure", "wire": "wire-byte",
                                 "png": "PNG failure"}[name]
                     self.assertIn(expected, str(error))
@@ -223,6 +240,23 @@ class DecoderLifetimeTests(unittest.TestCase):
                 if forbidden:
                     self.assertTrue(all(forbidden not in e[2] for e in closes), events)
                     self.assertNotIn(forbidden, live)
-                if name == "multi":
-                    self.assertTrue(all("m1" not in e[2] for e in closes), events)
-                    self.assertNotIn("m1", live)
+
+    def test_multi_frame_packet_is_released(self):
+        result, live, events, error = self.run_fixture(
+            [("A", 0, 2, [[("m0", 0, 10), ("m1", 1, 10)]])])
+        self.assertIsNone(error)
+        self.assertEqual([frame.timestamp for frame in result.frames], [0., 1.])
+        # Both frames decoded from the same packet are live simultaneously.
+        self.assertEqual((result.max_retained_raw_frames, result.max_retained_raw_bytes), (2, 20))
+        self.assertEqual(list(live), [])
+
+    def test_v2_preview_and_encoding_failures_release_frames(self):
+        for label, kwargs in (("preview", {"png_failure": True}),
+                              ("wire", {"byte_limit": 1})):
+            with self.subTest(label=label):
+                result, live, events, error = self.run_fixture(
+                    [("A", 0, 1, [[(label, 0, 10)]])], settings=VideoSettings(), **kwargs)
+                self.assertIsNone(result)
+                self.assertIsNotNone(error)
+                self.assertNotIn(label, live)
+                self.assertTrue(all(label not in event[2] for event in events if event[0] == "close"))

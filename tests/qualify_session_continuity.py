@@ -251,24 +251,6 @@ async def qualify(args):
                                                                        "native_continuation")}))
         if args.extended:
             report["scenarios"] = []
-            for obsolete in ("prefer", "require", "disabled"):
-                graph = {
-                    "1": {"class_type": "LLMGenerate", "inputs": inputs(
-                        args.provider, args.model, "Reply OK.", cache_policy=obsolete)},
-                    "2": {"class_type": "LLMGenerate", "inputs": inputs(
-                        args.provider, args.model, FOLLOWUP, session=["1", 2], system_prompt="",
-                        cache_policy=obsolete)},
-                }
-                previews(graph, "2", "90")
-                history, events, elapsed = await host_run(session, args.host, graph)
-                envelope = json.loads(preview(history, "90", 2))
-                assert envelope["entry"]["instructions"]["custom"] == SYSTEM
-                assert len(envelope["entry"]["messages"]) == 4
-                report["scenarios"].append({
-                    "kind": "legacy_api_policy_ignored", "obsolete_value": obsolete,
-                    "automatic_boundary_exported": "live_continuation" in envelope["entry"],
-                    "elapsed_seconds": elapsed,
-                })
             replacement = "Read the conversation evidence. Answer the latest request with only the word NEW."
             graph = {}
             for index, system in enumerate((SYSTEM, "", replacement, ""), 1):

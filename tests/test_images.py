@@ -36,14 +36,12 @@ class ImageTests(unittest.TestCase):
         parts, _ = images.encode_batch(self.batch(), {"image_labels": False})
         self.assertEqual(len(parts), 3)
 
-    def test_resize_aspect_no_upscale_and_channels(self):
+    def test_original_dimensions_and_channels(self):
         for channels in (1, 3, 4):
             with self.subTest(channels=channels):
-                parts, meta = images.encode_batch(self.batch(1, 40, 80, channels), {"image_max_size": 20})
-                self.assertEqual(self.pictures(parts)[0].size, (20, 10))
-                self.assertEqual(meta[0]["transmitted"], [20, 10])
-        parts, _ = images.encode_batch(self.batch(1), {"image_max_size": 1024})
-        self.assertEqual(self.pictures(parts)[0].size, (16, 8))
+                parts, meta = images.encode_batch(self.batch(1, 40, 80, channels))
+                self.assertEqual(self.pictures(parts)[0].size, (80, 40))
+                self.assertEqual(meta[0]["transmitted"], [80, 40])
 
     def test_malformed_shapes_dtype_values(self):
         for batch in ([], np.zeros((0, 2, 2, 3)), np.zeros((1, 0, 2, 3)),
@@ -55,14 +53,11 @@ class ImageTests(unittest.TestCase):
                     images.encode_batch(batch)
 
     def test_count_payload_and_configuration_limits(self):
-        with self.assertRaisesRegex(ValueError, "3 images.*2"):
-            images.encode_batch(self.batch(), {"max_images": 2})
-        for key, value in (("max_images", 33), ("max_images", True),
-                           ("image_max_size", -1), ("image_labels", "yes")):
-            with self.assertRaises(ValueError):
-                images.encode_batch(self.batch(), {key: value})
-        for name in ("MAX_REQUEST_BYTES",):
-            with patch.object(images, name, 1), self.assertRaisesRegex(ValueError, "payload"):
+        self.assertEqual(len(images.encode_batch(self.batch(300))[1]), 300)
+        with self.assertRaises(ValueError):
+            images.encode_batch(self.batch(), {"image_labels": "yes"})
+        with patch("services.media_resources.available_memory", return_value=1):
+            with self.assertRaisesRegex(ValueError, "resource exhaustion"):
                 images.encode_batch(self.batch())
 
     def test_large_images_have_no_fixed_pixel_ceiling(self):
@@ -86,7 +81,7 @@ class ImageTests(unittest.TestCase):
     def test_estimator_accumulates_transmitted_dimensions_not_base64(self):
         small, _ = images.encode_batch(self.batch(1, 20, 40))
         large, _ = images.encode_batch(self.batch(1, 1024, 1024))
-        resized, _ = images.encode_batch(self.batch(1, 1024, 1024), {"image_max_size": 40})
+        resized, _ = images.encode_batch(self.batch(1, 20, 40))
         self.assertEqual(context.estimate_tokens(small), context.estimate_tokens(resized))
         self.assertGreater(context.estimate_tokens(large), context.estimate_tokens(resized))
         self.assertGreaterEqual(context.estimate_tokens(small * 3), 3 * context.image_tokens(small[0]["image_url"]))

@@ -135,8 +135,54 @@ class PublicTemplateTests(unittest.TestCase):
         self.assertFalse(values["web_tool"])
         self.assertFalse(values["allow_local_web"])
         config = next(n for n in read(NAMES[9])["nodes"] if n["type"] == "LLMVideoConfig")
-        self.assertEqual(config["widgets_values_named"]["mode"], "sampled_frames")
+        self.assertNotIn("config_version", config["widgets_values_named"])
+        self.assertEqual(config["widgets_values_named"]["mode"], "auto")
+        self.assertEqual(config["widgets_values_named"]["sampling"], "smart_adaptive")
+        self.assertEqual(config["widgets_values_named"]["context_overflow"], "reduce_frames")
+        self.assertNotIn("max_frames", config["widgets_values_named"])
         self.assertEqual(config["widgets_values_named"]["end_time"], -1)
+
+    def test_importable_video_v2_recipes(self):
+        root = ROOT.parent / "examples" / "video" / "v2"
+        expected = {
+            "smart-adaptive.json": ("smart_adaptive", "reduce_frames"),
+            "all-frames.json": ("all_frames", "error"),
+            "sparse-interval.json": ("fixed_interval", "reduce_frames"),
+            "fixed-fps.json": ("fixed_fps", "error"),
+            "uniform-count.json": ("uniform_count", "reduce_frames"),
+            "scene-detection.json": ("scene_detection", "reduce_frames"),
+            "motion-adaptive.json": ("adaptive_motion", "reduce_frames"),
+            "resolution-reduction.json": ("all_frames", "reduce_resolution"),
+            "balanced-overflow.json": ("smart_adaptive", "balanced"),
+        }
+        self.assertEqual({path.name for path in root.glob("*.json")}, set(expected))
+        for name, (sampling, overflow) in expected.items():
+            with self.subTest(recipe=name):
+                graph = json.loads((root / name).read_text(encoding="utf-8"))
+                nodes = {node["id"]: node for node in graph["nodes"]}
+                config = next(node for node in nodes.values() if node["type"] == "LLMVideoConfig")
+                values = config["widgets_values_named"]
+                self.assertNotIn("config_version", values)
+                self.assertEqual(values["sampling"], sampling)
+                self.assertEqual(values["context_overflow"], overflow)
+                self.assertNotIn("max_frames", values)
+                self.assertEqual(values["remove_duplicates"], sampling in (
+                    "scene_detection", "adaptive_motion", "smart_adaptive"))
+                self.assertIn(("LLMVideoConfig", "video_config", "LLMModelConfig", "video_config"),
+                              edges(graph))
+
+    def test_video_v2_recipe_rectangles_do_not_overlap(self):
+        root = ROOT.parent / "examples" / "video" / "v2"
+        for path in root.glob("*.json"):
+            graph = json.loads(path.read_text(encoding="utf-8"))
+            for left, right in combinations(graph["nodes"], 2):
+                with self.subTest(recipe=path.name, nodes=(left["id"], right["id"])):
+                    lx, ly = left["pos"]
+                    lw, lh = left["size"]
+                    rx, ry = right["pos"]
+                    rw, rh = right["size"]
+                    self.assertFalse(min(lx + lw, rx + rw) > max(lx, rx)
+                                     and min(ly + lh, ry + rh) > max(ly - 30, ry - 30))
 
     def test_temporary_session_system_instruction_inheritance(self):
         stages = [n for n in read(NAMES[4])["nodes"] if n["type"] == "LLMGenerate"]

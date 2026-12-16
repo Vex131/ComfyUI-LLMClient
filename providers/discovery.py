@@ -52,6 +52,9 @@ async def probe(session, base_url: str, api_key: str, *, _get_json) -> dict:
         max_images = capabilities.get("max_images", entry.get("max_images"))
         if isinstance(max_images, int) and not isinstance(max_images, bool) and 1 <= max_images <= 1_000_000:
             model["max_images"] = max_images
+        request_bytes = capabilities.get("max_request_bytes", entry.get("max_request_bytes"))
+        if type(request_bytes) is int and request_bytes > 0:
+            model["max_request_bytes"] = request_bytes
         models.append(model)
 
     profile = "generic"

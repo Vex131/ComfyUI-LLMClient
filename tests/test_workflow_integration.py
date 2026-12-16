@@ -1,3 +1,4 @@
+from tests import tool_dispatch_fixture
 """Captured provider requests use actual nodes and tool loop with stubbed host IO."""
 import asyncio
 import copy
@@ -10,9 +11,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from providers import agent, client, memory
-from providers import workflow_context as wc
-from providers.context import Compactor
+from providers import client
+
+from core.agent import engine as agent
+
+from core import memory
+from core.workflow import context as wc
+from core.context import Compactor
 from tests.test_timeouts import load_nodes
 from tests.test_workflow_frontend import fixture as frontend_fixture
 from tests.test_workflow_frontend import lora_fixture
@@ -519,16 +524,16 @@ class ContextHelpers(unittest.TestCase):
                                           "workflow_history_version": 2}), checkpoint)
 
     def test_canonical_setting_precedence(self):
-        self.assertFalse(wc.include_context(False, "auto"))
-        self.assertTrue(wc.include_context(True, "disabled"))
-        self.assertTrue(wc.include_context(None, "auto"))
-        self.assertFalse(wc.include_context(None, "manual"))
+        self.assertFalse(wc.include_context(False))
+        self.assertTrue(wc.include_context(True))
+        self.assertFalse(wc.include_context(None))
+        self.assertFalse(wc.include_context("manual"))
         self.assertFalse(wc.tool_enabled({"inspect_workflow_tool": False, "workflow_tool": True}))
-        self.assertTrue(wc.tool_enabled({"workflow_tool": True}))
+        self.assertFalse(wc.tool_enabled({"workflow_tool": True}))
 
     def test_opt_in_cache_fallback_preserves_disabled_memory(self):
         self.assertIs(wc.cache_fingerprint(False), False)
-        self.assertTrue(math.isnan(wc.cache_fingerprint(False, "auto")))
+        self.assertTrue(math.isnan(wc.cache_fingerprint(False, True)))
         self.assertTrue(math.isnan(wc.cache_fingerprint(False, tool=True)))
         self.assertIs(wc.cache_fingerprint(memory.fingerprint(True, 7)), False)
         self.assertTrue(math.isnan(wc.cache_fingerprint(memory.fingerprint(True, -1))))
@@ -538,7 +543,7 @@ class WorkflowWireBudget(unittest.IsolatedAsyncioTestCase):
     async def test_wire_serialization_matches_engine_size_accounting(self):
         result = {"schema_version": 1, "status": "resolved",
                   "models": [{"id": str(i), "filename": "model.safetensors"} for i in range(40)]}
-        serialized = await agent._call_tool({"inspect_workflow": lambda args, session: result},
+        serialized = await tool_dispatch_fixture.call_tool({"inspect_workflow": lambda args, session: result},
                                             "inspect_workflow", {}, None)
         self.assertEqual(serialized, json.dumps(result, separators=(",", ":")))
         self.assertEqual(json.loads(serialized), result)

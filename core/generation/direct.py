@@ -58,15 +58,6 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         checkpoint = (wc.checkpoint_for(entry) if aware or historical
                       else entry.get("context_checkpoint"))
     projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
-    if video is not None:
-        budget_messages = ([messages[0]] if system_prompt else []) + projected_history + [messages[-1]]
-        budget_messages = context.attach_files(execution_context.attach(budget_messages), reference)
-        budget_payload = client.build_chat_payload(model_id, budget_messages, sampling, seed)
-        if response_format is not None:
-            budget_payload["response_format"] = response_format
-        content = preparation.attach_video(prepared_run, video, prompt, projected_history,
-                                           budget_payload, model)
-        messages[-1] = {"role": "user", "content": content}
     mandatory = messages[:1] + messages[-1:] if messages and messages[0]["role"] == "system" else messages[-1:]
     context.validate_request(context.attach_files(execution_context.attach(mandatory), reference),
                              None, sampling, context_management, reference, history_compactable)
@@ -135,13 +126,19 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                 prepared = messages[:1] + context.checkpoint_view(messages[1:], compactor.checkpoint)
             payload["messages"] = execution_context.attach(prepared)
         payload["messages"] = context.attach_files(payload["messages"], reference)
+        if video is not None:
+            content = await preparation.attach_video_request(
+                session, api_key, prepared_run, video, prompt, payload, model, context_management)
+            messages[-1] = {"role": "user", "content": content}
+            payload["messages"][-1] = messages[-1]
         async def validate_payload():
             execution_events.stage("counting")
             preparation.validate_projected_images(model, vision, payload["messages"])
             count = await client.count_chat(session, base_url, api_key, payload)
             context.validate_request(payload["messages"], None, sampling, context_management, reference,
                                      history_compactable, measured_estimate, count,
-                                     client.reliable_context(base_url, api_key, model_id))
+                                     client.reliable_context(base_url, api_key, model_id),
+                                     response_format=payload.get("response_format"))
         async def generate():
             nonlocal native_schema, response_format
             await validate_payload()

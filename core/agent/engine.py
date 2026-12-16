@@ -1,4 +1,5 @@
 import copy
+import inspect
 import json
 
 from ..context import ContextBudgetError, RequestMessages
@@ -108,34 +109,6 @@ async def chat_turn(session, base_url: str, api_key: str, payload: dict, on_chun
     return text, reasoning, [calls[i] for i in sorted(calls)]
 
 
-async def _call_tool(impls, name: str, args, session) -> str:
-    return await _legacy_registry(impls).dispatch(name, args, session)
-
-
-def _legacy_registry(impls):
-    """Adapt the historical callable mapping to the same validated dispatcher."""
-    builtins = ToolRegistry(ToolContext())
-    definitions = []
-    for schema in tool_schemas(impls):
-        function = schema["function"]
-        name = function["name"]
-        implementation = impls[name]
-        parameters = function.get("parameters") or {}
-        builtin = builtins.lookup(name)
-
-        def handler(registry, args, session, implementation=implementation):
-            if implementation is None:
-                raise RuntimeError("Tool implementation unavailable.")
-            return implementation(args, session)
-
-        definitions.append(ToolDefinition(
-            name, function.get("description") or "Tool",
-            parameters.get("properties") or {}, tuple(parameters.get("required") or ()),
-            handler, additional_properties=parameters.get("additionalProperties"),
-            result_policy=builtin.result_policy if builtin else "legacy"))
-    return ToolRegistry(ToolContext(allowed=frozenset(impls)), definitions=definitions)
-
-
 def project_native_history(messages):
     """Render native exchanges as untrusted application records for text-only requests."""
     projected = []
@@ -194,15 +167,14 @@ def schema_messages(messages, output, *, final_request=False, json_protocol=Fals
 
 
 async def run_loop(session, base_url: str, api_key: str, model: str, messages: list,
-                   sampling=None, seed: int = -1, tool_impls=None,
+                   sampling=None, seed: int = -1,
                    max_iterations: int = 8, tool_mode: str = "auto",
                    on_chunk=None, should_interrupt=None, prepare_messages=None, stats=None,
                    dispatcher=None, registered_tools=None, validate_request=None, recover_messages=None,
                    structured_schema=None, json_enforcement="auto", json_retries=1) -> dict:
-    tool_impls = tool_impls or {}
-    schemas = list(registered_tools) if registered_tools is not None else tool_schemas(tool_impls)
+    schemas = list(registered_tools or ())
     if dispatcher is None:
-        dispatcher = _legacy_registry(tool_impls).dispatch
+        dispatcher = ToolRegistry(ToolContext(allowed=frozenset())).dispatch
     dispatcher = exposed_dispatch(dispatcher, schemas)
     react = tool_mode == "json" and bool(schemas)
     tools = schemas if not react else []
@@ -215,15 +187,26 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
     closing_request = False
     final_native = False
     native = use_native_json(structured_schema, json_enforcement, base_url, model)
+    validation_failed = False
 
     def schema_source(items, non_turn_indices=(), response_format=None, final_request=True):
         return schema_messages(items, structured_schema, final_request=final_request,
                                json_protocol=react, non_turn_indices=non_turn_indices,
                                response_format=response_format)
 
+    async def validate(payload):
+        nonlocal validation_failed
+        if validate_request:
+            validation_failed = True
+            result = validate_request(payload)
+            if inspect.isawaitable(result):
+                await result
+            validation_failed = False
+
     async def generate(payload, active_tools):
         nonlocal recovered, iterations
         try:
+            await validate(payload)
             return await chat_turn(session, base_url, api_key, payload,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
                                    context_target=(sampling or {}).get("max_context"),
@@ -252,6 +235,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             retry = dict(payload, messages=retry_messages)
             if closing_request:
                 execution_events.stage("finalizing")
+            await validate(retry)
             return await chat_turn(session, base_url, api_key, retry,
                                    on_chunk=on_chunk, should_interrupt=should_interrupt,
                                    context_target=(sampling or {}).get("max_context"),
@@ -280,19 +264,21 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
         if tools:
             payload["tools"] = list(tools)
             payload["tool_choice"] = "auto"
-        if validate_request:
-            validate_request(payload)
         try:
             text, reasoning, calls = await generate(payload, tools)
         except ContextOverflowError:
             raise
         except UnsupportedJSONError:
+            if validation_failed:
+                raise
             if "response_format" not in payload or json_enforcement != "auto":
                 raise
             native = False
             json_enforcement = "local"
             continue
         except RuntimeError as exc:
+            if validation_failed:
+                raise
             if tools and tool_mode == "auto" and not fell_back and "tool" in str(exc).lower():
                 fell_back = True
                 tools = []
@@ -330,8 +316,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 break
             if obj and obj.get("tool"):
                 args = obj.get("args", {})
-                result = (await dispatcher(str(obj["tool"]), args, session) if dispatcher
-                          else await _call_tool(tool_impls, str(obj["tool"]), args, session))
+                result = await dispatcher(str(obj["tool"]), args, session)
                 messages.append({"role": "user", "content": "TOOL_RESULT({}): {}".format(obj["tool"], result)})
                 continue
             final = text
@@ -346,8 +331,7 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 args = json.loads(c["arguments"] or "{}")
             except ValueError:
                 args = {"_invalid_json": True}
-            result = (await dispatcher(c["name"], args, session) if dispatcher
-                      else await _call_tool(tool_impls, c["name"], args, session))
+            result = await dispatcher(c["name"], args, session)
             messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
     else:
         if structured_schema:
@@ -365,14 +349,14 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
             elif tool_mode == "json" or (tool_mode == "auto" and not schemas):
                 request_messages = project_native_history(request_messages)
             closing = dict(build_chat_payload(model, request_messages, sampling or {}, seed))
-            if validate_request:
-                validate_request(closing)
             try:
                 execution_events.stage("finalizing")
                 text, reasoning, _ = await generate(closing, [])
             except ContextOverflowError:
                 raise
             except RuntimeError:
+                if validation_failed:
+                    raise
                 text = ""
             else:
                 if reasoning:
@@ -435,9 +419,8 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                 payload = dict(build_chat_payload(model, view, sampling or {}, seed))
                 if native:
                     payload["response_format"] = json_response_format(structured_schema)
-                if validate_request:
-                    validate_request(payload)
                 try:
+                    await validate(payload)
                     execution_events.stage("repairing" if repairs else "finalizing",
                                            iteration=iterations, max_iterations=max(1, max_iterations),
                                            repair_attempt=repairs, repair_limit=json_retries)
@@ -450,6 +433,8 @@ async def run_loop(session, base_url: str, api_key: str, model: str, messages: l
                         "Agent structured finalization exceeds the provider context. "
                         "Reduce the prompt, files, images, or conversation and retry.") from None
                 except UnsupportedJSONError:
+                    if validation_failed:
+                        raise
                     if not native or json_enforcement != "auto":
                         raise
                     native = False

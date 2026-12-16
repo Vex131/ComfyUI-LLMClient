@@ -6,30 +6,36 @@ from unittest.mock import patch
 from core import context, continuation, session_transport
 from providers import client, capabilities
 from services import video
-from services.video_config import DEFAULT_SETTINGS
 from tests import test_automatic_session_continuity as fixture
 from tests import test_video_generation as video_fixture
-from tests.test_video_preparation import tensor_video
+from tests.test_video_preparation import video_settings, tensor_video
 
 
 class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
-    asyncSetUp = fixture.AutomaticSessionContinuityTests.asyncSetUp
+    async def asyncSetUp(self):
+        await fixture.AutomaticSessionContinuityTests.asyncSetUp(self)
+        capacity = patch.object(client, "reliable_context", return_value=50000)
+        capacity.start()
+        self.addCleanup(capacity.stop)
+
     entry = fixture.AutomaticSessionContinuityTests.entry
 
     async def test_config_fields_monitoring_and_instruction_inheritance(self):
         first = await self.node.execute(self.model, prompt="video", system_prompt="role A",
-                                        video=tensor_video())
+                                        video=tensor_video(), model_config={"video_config": video_settings()})
         original = copy.deepcopy(self.entry(first))
         fields = {"mode": "sampled_frames", "sampling": "fixed_fps", "sample_fps": 1.0,
-                  "max_frames": 2, "max_resolution": 64, "start_time": 0.5,
+                  "target_frames": 2, "max_resolution": 64, "start_time": 0.5,
                   "end_time": 1.5, "frame_timestamps": False}
         expected = None
         with patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
             for i, (key, value) in enumerate(fields.items()):
-                cfg = dict(DEFAULT_SETTINGS.as_dict(), **{key: value})
+                cfg = video_settings(**{key: value})
                 output = await self.node.execute(
                     self.model, session=first[2], prompt="follow", model_config={"video_config": cfg},
-                    live_stats=bool(i % 2), console_logs=bool(i % 3))
+                    live_stats=bool(i % 2),
+                    debug=video_fixture.load_nodes()["debug_config"].LLMDebugConfig.execute(
+                        console_logs=bool(i % 3))[0])
                 entry = self.entry(output)
                 self.assertEqual(entry["messages"][:2], original["messages"])
                 self.assertEqual(entry["generate_signature"], original["generate_signature"])
@@ -45,7 +51,8 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.entry(result)["instructions"]["custom"], "role B")
 
     async def test_historical_media_capability_and_cache_miss(self):
-        first = await self.node.execute(self.model, prompt="video", video=tensor_video())
+        first = await self.node.execute(self.model, prompt="video", video=tensor_video(),
+                                        model_config={"video_config": video_settings()})
         cached = self.node.execute.__wrapped__.__globals__["preparation"].config
         self.cached = 0
         with patch.object(cached, "cached_models", return_value=[{"id": "fixture", "vision": None}]):
@@ -58,7 +65,8 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.calls), count)
 
     async def test_lifecycle_change_with_real_video(self):
-        first = await self.node.execute(self.model, prompt="video", video=tensor_video())
+        first = await self.node.execute(self.model, prompt="video", video=tensor_video(),
+                                        model_config={"video_config": video_settings()})
         key = client._instance_key(self.model["base_url"], "fixture-secret")
         client._native_instances[key]["generation"] = 2
         await self.node.execute(self.model, session=first[2], prompt="follow")
@@ -68,22 +76,33 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
         management = {"max_context": 50000, "auto_compaction": True, "buffer": "10%",
                       "keep_recent_tokens": 1000}
         first = await self.node.execute(self.model, prompt="old", video=tensor_video(),
-                                        context_management=management)
+                                        context_management=management,
+                                        model_config={"video_config": video_settings()})
         entry, provenance = session_transport.unpack(first[2])
         entry["context_checkpoint"] = {"end": 2, "summary": "old", "pinned": [entry["messages"][0]]}
         pinned = session_transport.pack(entry, provenance)
-        with patch.object(capabilities, "model_image_limit", return_value=4), \
+        with patch.object(capabilities, "model_image_limit", return_value=5), \
              patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
             await self.node.execute(self.model, prompt="new", video=tensor_video(), session=pinned,
-                                    context_management=management)
+                                    context_management=management, model_config={"video_config": video_settings()})
             self.assertEqual(prepare.call_args.kwargs["available_frames"], 1)
         parts = [part for m in self.calls[-1]["messages"] if isinstance(m.get("content"), list)
                  for part in m["content"] if part.get("type") == "image_url"]
-        self.assertEqual(len(parts), 4)
+        self.assertEqual(len(parts), 5)
+        requests = len(self.calls)
+        with patch.object(capabilities, "model_image_limit", return_value=4), \
+             patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
+            with self.assertRaisesRegex(ValueError, "No video frame allowance remains"):
+                await self.node.execute(self.model, prompt="blocked", video=tensor_video(), session=pinned,
+                                        context_management=management,
+                                        model_config={"video_config": video_settings()})
+            self.assertEqual(prepare.call_count, 0)
+        self.assertEqual(len(self.calls), requests)
 
     async def test_real_debug_config_does_not_change_video_continuation(self):
         make = fixture.load_nodes()["debug_config"].LLMDebugConfig.execute
-        first = await self.node.execute(self.model, prompt="video", video=tensor_video())
+        first = await self.node.execute(self.model, prompt="video", video=tensor_video(),
+                                        model_config={"video_config": video_settings()})
         options = [(False, None), (True, None),
                    (True, make(console_logs=True, cache_diagnostics=True, live_stats_interval=0.1)[0]),
                    (False, make(console_logs=False, cache_diagnostics=True, live_stats_interval=10)[0])]
@@ -101,7 +120,8 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
         management = {"max_context": 50000, "auto_compaction": True, "buffer": "10%",
                       "keep_recent_tokens": 1000}
         first = await self.node.execute(self.model, prompt="video", system_prompt="role",
-                                        video=tensor_video(), context_management=management)
+                                        video=tensor_video(), context_management=management,
+                                        model_config={"video_config": video_settings()})
         entry, provenance = session_transport.unpack(first[2])
         checkpoint = {"end": 2, "summary": "video summary", "pinned": []}
         entry["context_checkpoint"] = checkpoint
@@ -117,7 +137,7 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
             observed.append((args, kwargs, getattr(result, "provenance", None)))
             return result
 
-        cfg = dict(DEFAULT_SETTINGS.as_dict(), max_frames=1, frame_timestamps=False)
+        cfg = video_settings(sampling="uniform_count", target_frames=1, frame_timestamps=False)
         with patch.object(context, "estimate_request", side_effect=capture):
             output = await self.node.execute(self.model, session=source, prompt="follow",
                                              context_management=management,
@@ -135,61 +155,59 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
         cached = self.node.execute.__wrapped__.__globals__["preparation"].config
         for cfg in (None, agent):
             first = await self.node.execute(self.model, prompt="video", video=tensor_video(),
-                                            context_management=management, agent_config=cfg)
+                                            context_management=management, agent_config=cfg,
+                                            model_config={"video_config": video_settings()})
             original, provenance = session_transport.unpack(first[2])
-            for policy in ("known_false", "disabled"):
-                with self.subTest(agent=cfg is not None, policy=policy):
-                    options = {"model_config": {"vision": "disable"}} if policy == "disabled" else {}
-                    metadata = [{"id": "fixture", "vision": policy != "known_false"}]
-                    with patch.object(cached, "cached_models", return_value=metadata):
-                        before = len(self.calls)
-                        count_before = client.count_chat.call_count
-                        with self.assertRaisesRegex(ValueError, "(?i)vision|image"):
-                            await self.node.execute(self.model, session=first[2], prompt="follow",
-                                                    context_management=management, agent_config=cfg, **options)
-                        self.assertEqual(len(self.calls), before)
-                        self.assertEqual(client.count_chat.call_count, count_before)
-                with self.subTest(agent=cfg is not None, policy=policy, projected="empty"):
-                    options = {"model_config": {"vision": "disable"}} if policy == "disabled" else {}
-                    metadata = [{"id": "fixture", "vision": policy != "known_false"}]
-                    with patch.object(cached, "cached_models", return_value=metadata):
-                        # Match the new configuration's compatibility signature; otherwise
-                        # Generate correctly invalidates the checkpoint before projection.
-                        signature_source = await self.node.execute(
-                            self.model, prompt="text", context_management=management, agent_config=cfg, **options)
-                        compatible = self.entry(signature_source)
-                        projected = copy.deepcopy(original)
-                        for key in ("generate_signature", "agent_representation_signature",
-                                    "agent_authorization_signature"):
-                            if key in compatible:
-                                projected[key] = compatible[key]
-                        projected["context_checkpoint"] = {
-                            "end": len(original["messages"]), "summary": "video was discussed", "pinned": []}
-                        checkpointed = session_transport.pack(projected, provenance)
-                        count_before = client.count_chat.call_count
-                        await self.node.execute(self.model, session=checkpointed, prompt="follow",
-                                                context_management=management, agent_config=cfg, **options)
-                        parts = [p for m in self.calls[-1]["messages"]
-                                 if isinstance(m.get("content"), list) for p in m["content"]
-                                 if p.get("type") == "image_url"]
-                        self.assertEqual(parts, [])
-                        for call in client.count_chat.call_args_list[count_before:]:
-                            payload = call.args[3]
-                            counted = [p for m in payload.get("messages", [])
-                                       if isinstance(m.get("content"), list) for p in m["content"]
-                                       if p.get("type") == "image_url"]
-                            self.assertEqual(len(counted), 0, "count preflight exposed checkpointed media")
+            metadata = [{"id": "fixture", "vision": False}]
+            with self.subTest(agent=cfg is not None):
+                with patch.object(cached, "cached_models", return_value=metadata):
+                    before = len(self.calls)
+                    count_before = client.count_chat.call_count
+                    with self.assertRaisesRegex(ValueError, "(?i)vision|image"):
+                        await self.node.execute(self.model, session=first[2], prompt="follow",
+                                                context_management=management, agent_config=cfg)
+                    self.assertEqual(len(self.calls), before)
+                    self.assertEqual(client.count_chat.call_count, count_before)
+            with self.subTest(agent=cfg is not None, projected="empty"):
+                with patch.object(cached, "cached_models", return_value=metadata):
+                    # Match the new configuration's compatibility signature; otherwise
+                    # Generate correctly invalidates the checkpoint before projection.
+                    signature_source = await self.node.execute(
+                        self.model, prompt="text", context_management=management, agent_config=cfg)
+                    compatible = self.entry(signature_source)
+                    projected = copy.deepcopy(original)
+                    for key in ("generate_signature", "agent_representation_signature",
+                                "agent_authorization_signature"):
+                        if key in compatible:
+                            projected[key] = compatible[key]
+                    projected["context_checkpoint"] = {
+                        "end": len(original["messages"]), "summary": "video was discussed", "pinned": []}
+                    checkpointed = session_transport.pack(projected, provenance)
+                    count_before = client.count_chat.call_count
+                    await self.node.execute(self.model, session=checkpointed, prompt="follow",
+                                            context_management=management, agent_config=cfg)
+                    parts = [p for m in self.calls[-1]["messages"]
+                             if isinstance(m.get("content"), list) for p in m["content"]
+                             if p.get("type") == "image_url"]
+                    self.assertEqual(parts, [])
+                    for call in client.count_chat.call_args_list[count_before:]:
+                        payload = call.args[3]
+                        counted = [p for m in payload.get("messages", [])
+                                   if isinstance(m.get("content"), list) for p in m["content"]
+                                   if p.get("type") == "image_url"]
+                        self.assertEqual(len(counted), 0, "count preflight exposed checkpointed media")
             with patch.object(cached, "cached_models", return_value=[{"id": "fixture", "vision": None}]):
                 await self.node.execute(self.model, session=first[2], prompt="unknown",
                                         context_management=management, agent_config=cfg)
                 self.assertTrue(any(p.get("type") == "image_url" for m in self.calls[-1]["messages"]
                                     if isinstance(m.get("content"), list) for p in m["content"]))
-            with patch.object(cached, "cached_models", return_value=[{"id": "fixture", "vision": False}]):
-                await self.node.execute(self.model, session=first[2], prompt="override",
-                                        context_management=management, agent_config=cfg,
-                                        model_config={"vision": "enabled"})
-                self.assertTrue(any(p.get("type") == "image_url" for m in self.calls[-1]["messages"]
-                                    if isinstance(m.get("content"), list) for p in m["content"]))
+            with patch.object(cached, "cached_models", return_value=metadata):
+                before = len(self.calls)
+                with self.assertRaisesRegex(ValueError, "unsupported settings"):
+                    await self.node.execute(self.model, session=first[2], prompt="legacy override",
+                                            context_management=management, agent_config=cfg,
+                                            model_config={"vision": "enabled"})
+                self.assertEqual(len(self.calls), before)
 
 
 class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):
@@ -216,13 +234,14 @@ class AgentRecoveryTests(unittest.IsolatedAsyncioTestCase):
         self.mode = Mode()
         with patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
             result = await node.execute(self.model, prompt="new", video=tensor_video(),
-                                        context_management=management, session=first[2], agent_config=cfg)
+                                        context_management=management, session=first[2], agent_config=cfg,
+                                        model_config={"video_config": video_settings()})
             self.assertEqual(prepare.call_count, 1)
         self.assertEqual(len(self.requests), 4)
         self.assertEqual(len(self.frames(self.requests[1])), 0)
         self.assertEqual(self.media_urls(self.requests[0]), self.media_urls(self.requests[2]))
         self.assertEqual(self.media_urls(self.requests[2]), self.media_urls(self.requests[3]))
-        self.assertEqual(len(self.frames(self.requests[3])), 3)
+        self.assertEqual(len(self.frames(self.requests[3])), 4)
         entry, _ = session_transport.unpack(result[2])
         self.assertNotIn("live_continuation", entry)
         self.assertTrue(any(m.get("role") == "tool" for m in self.requests[3]["messages"]))

@@ -174,7 +174,7 @@ async def qualify():
                                 "tool_mode": "native", "tool_registration": "dynamic", "max_iterations": 3})
         await run("longer-uniform", "Describe the first, middle and last observed scenes; explain what cannot be inferred between samples.",
                   video=VideoFromFile(str(longer_path)),
-                  model_config=dict(common["model_config"], video_config=dict(DEFAULT_SETTINGS.as_dict(), max_frames=8)))
+                  model_config=dict(common["model_config"], video_config=dict(DEFAULT_SETTINGS.as_dict(), sampling="uniform_count", target_frames=8)))
         report["completed_cases"] = len(report["cases"])
         report["cleanup"] = "All owned source/session files in TemporaryDirectory; removed on exit."
     write("live-results.json", report)

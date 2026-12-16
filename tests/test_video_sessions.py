@@ -23,10 +23,9 @@ from aiohttp.test_utils import TestServer
 from core import memory, session_transport
 from providers import capabilities, client
 from services import images, video
-from services.video_config import DEFAULT_SETTINGS
 from comfy_api.latest._input_impl.video_types import VideoFromFile
 from tests.test_timeouts import load_nodes
-from tests.test_video_preparation import tensor_video
+from tests.test_video_preparation import video_settings, tensor_video
 from tests.video_fixtures import video_bytes
 from tests.video_session_helpers import image_parts, media_observation, sanitized_parts
 
@@ -62,6 +61,8 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
         self.node = self.nodes["generate"].LLMGenerate
         self.key_patch = patch.object(client, "resolve_key", return_value="")
         self.key_patch.start()
+        self.capacity_patch = patch.object(client, "reliable_context", return_value=50000)
+        self.capacity_patch.start()
 
     async def asyncTearDown(self):
         report_path = os.environ.get("VIDEO_SESSION_EVIDENCE")
@@ -81,6 +82,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
             })
             path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         self.key_patch.stop()
+        self.capacity_patch.stop()
         await self.server.close()
 
     def agent_config(self, protocol="native"):
@@ -111,6 +113,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                     result = await self.node.execute(
                         self.model, prompt=f"turn-{index}",
                         video=video_input,
+                        model_config={"video_config": video_settings()},
                         memory=enabled, sessions=identifier,
                         session=result[2] if result else None,
                     )
@@ -121,8 +124,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                             media_observation([turn])["ordered_png_sha256"])
                     else:
                         requested_media.append([])
-                envelope = json.loads(result[2])
-                history = envelope["entry"]["messages"]
+                history = session_transport.unpack(result[2])[0]["messages"]
                 expected_flight = [digest for turn in requested_media for digest in turn]
                 self.assertEqual(
                     media_observation(history)["ordered_png_sha256"], expected_flight)
@@ -135,13 +137,14 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                 }
                 path = memory._session_path("generate", identifier)
                 if any(sequence):
-                    stored = json.loads(path.read_text(encoding="utf-8"))
+                    async with memory.conversation("generate", identifier) as stored:
+                        stored_messages = stored["messages"]
                     # In ON/OFF/ON, the video from OFF turn 1 is in-flight only;
                     # only the first and third video turns are committed.
                     saved_turns = ([0, 2] if sequence == (True, False, True) else
                                    [0] if sequence in ((True, False), (True, True), (False, True)) else [])
                     expected = [digest for index in saved_turns for digest in requested_media[index]]
-                    persistent_hashes = media_observation(stored["messages"])["ordered_png_sha256"]
+                    persistent_hashes = media_observation(stored_messages)["ordered_png_sha256"]
                     self.assertEqual(persistent_hashes, expected)
                     matrix_result["persisted_video_turns"] = saved_turns
                     matrix_result["persistent_png_sha256"] = persistent_hashes
@@ -158,15 +161,16 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                 self.mode = "agent" if agent else "direct"
                 options = {"agent_config": self.agent_config(protocol)} if agent else {}
                 first = await self.node.execute(
-                    self.model, prompt="capture", video=tensor_video(), **options)
-                original = media_observation(json.loads(first[2])["entry"]["messages"])
+                    self.model, prompt="capture", video=tensor_video(),
+                    model_config={"video_config": video_settings()}, **options)
+                original = media_observation(session_transport.unpack(first[2])[0]["messages"])
                 before = len(self.requests)
                 second = await self.node.execute(
                     self.model, prompt="inherit without new source", session=first[2], **options)
                 self.assertGreaterEqual(len(self.requests), before + 1)
                 self.assertEqual(
                     original["ordered_png_sha256"],
-                    media_observation(json.loads(second[2])["entry"]["messages"])["ordered_png_sha256"],
+                    media_observation(session_transport.unpack(second[2])[0]["messages"])["ordered_png_sha256"],
                 )
                 # Every request in an Agent loop must use the same inherited bytes.
                 sent_hashes = [
@@ -177,31 +181,33 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                                     for hashes in sent_hashes))
 
     async def test_branch_chain_new_video_and_reference_order(self):
-        first = await self.node.execute(self.model, prompt="parent", video=tensor_video())
+        first = await self.node.execute(self.model, prompt="parent", video=tensor_video(),
+                                        model_config={"video_config": video_settings()})
         branch_a = await self.node.execute(self.model, prompt="branch A", session=first[2])
         branch_b = await self.node.execute(self.model, prompt="branch B", session=first[2])
-        a_hash = media_observation(json.loads(branch_a[2])["entry"]["messages"])
-        b_hash = media_observation(json.loads(branch_b[2])["entry"]["messages"])
+        a_hash = media_observation(session_transport.unpack(branch_a[2])[0]["messages"])
+        b_hash = media_observation(session_transport.unpack(branch_b[2])[0]["messages"])
         self.assertEqual(a_hash["ordered_png_sha256"], b_hash["ordered_png_sha256"])
         self.assertNotEqual(branch_a[2], branch_b[2])
         reference = np.full((1, 8, 12, 3), .5, dtype=np.float32)
         follow = await self.node.execute(
             self.model, prompt="new media", image=reference, video=tensor_video(),
-            session=branch_a[2])
+            session=branch_a[2], model_config={"video_config": video_settings()})
         content = self.requests[-1]["messages"][-1]["content"]
         urls = [p for p in content if p.get("type") == "image_url"]
-        self.assertEqual(len(urls), 4)
+        self.assertEqual(len(urls), 5)
         self.assertEqual(urls[0]["image_url"]["url"].split(",", 1)[0], "data:image/png;base64")
         self.assertEqual(
-            media_observation(json.loads(follow[2])["entry"]["messages"])["ordered_png_sha256"][-4:],
+            media_observation(session_transport.unpack(follow[2])[0]["messages"])["ordered_png_sha256"][-4:],
             media_observation(self.requests[-1]["messages"])["ordered_png_sha256"][-4:],
         )
 
     async def test_authenticated_envelope_tampering_restart_and_limits(self):
-        first = await self.node.execute(self.model, prompt="video", video=tensor_video())
+        first = await self.node.execute(self.model, prompt="video", video=tensor_video(),
+                                        model_config={"video_config": video_settings()})
         raw = first[2]
         packed_messages = session_transport.unpack(raw)[0]["messages"]
-        self.assertEqual(len(image_parts(packed_messages)), 3)
+        self.assertEqual(len(image_parts(packed_messages)), 4)
         for mutate in (
             lambda obj: obj.update(version=999),
             lambda obj: obj["entry"].update(extra="tampered"),
@@ -222,7 +228,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
         with patch.object(session_transport, "_KEY", b"different-process-key"):
             with self.assertRaisesRegex(ValueError, "server restarted"):
                 await self.node.execute(self.model, session=raw)
-        with patch.object(memory, "MAX_SESSION_BYTES", 64):
+        with patch("core.session_media.media_resources.available_memory", return_value=1):
             with self.assertRaises(ValueError):
                 session_transport.unpack(raw)
         child = subprocess.run(
@@ -240,24 +246,27 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                 patch.object(memory, "session_directory", return_value=Path(directory)):
             source = tensor_video()
             first = await self.node.execute(
-                self.model, prompt="persist", video=source, memory=True)
+                self.model, prompt="persist", video=source, memory=True,
+                model_config={"video_config": video_settings()})
             # The session contains canonical image parts, not a reference to source.
             del source
             reopened = await self.node.execute(
                 self.model, prompt="reopen", memory=True, session=first[2])
-            stored = json.loads(memory._session_path(
-                "generate", json.loads(first[2])["provenance"]["identifier"]
-            ).read_text(encoding="utf-8"))
+            identifier = json.loads(first[2])["provenance"]["identifier"]
+            async with memory.conversation("generate", identifier) as stored:
+                stored_messages = stored["messages"]
             self.assertEqual(
-                media_observation(stored["messages"])["ordered_png_sha256"],
-                media_observation(json.loads(reopened[2])["entry"]["messages"])["ordered_png_sha256"],
+                media_observation(stored_messages)["ordered_png_sha256"],
+                media_observation(session_transport.unpack(reopened[2])[0]["messages"])["ordered_png_sha256"],
             )
             path = memory._session_path("generate", json.loads(first[2])["provenance"]["identifier"])
             before = path.read_bytes()
-            with patch.object(memory, "MAX_SESSION_BYTES", len(before) + 8):
-                with self.assertRaises(ValueError):
+            with patch.object(memory.shutil, "disk_usage") as disk_usage:
+                disk_usage.return_value.free = 1
+                with self.assertRaisesRegex(ValueError, "disk space"):
                     await self.node.execute(self.model, prompt="large", video=tensor_video(),
-                                            memory=True, session=reopened[2])
+                                            memory=True, session=reopened[2],
+                                            model_config={"video_config": video_settings()})
             self.assertEqual(path.read_bytes(), before)
 
     async def test_persistent_file_video_reopens_after_source_deletion(self):
@@ -267,9 +276,9 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
             source_path.write_bytes(video_bytes())
             first = await self.node.execute(
                 self.model, prompt="file persistence", video=VideoFromFile(str(source_path)),
-                memory=True)
+                memory=True, model_config={"video_config": video_settings()})
             expected = media_observation(
-                json.loads(first[2])["entry"]["messages"])["ordered_png_sha256"]
+                session_transport.unpack(first[2])[0]["messages"])["ordered_png_sha256"]
             source_path.unlink()
             with patch.object(video, "prepare_video", side_effect=AssertionError("historical preparation")), \
                     patch.object(video, "_open", side_effect=AssertionError("historical decoder")), \
@@ -278,15 +287,17 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                     self.model, prompt="continue after source deletion", memory=True,
                     session=first[2])
             actual = media_observation(
-                json.loads(later[2])["entry"]["messages"])["ordered_png_sha256"]
+                session_transport.unpack(later[2])[0]["messages"])["ordered_png_sha256"]
             self.assertEqual(actual, expected)
             identifier = json.loads(first[2])["provenance"]["identifier"]
             script = (
-                "import json,sys; from pathlib import Path; from core import memory,session_transport; "
+                "import asyncio,json,sys; from pathlib import Path; from core import memory,session_transport; "
                 "from tests.video_session_helpers import media_observation; "
                 "directory,identifier=sys.argv[1:]; "
-                "memory.session_directory=lambda:Path(directory); "
-                "entry=json.loads(memory._session_path('generate',identifier).read_text()); "
+                "memory.session_directory=lambda:Path(directory)\n"
+                "async def load():\n"
+                " async with memory.conversation('generate',identifier) as entry: return entry\n"
+                "entry=asyncio.run(load()); "
                 "provenance={'persistent':True,'identifier':identifier,'revision':entry['_session_revision'],"
                 "'digest':memory.entry_digest(entry),'turns':[],'omitted':False}; "
                 "fresh=session_transport.pack(entry,provenance); "
@@ -307,11 +318,11 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                 self.requests.clear()
                 self.mode = "agent" if agent else "direct"
                 options = {"agent_config": self.agent_config(protocol)} if agent else {}
-                encoded_count = 3
+                encoded_count = 4
                 with patch.object(video, "_encode", wraps=video._encode) as png_encode:
                     first = await self.node.execute(
                         self.model, prompt="prepare actual encoded frames",
-                        video=tensor_video(), **options)
+                        video=tensor_video(), model_config={"video_config": video_settings()}, **options)
                 self.assertEqual(prepare.call_count, 1)
                 self.assertEqual(encode.call_count, 0)
                 self.assertEqual(png_encode.call_count, encoded_count)
@@ -329,7 +340,8 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                 self.metrics[f"{'agent' if agent else 'direct'}_inherited_png_encode_calls"] = 0
 
     async def test_inherited_media_obeys_reduced_image_and_request_limits(self):
-        first = await self.node.execute(self.model, prompt="source media", video=tensor_video())
+        first = await self.node.execute(self.model, prompt="source media", video=tensor_video(),
+                                        model_config={"video_config": video_settings()})
         count = len(self.requests)
         with patch.object(capabilities, "model_image_limit", return_value=2):
             with self.assertRaisesRegex(ValueError, "image limit|images"):
@@ -348,7 +360,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
             identifier = memory.new_session()
             first = await self.node.execute(
                 self.model, prompt="digest guarded", video=tensor_video(),
-                memory=True, sessions=identifier)
+                memory=True, sessions=identifier, model_config={"video_config": video_settings()})
             path = memory._session_path("generate", identifier)
             before = path.read_bytes()
             disk = json.loads(before)
@@ -365,7 +377,8 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
             ids = [memory.new_session(), memory.new_session()]
             results = await asyncio.gather(*(
                 self.node.execute(self.model, prompt=f"independent-{index}",
-                                  video=tensor_video(), memory=True, sessions=item)
+                                  video=tensor_video(), memory=True, sessions=item,
+                                  model_config={"video_config": video_settings()})
                 for index, item in enumerate(ids)))
             self.assertEqual(len(results), 2)
             self.assertTrue(all(memory._session_path("generate", item).exists() for item in ids))
@@ -376,7 +389,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
             identifier = memory.new_session()
             first = await self.node.execute(
                 self.model, prompt="persisted video", video=tensor_video(),
-                memory=True, sessions=identifier)
+                memory=True, sessions=identifier, model_config={"video_config": video_settings()})
             async with memory.conversation("generate", identifier) as stored:
                 stored["messages"].append({"role": "user", "content": "external edit"})
             request_count = len(self.requests)
@@ -395,7 +408,8 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                     {"role": "assistant", "content": "destination answer"},
                 ]
             temporary = await self.node.execute(
-                self.model, prompt="temporary with video", video=tensor_video())
+                self.model, prompt="temporary with video", video=tensor_video(),
+                model_config={"video_config": video_settings()})
             promoted = await self.node.execute(
                 self.model, prompt="promote", memory=True, sessions=target,
                 session=temporary[2])
@@ -404,7 +418,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
             users = [message["content"] for message in envelope["entry"]["messages"]
                      if message["role"] == "user" and isinstance(message["content"], str)]
             self.assertIn("destination", users)
-            self.assertEqual(len(image_parts(envelope["entry"]["messages"])), 3)
+            self.assertEqual(len(image_parts(envelope["entry"]["messages"])), 4)
 
     async def test_all_cross_mode_pairs_and_timestamp_disabled_order(self):
         for upstream_agent in (False, True):
@@ -413,6 +427,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                     first = await self.node.execute(
                         self.model, prompt="Observe without describing the answer.",
                         video=tensor_video(),
+                        model_config={"video_config": video_settings()},
                         agent_config=self.agent_config() if upstream_agent else None)
                     original, _ = session_transport.unpack(first[2])
                     with patch.object(video, "prepare_video", side_effect=AssertionError("reprepared")), \
@@ -423,10 +438,11 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(session_transport.unpack(second[2])[0]["messages"][:len(original["messages"])],
                                      original["messages"])
                     self.assertEqual(session_transport.unpack(first[2])[0], original)
-        labeled = await self.node.execute(self.model, video=tensor_video(), prompt="Observe.")
+        labeled = await self.node.execute(self.model, video=tensor_video(), prompt="Observe.",
+                                          model_config={"video_config": video_settings()})
         unlabeled = await self.node.execute(
             self.model, video=tensor_video(), prompt="Observe.",
-            model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), frame_timestamps=False)})
+            model_config={"video_config": video_settings(frame_timestamps=False)})
         first, second = (session_transport.unpack(r[2])[0]["messages"] for r in (labeled, unlabeled))
         self.assertEqual(media_observation(first)["ordered_png_sha256"],
                          media_observation(second)["ordered_png_sha256"])
@@ -436,7 +452,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
     async def test_actual_persistent_branch_revision_and_repeated_stale_execution(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(memory, "session_directory", return_value=Path(directory)):
-            shared_config = {"video_config": DEFAULT_SETTINGS.as_dict()}
+            shared_config = {"video_config": video_settings()}
             identity, ignored_local = memory.new_session(), memory.new_session()
             parent = await self.node.execute(
                 self.model, prompt="parent", video=tensor_video(), memory=True,
@@ -456,14 +472,15 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                         memory=True, model_config=shared_config)
                 self.assertEqual(path.read_bytes(), committed)
                 self.assertEqual(len(self.requests), requests)
-            self.assertEqual(shared_config, {"video_config": DEFAULT_SETTINGS.as_dict()})
+            self.assertEqual(shared_config, {"video_config": video_settings()})
 
     async def test_multiple_video_promotion_is_deduplicated_and_headless(self):
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(memory, "session_directory", return_value=Path(directory)):
-            first = await self.node.execute(self.model, prompt="first", video=tensor_video())
+            first = await self.node.execute(self.model, prompt="first", video=tensor_video(),
+                                            model_config={"video_config": video_settings()})
             second = await self.node.execute(self.model, prompt="second", video=tensor_video(count=8),
-                                             session=first[2])
+                                             session=first[2], model_config={"video_config": video_settings()})
             original = session_transport.unpack(second[2])[0]["messages"]
             target = memory.new_session()
             for prompt in ("promote once", "promote again"):
@@ -473,8 +490,8 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(actual[:len(original)], original)
                 self.assertEqual(media_observation(actual)["ordered_png_sha256"],
                                  media_observation(original)["ordered_png_sha256"])
-            saved = json.loads(memory._session_path("generate", target).read_text(encoding="utf-8"))
-            self.assertEqual(saved["messages"], actual)
+            async with memory.conversation("generate", target) as saved:
+                self.assertEqual(saved["messages"], actual)
             headless = await self.node.execute(self.model, prompt="headless", memory=True, session=second[2])
             entry, provenance = session_transport.unpack(headless[2])
             memory.parse_session(provenance["identifier"])

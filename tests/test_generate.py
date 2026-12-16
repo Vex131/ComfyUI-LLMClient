@@ -8,7 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
 
-from providers import client, memory
+from providers import client
+
+from core import memory
 from core.agent import engine, policy
 from tests.test_timeouts import load_nodes
 
@@ -132,8 +134,8 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(session_transport, "_KEY", b"another process"):
                 with self.assertRaisesRegex(ValueError, "server restarted"):
                     await self.node.execute(self.model, session=root[2])
-            with patch.object(memory, "MAX_SESSION_BYTES", 16):
-                with self.assertRaisesRegex(ValueError, "128 MiB"):
+            with patch("core.session_media.media_resources.available_memory", return_value=1):
+                with self.assertRaisesRegex(ValueError, "resource exhaustion"):
                     await self.node.execute(self.model, session=root[2])
             self.assertEqual(run.await_count, 1)
 
@@ -143,10 +145,10 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             return ("ok", "", "", "")
         with tempfile.TemporaryDirectory() as temp, \
              patch.object(memory, "session_directory", return_value=Path(temp)), \
-             patch.object(memory, "MAX_SESSION_BYTES", 1024), \
+             patch("core.session_media.media_resources.available_memory", return_value=2048), \
              patch.object(self.nodes["chat"], "run", side_effect=fake_run):
             identifier = memory.new_session()
-            with self.assertRaisesRegex(ValueError, "128 MiB"):
+            with self.assertRaisesRegex(ValueError, "resource exhaustion"):
                 await self.node.execute(self.model, memory=True, sessions=identifier)
             self.assertFalse(memory._session_path("generate", identifier).exists())
 

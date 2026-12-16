@@ -7,7 +7,9 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import client, context
+from providers import client
+
+from core import context
 
 
 class NativeCountTests(unittest.IsolatedAsyncioTestCase):
@@ -67,6 +69,24 @@ class NativeCountTests(unittest.IsolatedAsyncioTestCase):
             {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}}]}])
         self.assertEqual((await client.count_chat(self.session, self.base, "key", image))["tokens"], 42)
         self.assertEqual(len(self.requests), 3)
+
+    async def test_llama_multimodal_tools_and_schema_are_counted_as_sent(self):
+        await client.probe(self.session, self.base, "key")
+        payload = {
+            "model": "m",
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text": "inspect"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AA=="}},
+            ]}],
+            "tools": [{"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}],
+            "tool_choice": "auto",
+            "response_format": {"type": "json_schema", "json_schema": {"name": "result", "schema": {"type": "object"}}},
+            "max_tokens": 25,
+        }
+        result = await client.count_chat(self.session, self.base, "key", payload)
+        self.assertTrue(result["authoritative"])
+        self.assertTrue(result["equivalent"])
+        self.assertEqual(self.requests[-1][0], payload)
 
     async def test_modern_llama_props_enable_count_with_per_slot_context(self):
         self.props_result = {"default_generation_settings": {"n_ctx": 2048, "params": {}},

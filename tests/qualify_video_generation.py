@@ -121,9 +121,9 @@ async def qualify():
             "vfr": (VideoFromFile(io.BytesIO(video_bytes(pts=(4, 5, 8, 10), pattern=True))), None, {}),
             "reference_and_video": (file, np.ones((1, 10, 14, 3), dtype=np.float32), {}),
             "longer_uniform": (VideoFromFile(io.BytesIO(video_bytes(
-                pts=tuple(range(90)), rate=1, pattern=True))), None, {"max_frames": 8}),
-            "visual_shapes": (VideoFromFile(str(shape_path)), None, {"max_frames": 6}),
-            "visual_shapes_longer": (VideoFromFile(str(shape_longer_path)), None, {"max_frames": 8}),
+                pts=tuple(range(90)), rate=1, pattern=True))), None, {"sampling": "uniform_count", "target_frames": 8}),
+            "visual_shapes": (VideoFromFile(str(shape_path)), None, {"sampling": "uniform_count", "target_frames": 6}),
+            "visual_shapes_longer": (VideoFromFile(str(shape_longer_path)), None, {"sampling": "uniform_count", "target_frames": 8}),
         }
         async with TestServer(app) as server:
             model = {"base_url": str(server.make_url("/v1")), "model": "local-synthetic-vision"}

@@ -1,20 +1,12 @@
-"""Bounded, deterministic ComfyUI BHWC image encoding shared by Chat and Agent."""
+"""Bounded, deterministic ComfyUI BHWC image encoding used by Generate."""
 
 import base64
 from io import BytesIO
 
 import numpy as np
 from PIL import Image
+from .media_resources import check_allocation, check_payload
 
-MAX_IMAGES = 32
-MAX_REQUEST_BYTES = 128 * 1024 * 1024
-
-
-def _integer(settings, name, default, low, high):
-    value = settings.get(name, default)
-    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
-        raise ValueError("{} must be an integer from {} to {}.".format(name, low, high))
-    return value
 
 
 def encode_batch(image, settings=None, interrupt=None):
@@ -24,8 +16,6 @@ def encode_batch(image, settings=None, interrupt=None):
     supported. PNG preserves the previous uint8 truncation semantics.
     """
     settings = settings or {}
-    limit = _integer(settings, "max_images", MAX_IMAGES, 1, MAX_IMAGES)
-    edge = _integer(settings, "image_max_size", 0, 0, 16384)
     labels = settings.get("image_labels", True)
     if not isinstance(labels, bool):
         raise ValueError("image_labels must be a boolean.")
@@ -35,10 +25,9 @@ def encode_batch(image, settings=None, interrupt=None):
     count, height, width, channels = map(int, shape)
     if count < 1 or height < 1 or width < 1:
         raise ValueError("IMAGE batch and spatial dimensions must be nonempty.")
-    if count > limit:
-        raise ValueError("IMAGE batch contains {} images; max_images allows {}.".format(count, limit))
     if channels not in (1, 3, 4):
         raise ValueError("IMAGE supports 1, 3 or 4 channels; got {}.".format(channels))
+    check_allocation(width * height * channels * 4, "individual image conversion", copies=3)
     dtype = getattr(image, "dtype", None)
     if dtype is None or not (
             getattr(dtype, "is_floating_point", False) or getattr(dtype, "kind", None) == "f"):
@@ -59,18 +48,12 @@ def encode_batch(image, settings=None, interrupt=None):
             raise ValueError("Image {} values must be in [0, 1].".format(index + 1))
         array = (array * 255.0).astype("uint8")
         picture = Image.fromarray(array[:, :, 0] if channels == 1 else array)
-        if edge and max(picture.size) > edge:
-            ratio = edge / max(picture.size)
-            picture = picture.resize((max(1, round(width * ratio)), max(1, round(height * ratio))),
-                                     Image.Resampling.LANCZOS)
         buffer = BytesIO()
         picture.save(buffer, format="PNG")
         encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
         size = len(encoded)
         total += size
-        if total > MAX_REQUEST_BYTES:
-            raise ValueError("Encoded image payload exceeds the {}-byte request transport limit; reduce image count or resize images upstream.".format(
-                MAX_REQUEST_BYTES))
+        check_payload(total, "encoded image payload")
         if labels and count > 1:
             parts.append({"type": "text", "text": "Image {}".format(index + 1)})
         parts.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}})
@@ -85,7 +68,9 @@ def encode_batch(image, settings=None, interrupt=None):
 def user_content(prompt, image, settings, vision, models, model_id, interrupt=None):
     if image is None:
         return prompt, []
-    if vision in ("disable", "no"):
+    if vision not in ("auto", "enabled", "disable"):
+        raise ValueError("Unknown vision override; use current vision settings.")
+    if vision == "disable":
         raise ValueError("Vision override is set to 'disable' but an image is connected.")
     model = next((entry for entry in models if entry.get("id") == model_id), {})
     if vision == "auto" and model.get("vision") is False:

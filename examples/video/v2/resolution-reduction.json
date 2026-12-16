@@ -1,0 +1,1132 @@
+{
+  "revision": 0,
+  "last_node_id": 8,
+  "last_link_id": 9,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LLMProvider",
+      "pos": [
+        30,
+        100
+      ],
+      "size": [
+        270,
+        130
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "base_url",
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "links": [
+            1,
+            7
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMProvider"
+      },
+      "widgets_values": [
+        "http://127.0.0.1:8080/v1",
+        "SELECT_LOCAL_VISION_MODEL",
+        "Test Connection",
+        "Manage API Keys"
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "SELECT_LOCAL_VISION_MODEL",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadVideo",
+      "pos": [
+        30,
+        340
+      ],
+      "size": [
+        282.798828125,
+        82
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "file",
+          "name": "file",
+          "type": "COMBO",
+          "widget": {
+            "name": "file"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "choose file to upload",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VIDEO",
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            2,
+            9
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.45.6",
+        "Node name for S&R": "LoadVideo"
+      },
+      "widgets_values": [
+        "SELECT_INPUT_VIDEO"
+      ],
+      "widgets_values_named": {
+        "file": "SELECT_INPUT_VIDEO",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 3,
+      "type": "LLMGenerate",
+      "pos": [
+        590,
+        100
+      ],
+      "size": [
+        400,
+        636
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "link": 1
+        },
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "shape": 7,
+          "type": "LLM_MODEL_CONFIG",
+          "link": 6
+        },
+        {
+          "localized_name": "agent_config",
+          "name": "agent_config",
+          "shape": 7,
+          "type": "LLM_AGENT_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "context_management",
+          "name": "context_management",
+          "shape": 7,
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "files",
+          "name": "files",
+          "shape": 7,
+          "type": "LLM_DOCUMENTS",
+          "link": null
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "debug",
+          "name": "debug",
+          "shape": 7,
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "video",
+          "name": "video",
+          "shape": 7,
+          "type": "VIDEO",
+          "link": 2
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reasoning_effort",
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "widget": {
+            "name": "reasoning_effort"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "image_labels",
+          "name": "image_labels",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "image_labels"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "output_format",
+          "name": "output_format",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_schema",
+          "name": "json_schema",
+          "type": "STRING",
+          "widget": {
+            "name": "json_schema"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_enforcement",
+          "name": "json_enforcement",
+          "type": "COMBO",
+          "widget": {
+            "name": "json_enforcement"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_retries",
+          "name": "json_retries",
+          "type": "INT",
+          "widget": {
+            "name": "json_retries"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory",
+          "name": "memory",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "memory"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sessions",
+          "name": "sessions",
+          "type": "STRING",
+          "widget": {
+            "name": "sessions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "live_stats",
+          "name": "live_stats",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "STRING",
+          "links": [
+            3
+          ]
+        },
+        {
+          "localized_name": "reasoning",
+          "name": "reasoning",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "stats",
+          "name": "stats",
+          "type": "STRING",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMGenerate"
+      },
+      "widgets_values": [
+        "",
+        "Describe the visually observed changes chronologically. Use actual sampled timestamps and do not infer events between unobserved frames.",
+        "default",
+        -1,
+        "randomize",
+        true,
+        "text",
+        "",
+        "auto",
+        1,
+        false,
+        "",
+        true
+      ],
+      "widgets_values_named": {
+        "system_prompt": "",
+        "prompt": "Describe the visually observed changes chronologically. Use actual sampled timestamps and do not infer events between unobserved frames.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "live_stats": true
+      }
+    },
+    {
+      "id": 4,
+      "type": "LLMTextPreview",
+      "pos": [
+        1100,
+        100
+      ],
+      "size": [
+        300,
+        200
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "link": 3
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMTextPreview"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 5,
+      "type": "LLMTextPreview",
+      "pos": [
+        1100,
+        390
+      ],
+      "size": [
+        300,
+        200
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMTextPreview"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {}
+    },
+    {
+      "id": 6,
+      "type": "LLMVideoConfig",
+      "pos": [
+        20,
+        610
+      ],
+      "size": [
+        270,
+        226
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "mode",
+          "name": "mode",
+          "type": "COMBO",
+          "widget": {
+            "name": "mode"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampling",
+          "name": "sampling",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampling"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sample_fps",
+          "name": "sample_fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "sample_fps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "interval_seconds",
+          "name": "interval_seconds",
+          "type": "FLOAT",
+          "widget": {
+            "name": "interval_seconds"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "target_frames",
+          "name": "target_frames",
+          "type": "INT",
+          "widget": {
+            "name": "target_frames"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "minimum_fps",
+          "name": "minimum_fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "minimum_fps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "maximum_fps",
+          "name": "maximum_fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "maximum_fps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scene_sensitivity",
+          "name": "scene_sensitivity",
+          "type": "FLOAT",
+          "widget": {
+            "name": "scene_sensitivity"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "motion_sensitivity",
+          "name": "motion_sensitivity",
+          "type": "FLOAT",
+          "widget": {
+            "name": "motion_sensitivity"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "remove_duplicates",
+          "name": "remove_duplicates",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "remove_duplicates"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "context_overflow",
+          "name": "context_overflow",
+          "type": "COMBO",
+          "widget": {
+            "name": "context_overflow"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "max_resolution",
+          "name": "max_resolution",
+          "type": "INT",
+          "widget": {
+            "name": "max_resolution"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "min_resolution",
+          "name": "min_resolution",
+          "type": "INT",
+          "widget": {
+            "name": "min_resolution"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "start_time",
+          "name": "start_time",
+          "type": "FLOAT",
+          "widget": {
+            "name": "start_time"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "end_time",
+          "name": "end_time",
+          "type": "FLOAT",
+          "widget": {
+            "name": "end_time"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frame_timestamps",
+          "name": "frame_timestamps",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "frame_timestamps"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "video_config",
+          "name": "video_config",
+          "type": "LLM_VIDEO_CONFIG",
+          "links": [
+            5
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMVideoConfig"
+      },
+      "widgets_values": [
+        "auto",
+        "all_frames",
+        2.0,
+        5.0,
+        128,
+        0.1,
+        2.0,
+        0.5,
+        0.5,
+        false,
+        "reduce_resolution",
+        768,
+        256,
+        0.0,
+        -1.0,
+        true
+      ],
+      "widgets_values_named": {
+        "mode": "auto",
+        "sampling": "all_frames",
+        "sample_fps": 2.0,
+        "interval_seconds": 5.0,
+        "target_frames": 128,
+        "minimum_fps": 0.1,
+        "maximum_fps": 2.0,
+        "scene_sensitivity": 0.5,
+        "motion_sensitivity": 0.5,
+        "remove_duplicates": false,
+        "context_overflow": "reduce_resolution",
+        "max_resolution": 768,
+        "min_resolution": 256,
+        "start_time": 0.0,
+        "end_time": -1.0,
+        "frame_timestamps": true
+      }
+    },
+    {
+      "id": 7,
+      "type": "LLMModelConfig",
+      "pos": [
+        320,
+        780
+      ],
+      "size": [
+        273.072265625,
+        154
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "video_config",
+          "name": "video_config",
+          "shape": 7,
+          "type": "LLM_VIDEO_CONFIG",
+          "link": 5
+        },
+        {
+          "localized_name": "temperature",
+          "name": "temperature",
+          "type": "FLOAT",
+          "widget": {
+            "name": "temperature"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "top_p",
+          "name": "top_p",
+          "type": "FLOAT",
+          "widget": {
+            "name": "top_p"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "top_k",
+          "name": "top_k",
+          "type": "INT",
+          "widget": {
+            "name": "top_k"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "timeout",
+          "name": "timeout_seconds",
+          "type": "INT",
+          "widget": {
+            "name": "timeout_seconds"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "max_output_tokens",
+          "name": "max_output_tokens",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "max_output_tokens"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "type": "LLM_MODEL_CONFIG",
+          "links": [
+            6,
+            8
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMModelConfig"
+      },
+      "widgets_values": [
+        -1,
+        -1,
+        -1,
+        -1,
+        300
+      ],
+      "widgets_values_named": {
+        "temperature": -1,
+        "top_p": -1,
+        "top_k": -1,
+        "max_output_tokens": -1,
+        "timeout_seconds": 300
+      }
+    },
+    {
+      "id": 8,
+      "type": "LLMGenerate",
+      "pos": [
+        1650,
+        100
+      ],
+      "size": [
+        400,
+        636
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "LLM_PROVIDER",
+          "link": 7
+        },
+        {
+          "localized_name": "model_config",
+          "name": "model_config",
+          "shape": 7,
+          "type": "LLM_MODEL_CONFIG",
+          "link": 8
+        },
+        {
+          "localized_name": "agent_config",
+          "name": "agent_config",
+          "shape": 7,
+          "type": "LLM_AGENT_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "context_management",
+          "name": "context_management",
+          "shape": 7,
+          "type": "LLM_CONTEXT_MANAGEMENT",
+          "link": null
+        },
+        {
+          "localized_name": "image",
+          "name": "image",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "files",
+          "name": "files",
+          "shape": 7,
+          "type": "LLM_DOCUMENTS",
+          "link": null
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt_input",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "debug",
+          "name": "debug",
+          "shape": 7,
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "localized_name": "video",
+          "name": "video",
+          "shape": 7,
+          "type": "VIDEO",
+          "link": 9
+        },
+        {
+          "localized_name": "system_prompt",
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "reasoning_effort",
+          "name": "reasoning_effort",
+          "type": "STRING",
+          "widget": {
+            "name": "reasoning_effort"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "image_labels",
+          "name": "image_labels",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "image_labels"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "output_format",
+          "name": "output_format",
+          "type": "COMBO",
+          "widget": {
+            "name": "output_format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_schema",
+          "name": "json_schema",
+          "type": "STRING",
+          "widget": {
+            "name": "json_schema"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_enforcement",
+          "name": "json_enforcement",
+          "type": "COMBO",
+          "widget": {
+            "name": "json_enforcement"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "json_retries",
+          "name": "json_retries",
+          "type": "INT",
+          "widget": {
+            "name": "json_retries"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory",
+          "name": "memory",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "memory"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sessions",
+          "name": "sessions",
+          "type": "STRING",
+          "widget": {
+            "name": "sessions"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "live_stats",
+          "name": "live_stats",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "output",
+          "name": "output",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "reasoning",
+          "name": "reasoning",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "session",
+          "name": "session",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "stats",
+          "name": "stats",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfyui-llmclient",
+        "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
+        "Node name for S&R": "LLMGenerate"
+      },
+      "widgets_values": [
+        "",
+        "Compare your observed sampled frames, not unobserved events.",
+        "default",
+        -1,
+        "randomize",
+        true,
+        "text",
+        "",
+        "auto",
+        1,
+        false,
+        "",
+        true
+      ],
+      "widgets_values_named": {
+        "system_prompt": "",
+        "prompt": "Compare your observed sampled frames, not unobserved events.",
+        "reasoning_effort": "default",
+        "seed": -1,
+        "control_after_generate": "randomize",
+        "image_labels": true,
+        "output_format": "text",
+        "json_schema": "",
+        "json_enforcement": "auto",
+        "json_retries": 1,
+        "memory": false,
+        "sessions": "",
+        "live_stats": true
+      }
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      3,
+      0,
+      "LLM_PROVIDER"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      10,
+      "VIDEO"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "STRING"
+    ],
+    [
+      4,
+      3,
+      3,
+      5,
+      0,
+      "STRING"
+    ],
+    [
+      5,
+      6,
+      0,
+      7,
+      0,
+      "LLM_VIDEO_CONFIG"
+    ],
+    [
+      6,
+      7,
+      0,
+      3,
+      1,
+      "LLM_MODEL_CONFIG"
+    ],
+    [
+      7,
+      1,
+      0,
+      8,
+      0,
+      "LLM_PROVIDER"
+    ],
+    [
+      8,
+      7,
+      0,
+      8,
+      1,
+      "LLM_MODEL_CONFIG"
+    ],
+    [
+      9,
+      2,
+      0,
+      8,
+      10,
+      "VIDEO"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.9,
+      "offset": [
+        180,
+        60
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -143,7 +143,7 @@ async def qualify(host="http://127.0.0.1:8189"):
             nonce = uuid.uuid4().hex
             graph = {
                 "v": {"class_type": "LoadVideo", "inputs": {"file": asset_names[frames]}},
-                "cfg": {"class_type": "LLMVideoConfig", "inputs": dict(DEFAULT_SETTINGS.as_dict(), max_frames=frames)},
+                "cfg": {"class_type": "LLMVideoConfig", "inputs": dict(DEFAULT_SETTINGS.as_dict(), sampling="uniform_count", target_frames=frames)},
                 "mc": {"class_type": "LLMModelConfig", "inputs": {
                     "temperature": -1.0, "top_p": -1.0, "top_k": -1,
                     "max_output_tokens": 256, "timeout_seconds": 600, "video_config": ["cfg", 0]}},
@@ -261,7 +261,7 @@ async def qualify(host="http://127.0.0.1:8189"):
             asset_names["reverse"] = name
             for count in (6, 24):
                 prepared = prepare_video(VideoFromFile(str(HOST_ROOT / "input" / asset_names[count])),
-                                         dict(DEFAULT_SETTINGS.as_dict(), max_frames=count))
+                                         dict(DEFAULT_SETTINGS.as_dict(), sampling="uniform_count", target_frames=count))
                 # Native baseline nonce appears before all reusable media, equal length to chain nonce.
                 parts, _ = content("Qualification " + uuid.uuid4().hex + "\n" + ACK, [], prepared)
                 messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": parts}]

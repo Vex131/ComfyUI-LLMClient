@@ -79,7 +79,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                          ["COMPARE", "Image 1", "Image 2", "Image 3"] * batches)
         for i, part in enumerate(attached):
             picture = Image.open(io.BytesIO(base64.b64decode(part["image_url"]["url"].split(",")[1])))
-            self.assertEqual(picture.size, (10, 5))
+            self.assertEqual(picture.size, (40, 20))
             self.assertEqual(picture.getpixel((0, 0))[0], (0, 127, 255)[i % 3])
         self.assertNotIn("base64", str(body["messages"][0]) if body["messages"][0]["role"] == "system" else "")
 
@@ -108,7 +108,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             for _ in range(2):
                 await self.nodes["chat"].LLMChat.execute(
                     self.model, "system", "COMPARE", image=self.batch, vision="enabled",
-                    model_config={"image_max_size": 10}, memory=True, sessions=identifier,
+                    model_config={}, memory=True, sessions=identifier,
                     files={"file_path": "synthetic.txt"})
             self.verify(self.requests[0])
             self.verify(self.requests[1], 2)
@@ -126,7 +126,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     self.requests.clear()
                     await self.nodes["agent"].LLMAgent.execute(
                         self.model, "COMPARE", image=self.batch, vision="enabled",
-                        model_config={"image_max_size": 10},
+                        model_config={},
                         agent_config={"assets_tool": False, "web_tool": False, "inspect_workflow_tool": True,
                                       "tool_registration": strategy, "tool_mode": mode})
                     self.assertEqual(len(self.requests), 2)
@@ -139,7 +139,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "images"):
             await self.nodes["chat"].LLMChat.execute(
                 self.model, "", "COMPARE", image=self.batch, vision="enabled",
-                model_config={"image_max_size": 10})
+                model_config={})
         self.assertEqual(len(self.requests), 1)
         self.verify(self.requests[0])
 
@@ -149,7 +149,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                               {"role": "assistant", "content": "historical answer " * 100}]}
         with patch.object(documents, "extract_documents", return_value=[("x", [("", "FILE_EVIDENCE")])]):
             await self.nodes["chat"].LLMChat._execute(
-                self.model, "system", "COMPARE", self.batch, {"image_max_size": 10},
+                self.model, "system", "COMPARE", self.batch, {},
                 "enabled", "medium", -1, entry,
                 {"enabled": True, "keep_recent_tokens": 10}, files={"file_path": "x"})
         self.assertEqual(len(self.requests), 3)
@@ -166,8 +166,9 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 entry["messages"].append({"role": "user", "content": "old"})
             path = memory._session_path("chat", identifier)
             before = path.read_bytes()
-            with patch.object(memory, "MAX_SESSION_BYTES", len(before) + 1):
-                with self.assertRaisesRegex(ValueError, "storage safety"):
+            with patch("core.memory.shutil.disk_usage") as usage:
+                usage.return_value.free = 1
+                with self.assertRaisesRegex(ValueError, "disk space"):
                     async with memory.conversation("chat", identifier) as entry:
                         entry["messages"].append({"role": "user", "content": "new" * 100})
             self.assertEqual(path.read_bytes(), before)
@@ -182,7 +183,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         async with TestServer(app) as server, aiohttp.ClientSession() as session:
             base = str(server.make_url("/v1"))
             key = client._instance_key(base, "")
-            content, _ = images.user_content("COMPARE", self.batch, {"image_max_size": 10},
+            content, _ = images.user_content("COMPARE", self.batch, {},
                                              "enabled", [], "m")
             payload = {"model": "m", "messages": [{"role": "user", "content": content}]}
             try:

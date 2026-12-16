@@ -1,3 +1,4 @@
+from tests import tool_dispatch_fixture
 import asyncio
 import json
 import unittest
@@ -7,7 +8,9 @@ import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from providers import agent, webfetch
+from core.agent import engine as agent
+
+from services import webfetch
 
 
 async def _with_server(app, coro):
@@ -46,7 +49,7 @@ class ChatTurnTests(unittest.TestCase):
             async def dispatch(*args):
                 return "result"
             with patch.object(agent, "chat_turn", side_effect=calls):
-                result = await agent.run_loop(None, "", "", "m", messages, max_iterations=1,
+                result = await tool_dispatch_fixture.run_loop(None, "", "", "m", messages, max_iterations=1,
                     registered_tools=agent.tool_schemas(["visible"]), dispatcher=dispatch, tool_mode="native")
             self.assertEqual(result["final"], "done")
             self.assertNotIn("Iteration budget exhausted", json.dumps(result["messages"]))
@@ -74,7 +77,7 @@ class ChatTurnTests(unittest.TestCase):
             messages = [{"role": "system", "content": "long"},
                         {"role": "user", "content": "question"}]
             with patch.object(agent, "chat_turn", side_effect=turn):
-                result = await agent.run_loop(None, "", "", "m", messages,
+                result = await tool_dispatch_fixture.run_loop(None, "", "", "m", messages,
                     registered_tools=agent.tool_schemas(["visible"]), dispatcher=dispatch,
                     tool_mode="native", recover_messages=recover)
             self.assertEqual(result["final"], "done")
@@ -82,6 +85,46 @@ class ChatTurnTests(unittest.TestCase):
             self.assertEqual(len(requests), 3)
             self.assertEqual(requests[1]["tools"], requests[2]["tools"])
             self.assertEqual(requests[2]["messages"][-1]["content"], "tool result")
+        asyncio.run(run())
+
+    def test_async_validation_overflow_recovers_without_replaying_tool(self):
+        from core.context import ContextBudgetError
+
+        async def run():
+            dispatched, validated, requests = [], [], []
+
+            async def dispatch(name, args, session):
+                dispatched.append(name)
+                return "tool result"
+
+            async def validate(payload):
+                validated.append(json.loads(json.dumps(payload)))
+                if len(validated) == 2:
+                    raise ContextBudgetError("counted overflow")
+
+            async def recover(messages, tools):
+                return [{"role": "system", "content": "short"}] + messages[1:]
+
+            async def turn(session, base, key, payload, **kwargs):
+                requests.append(payload)
+                if len(requests) == 1:
+                    return "", "", [{"id": "id", "name": "visible", "arguments": "{}"}]
+                return "done", "", []
+
+            messages = [{"role": "system", "content": "long"},
+                        {"role": "user", "content": "question"}]
+            with patch.object(agent, "chat_turn", side_effect=turn):
+                result = await tool_dispatch_fixture.run_loop(
+                    None, "", "", "m", messages, registered_tools=agent.tool_schemas(["visible"]),
+                    dispatcher=dispatch, tool_mode="native", recover_messages=recover,
+                    validate_request=validate)
+            self.assertEqual(result["final"], "done")
+            self.assertEqual(dispatched, ["visible"])
+            self.assertEqual(len(requests), 2)
+            self.assertEqual(len(validated), 3)
+            self.assertEqual(validated[-1]["messages"][-1]["content"], "tool result")
+            self.assertEqual(validated[-1]["tools"], validated[-2]["tools"])
+
         asyncio.run(run())
 
     def test_legacy_run_loop_enforces_registered_schema_surface(self):
@@ -94,7 +137,7 @@ class ChatTurnTests(unittest.TestCase):
             calls = [("", "", [{"id": "id", "name": "hidden", "arguments": "{}"}]),
                      ("done", "", [])]
             with patch.object(agent, "chat_turn", side_effect=calls):
-                result = await agent.run_loop(None, "", "", "m", messages,
+                result = await tool_dispatch_fixture.run_loop(None, "", "", "m", messages,
                                               tool_impls={"hidden": forbidden},
                                               registered_tools=agent.tool_schemas(["visible"]),
                                               tool_mode="native")
@@ -104,7 +147,7 @@ class ChatTurnTests(unittest.TestCase):
         asyncio.run(run())
 
     def test_stream_usage_recorded_for_agent(self):
-        from providers.stats import RunStats
+        from core.stats import RunStats
 
         async def handler(request):
             body = await request.json()
@@ -215,11 +258,11 @@ class RunLoopTests(unittest.TestCase):
             seen.append(args)
             return "x" * (agent.MAX_TOOL_RESULT + 1)
 
-        invalid = asyncio.run(agent._call_tool(
+        invalid = asyncio.run(tool_dispatch_fixture.call_tool(
             {"web_search": run}, "web_search", {"_invalid_json": True}, None))
         self.assertEqual(json.loads(invalid)["status"], "invalid_arguments")
         self.assertFalse(seen)
-        oversized = asyncio.run(agent._call_tool(
+        oversized = asyncio.run(tool_dispatch_fixture.call_tool(
             {"web_search": run}, "web_search", {"query": "q"}, None))
         self.assertEqual(json.loads(oversized)["status"], "resource_limit")
 
@@ -234,7 +277,7 @@ class RunLoopTests(unittest.TestCase):
             messages = [{"role": "system", "content": "base"},
                         {"role": "user", "content": "hello"}]
             for _ in range(2):
-                await agent.run_loop(session, base, "", "m", messages,
+                await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                      tool_impls={"echo": lambda a, s: "x"},
                                      tool_mode="json")
             return messages
@@ -274,7 +317,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "list loras"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"list_local_models": list_impl},
                                         max_iterations=4)
 
@@ -299,7 +342,7 @@ class RunLoopTests(unittest.TestCase):
             return delta_response([{"reasoning": "final thought"}, {"content": "done"}])
 
         async def run(session, base):
-            return await agent.run_loop(session, base, "", "m", [{"role": "user", "content": "list"}],
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", [{"role": "user", "content": "list"}],
                                         tool_impls={"list_local_models": lambda *_: "result"})
 
         result = asyncio.run(_with_server(self._tool_app(scripted), run))
@@ -322,7 +365,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "hi"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"echo": echo_impl},
                                         max_iterations=4)
 
@@ -340,7 +383,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "hi"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"web_fetch": None},
                                         tool_mode="json")
 
@@ -355,7 +398,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "hi"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"echo": lambda a, s: "x"},
                                         tool_mode="native")
 
@@ -371,7 +414,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "loop"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"loop": loop_impl},
                                         max_iterations=3)
 
@@ -385,7 +428,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "hi"}]
-            return await agent.run_loop(session, base, "sk", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "sk", "m", messages,
                                         tool_impls={"echo": lambda a, s: "x"},
                                         max_iterations=2)
 
@@ -408,7 +451,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "loop"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"loop": loop_impl},
                                         max_iterations=2)
 
@@ -434,7 +477,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "loop"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"loop": loop_impl},
                                         max_iterations=2)
 
@@ -466,7 +509,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "find triggers"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"web_search": search_impl, "web_fetch": fetch_impl},
                                         max_iterations=4)
 
@@ -487,7 +530,7 @@ class RunLoopTests(unittest.TestCase):
 
         async def run(session, base):
             messages = [{"role": "user", "content": "x"}]
-            return await agent.run_loop(session, base, "", "m", messages,
+            return await tool_dispatch_fixture.run_loop(session, base, "", "m", messages,
                                         tool_impls={"boom": boom_impl})
 
         result = asyncio.run(_with_server(self._tool_app(scripted), run))

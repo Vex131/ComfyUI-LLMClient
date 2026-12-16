@@ -358,7 +358,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_generate_layout": 4,
         "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [
@@ -511,11 +510,74 @@
           "link": null
         },
         {
-          "localized_name": "max_frames",
-          "name": "max_frames",
+          "localized_name": "interval_seconds",
+          "name": "interval_seconds",
+          "type": "FLOAT",
+          "widget": {
+            "name": "interval_seconds"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "target_frames",
+          "name": "target_frames",
           "type": "INT",
           "widget": {
-            "name": "max_frames"
+            "name": "target_frames"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "minimum_fps",
+          "name": "minimum_fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "minimum_fps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "maximum_fps",
+          "name": "maximum_fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "maximum_fps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scene_sensitivity",
+          "name": "scene_sensitivity",
+          "type": "FLOAT",
+          "widget": {
+            "name": "scene_sensitivity"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "motion_sensitivity",
+          "name": "motion_sensitivity",
+          "type": "FLOAT",
+          "widget": {
+            "name": "motion_sensitivity"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "remove_duplicates",
+          "name": "remove_duplicates",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "remove_duplicates"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "context_overflow",
+          "name": "context_overflow",
+          "type": "COMBO",
+          "widget": {
+            "name": "context_overflow"
           },
           "link": null
         },
@@ -525,6 +587,15 @@
           "type": "INT",
           "widget": {
             "name": "max_resolution"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "min_resolution",
+          "name": "min_resolution",
+          "type": "INT",
+          "widget": {
+            "name": "min_resolution"
           },
           "link": null
         },
@@ -573,20 +644,36 @@
       },
       "widgets_values": [
         "sampled_frames",
-        "uniform",
+        "fixed_fps",
         2,
-        16,
+        5.0,
+        128,
+        0.1,
+        2.0,
+        0.5,
+        0.5,
+        false,
+        "reduce_frames",
         384,
+        256,
         0,
         5,
         true
       ],
       "widgets_values_named": {
         "mode": "sampled_frames",
-        "sampling": "uniform",
+        "sampling": "fixed_fps",
         "sample_fps": 2,
-        "max_frames": 16,
+        "interval_seconds": 5.0,
+        "target_frames": 128,
+        "minimum_fps": 0.1,
+        "maximum_fps": 2.0,
+        "scene_sensitivity": 0.5,
+        "motion_sensitivity": 0.5,
+        "remove_duplicates": false,
+        "context_overflow": "reduce_frames",
         "max_resolution": 384,
+        "min_resolution": 256,
         "start_time": 0,
         "end_time": 5,
         "frame_timestamps": true
@@ -675,7 +762,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_model_config_layout": 6,
         "Node name for S&R": "LLMModelConfig"
       },
       "widgets_values": [
@@ -923,7 +1009,6 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "b49f2e3e522144a336c9ec8c4d8b2f2a562d84af",
-        "llmclient_generate_layout": 4,
         "Node name for S&R": "LLMGenerate"
       },
       "widgets_values": [

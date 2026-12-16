@@ -8,7 +8,7 @@ import secrets
 import time
 import uuid
 
-from . import memory, continuation, instructions
+from . import memory, continuation, instructions, session_media
 
 _KEY = secrets.token_bytes(32)
 _ENTRY_FIELDS = {
@@ -94,14 +94,17 @@ def _encoded(value):
 
 
 def pack(entry, provenance):
-    body = {"version": 1, "entry": snapshot(entry), "provenance": copy.deepcopy(provenance)}
+    entry, media = session_media.extract(snapshot(entry))
+    body = {"version": 2 if media else 1, "entry": entry, "provenance": copy.deepcopy(provenance)}
+    if media:
+        body["media"] = media
+    size = sum(len(chunk.encode("utf-8")) for chunk in
+               json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                                allow_nan=False).iterencode(body))
+    session_media.require_memory(size * 4)
     raw = _encoded(body)
-    if len(raw) > memory.MAX_SESSION_BYTES:
-        raise ValueError("Session exceeds the 128 MiB safety limit. Select a new session.")
     signature = hmac.new(_KEY, raw, hashlib.sha256).hexdigest().encode("ascii")
     encoded = raw[:-1] + b',"signature":"' + signature + b'"}'
-    if len(encoded) > memory.MAX_SESSION_BYTES:
-        raise ValueError("Session exceeds the 128 MiB safety limit. Select a new session.")
     return encoded.decode("utf-8")
 
 
@@ -121,16 +124,17 @@ def _constant(value):
 def unpack(value):
     if not isinstance(value, str):
         raise ValueError("Session input must be a session STRING.")
-    if len(value.encode("utf-8")) > memory.MAX_SESSION_BYTES:
-        raise ValueError("Session exceeds the 128 MiB safety limit. Select a new session.")
+    session_media.require_memory(len(value) * 4)
     try:
         body = json.loads(value, object_pairs_hook=_object, parse_constant=_constant)
     except (ValueError, RecursionError) as exc:
         raise ValueError("Invalid session JSON. Connect a Generate session output.") from exc
     if isinstance(body, list):
         raise ValueError("Legacy transcript arrays cannot be inherited. Connect a Generate session output.")
-    if (not isinstance(body, dict) or set(body) != {"version", "entry", "provenance", "signature"}
-            or type(body["version"]) is not int or body["version"] != 1):
+    if (not isinstance(body, dict) or type(body.get("version")) is not int
+            or body["version"] not in (1, 2)
+            or set(body) != ({"version", "entry", "provenance", "signature"}
+                             | ({"media"} if body["version"] == 2 else set()))):
         raise ValueError("Invalid session envelope. Connect a Generate session output.")
     signature = body.pop("signature")
     try:
@@ -142,6 +146,17 @@ def unpack(value):
         raise ValueError("Session authentication failed or the server restarted. Re-run the upstream Generate node.")
     entry, provenance = body["entry"], body["provenance"]
     try:
+        if body["version"] == 2:
+            media = body["media"]
+            refs = session_media.references(entry)
+            if not isinstance(media, dict) or set(media) != refs:
+                raise ValueError
+            for digest, data in media.items():
+                if (not isinstance(data, str) or not data.startswith("data:image/")
+                        or ";base64," not in data
+                        or hashlib.sha256(data.encode("utf-8")).hexdigest() != digest):
+                    raise ValueError
+            entry = session_media.restore(entry, media)
         _validate(entry, provenance)
     except (ValueError, TypeError, KeyError):
         raise ValueError("Invalid session envelope. Re-run the upstream Generate node.") from None

@@ -2,12 +2,14 @@ import asyncio
 import json
 import math
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from providers import memory
+from core import memory
 
 
 class MemoryTests(unittest.IsolatedAsyncioTestCase):
@@ -191,3 +193,74 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(path.with_suffix(".deleted").exists())
         self.assertEqual([item["id"] for item in memory.list_sessions("chat", self.session)],
                          [self.session])
+
+    async def test_media_restart_integrity_cleanup_and_revision(self):
+        url = "data:image/png;base64," + "abc" * 1000
+        part = {"type": "image_url", "image_url": {"url": url, "detail": "high"}}
+        async with memory.conversation("generate", self.session) as entry:
+            entry["_session_revision"] = "a" * 32
+            entry["messages"] = [{"role": "user", "content": [part, part,
+                {"type": "text", "text": "data:image/png;base64,ordinary text"}]}]
+            digest = memory.entry_digest(entry)
+        path = memory._session_path("generate", self.session)
+        directory = path.with_suffix(".media")
+        self.assertEqual(len(list(directory.iterdir())), 1)
+        self.assertNotIn(url, path.read_text(encoding="utf-8"))
+        self.assertEqual(len(memory.list_sessions("generate", self.session)), 1)
+        script = (
+            "import asyncio,sys; from pathlib import Path; from core import memory\n"
+            "memory.session_directory=lambda:Path(sys.argv[1])\n"
+            "async def check():\n"
+            " async with memory.conversation('generate',sys.argv[2],sys.argv[3],sys.argv[4]) as entry:\n"
+            "  assert entry['messages'][0]['content'][0]['image_url']['url'] == sys.argv[5]\n"
+            "asyncio.run(check())\n"
+        )
+        process = subprocess.run([sys.executable, "-c", script, self.tmp.name, self.session,
+                                  "a" * 32, digest, url], capture_output=True, text=True)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        async with memory.conversation("generate", self.session, "a" * 32, digest) as restored:
+            self.assertEqual(restored["messages"][0]["content"][0], part)
+            self.assertEqual(memory.entry_digest(restored), digest)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            async with memory.conversation("generate", self.session, "b" * 32):
+                pass
+        blob = next(directory.iterdir())
+        original = blob.read_bytes()
+        blob.write_bytes(b"corrupt")
+        with self.assertRaisesRegex(ValueError, "Corrupt"):
+            async with memory.conversation("generate", self.session):
+                pass
+        blob.write_bytes(original)
+        await memory.delete_session("generate", self.session, self.session)
+        self.assertFalse(directory.exists())
+
+    async def test_invalid_media_reference_cannot_traverse(self):
+        path = memory._session_path("chat", self.session)
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"created_at": 1, "_session_media_format": 1,
+            "messages": [{"role": "user", "content": [{"type": "image_url",
+                "image_url": {"url": {"sha256": "../../outside"}}}]}]}))
+        with self.assertRaisesRegex(ValueError, "Invalid session media reference"):
+            async with memory.conversation("chat", self.session):
+                pass
+
+    async def test_failed_media_commit_keeps_old_content_and_cleans_new_blob(self):
+        def message(char):
+            return {"role": "user", "content": [{"type": "image_url",
+                    "image_url": {"url": "data:image/png;base64," + char * 100}}]}
+        async with memory.conversation("chat", self.session) as entry:
+            entry["messages"].append(message("a"))
+        path = memory._session_path("chat", self.session)
+        before = path.read_bytes()
+        blobs = set(path.with_suffix(".media").iterdir())
+        replace = os.replace
+        def fail_commit(source, target):
+            if Path(target) == path:
+                raise OSError("commit failed")
+            return replace(source, target)
+        with patch.object(memory.os, "replace", side_effect=fail_commit):
+            with self.assertRaisesRegex(OSError, "commit failed"):
+                async with memory.conversation("chat", self.session) as entry:
+                    entry["messages"].append(message("b"))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(set(path.with_suffix(".media").iterdir()), blobs)

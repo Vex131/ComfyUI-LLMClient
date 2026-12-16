@@ -59,7 +59,7 @@ async def check(base):
                 "1": {"class_type": "CapabilityImages", "inputs": {"count": 3}},
                 "2": {"class_type": "LLMGenerate", "inputs": {
                     "model": model, "prompt": "CAPABILITY_BATCH", "system_prompt": "",
-                    "image": ["1", 0], "model_config": {"image_max_size": 10, "vision": "enabled"},
+                    "image": ["1", 0],
                     "seed": 7,
                     "output_format": "json", "json_schema": SCHEMA, "json_enforcement": "local"}},
                 "4": {"class_type": "LLMTypedPatternExtract", "inputs": {
@@ -105,7 +105,7 @@ async def check(base):
                     graph = copy.deepcopy(chat)
                     graph["2"] = {"class_type": "LLMGenerate", "inputs": {
                         "model": model, "prompt": "CAPABILITY_BATCH", "image": ["1", 0],
-                        "seed": 7, "model_config": {"image_max_size": 10, "vision": "enabled"},
+                        "seed": 7,
                         "agent_config": ["3", 0], "output_format": "json", "json_schema": SCHEMA,
                         "json_enforcement": "native", "json_retries": 0}}
                     graph["3"] = {"class_type": "LLMAgentConfig", "inputs": {

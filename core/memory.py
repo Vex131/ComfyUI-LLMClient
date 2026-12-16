@@ -4,6 +4,7 @@ import hashlib
 import math
 import os
 import re
+import shutil
 import tempfile
 import time
 import uuid
@@ -11,16 +12,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from filelock import AsyncFileLock
-from . import execution_events
+from . import execution_events, session_media
 
 _IDENTIFIER = re.compile(r"^[0-9a-f]{32}:[0-9a-f]{32}$")
-MAX_SESSION_BYTES = 128 * 1024 * 1024
 _NO_REVISION_CHECK = object()
 
 
 def _check_size(path):
-    if path.stat().st_size > MAX_SESSION_BYTES:
-        raise ValueError("Session exceeds the 128 MiB storage safety limit. Select a new session; existing content is unchanged.")
+    session_media.require_memory(path.stat().st_size * 3)
 
 
 def _valid_timestamp(value):
@@ -106,6 +105,7 @@ async def delete_session(kind, identifier, target):
             if new_marker:
                 marker.unlink(missing_ok=True)
             raise
+        session_media.cleanup(path)
 
 
 def fingerprint(memory=False, seed=-1):
@@ -121,6 +121,7 @@ async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, e
     path = _session_path(kind, identifier)
     path.parent.mkdir(parents=True, exist_ok=True)
     async with AsyncFileLock(str(path) + ".lock", timeout=300):
+        old_refs = set()
         if path.with_suffix(".deleted").exists():
             raise ValueError("This session was deleted. Select or create a different session.")
         if expected_revision is not _NO_REVISION_CHECK and not path.exists():
@@ -132,6 +133,13 @@ async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, e
                     entry = json.load(handle)
             if not isinstance(entry, dict) or not isinstance(entry.get("messages"), list):
                 raise ValueError("Session file is invalid: {}".format(path))
+            if "_session_media_format" in entry:
+                version = entry.pop("_session_media_format")
+                if type(version) is not int or version != 1:
+                    raise ValueError("Invalid session media format.")
+                refs = session_media.references(entry)
+                old_refs = refs
+                entry = session_media.restore(entry, session_media.read_media(path, refs))
             if not _valid_timestamp(entry.get("created_at")):
                 entry["created_at"] = path.stat().st_ctime
         else:
@@ -141,24 +149,35 @@ async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, e
         if expected_digest is not None and entry_digest(entry) != expected_digest:
             raise ValueError("This inherited session is stale. Re-run the upstream Generate node.")
         yield entry
-        # Stream the size calculation so an oversized image history is not copied
-        # into another complete in-memory JSON string before it is rejected.
-        size = 0
-        for chunk in json.JSONEncoder(ensure_ascii=False).iterencode(entry):
-            size += len(chunk.encode("utf-8"))
-            if size > MAX_SESSION_BYTES:
-                raise ValueError("Session would exceed the 128 MiB storage safety limit. Select a new session; existing content is unchanged.")
-        fd, temp_path = tempfile.mkstemp(prefix=".session-", suffix=".tmp", dir=path.parent)
+        if "_session_media_format" in entry:
+            raise ValueError("Reserved session media field.")
+        stored, media = session_media.extract(entry)
+        if media:
+            stored["_session_media_format"] = 1
+        committed = False
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                with execution_events.profile("memory_json_write_and_sync"):
-                    json.dump(entry, handle, ensure_ascii=False)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-            os.replace(temp_path, path)
+            session_media.write_media(path, media)
+            size = sum(len(chunk.encode("utf-8")) for chunk in json.JSONEncoder(ensure_ascii=False).iterencode(stored))
+            if size > shutil.disk_usage(path.parent).free:
+                raise ValueError("Insufficient disk space for session storage; existing content is unchanged.")
+            fd, temp_path = tempfile.mkstemp(prefix=".session-", suffix=".tmp", dir=path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    with execution_events.profile("memory_json_write_and_sync"):
+                        json.dump(stored, handle, ensure_ascii=False)
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                os.replace(temp_path, path)
+                committed = True
+            finally:
+                if os.path.exists(temp_path):
+                    os.unlink(temp_path)
         finally:
-            if os.path.exists(temp_path):
-                os.unlink(temp_path)
+            try:
+                session_media.cleanup(path, media if committed else old_refs)
+            except (OSError, ValueError):
+                # The entry is authoritative; retry orphan cleanup on a later commit.
+                pass
 
 
 @execution_events.profiled("memory_digest_and_history")

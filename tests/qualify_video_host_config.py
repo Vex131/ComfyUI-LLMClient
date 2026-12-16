@@ -47,14 +47,14 @@ def main():
         video = importlib.import_module(package.__name__ + ".nodes.video_config").LLMVideoConfig
         model = importlib.import_module(package.__name__ + ".nodes.config").LLMModelConfig
         v, m = video.define_schema(), model.define_schema()
-        assert len(v.inputs) == 8 and len(v.outputs) == 1
+        assert len(v.inputs) == 16 and len(v.outputs) == 1
         assert v.outputs[0].io_type == "LLM_VIDEO_CONFIG"
         assert m.inputs[-1].id == "video_config" and m.inputs[-1].optional
         assert m.inputs[-1].io_type == v.outputs[0].io_type
         original = video.execute().result[0]
         left, right = (model.execute(video_config=original).result[0] for _ in range(2))
-        left["video_config"]["max_frames"] = 1
-        assert right["video_config"]["max_frames"] == original["max_frames"] == 32
+        left["video_config"]["target_frames"] = 1
+        assert right["video_config"]["target_frames"] == original["target_frames"] == 128
         assert "video_config" not in model.execute().result[0]
         schemas = {
             "LLMVideoConfig": [{"name": field.id, "type": field.io_type, **field.as_dict()}

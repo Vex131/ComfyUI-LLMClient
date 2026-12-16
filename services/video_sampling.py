@@ -12,36 +12,6 @@ def _fraction(value, name):
         raise ValueError(f"{name} must be a finite number") from exc
 
 
-def target_grid(start, end, fps, sampling, allowance):
-    """Return exact logical targets; the end target is exclusive for eligibility.
-
-    Uniform uses both segment endpoints when possible, but the final endpoint
-    is a target only: a source frame at the exclusive end is never eligible.
-    """
-    start, end, fps = (_fraction(start, "start"), _fraction(end, "end"),
-                       _fraction(fps, "fps"))
-    if start < 0 or end <= start or fps <= 0:
-        raise ValueError("Video segment and frame rate must be positive and ordered")
-    if isinstance(allowance, bool) or not isinstance(allowance, int) or allowance < 1:
-        raise ValueError("No video frame allowance remains")
-    demand = (end - start) * fps
-    desired = -(-demand.numerator // demand.denominator)
-    if sampling == "fixed_fps":
-        if desired > allowance:
-            raise ValueError(
-                f"Fixed-FPS segment requires {desired} frames at {float(fps):g} FPS "
-                f"over {float(end - start):g} seconds; allowance is {allowance}. "
-                "Shorten the segment, lower FPS, or increase the allowance."
-            )
-        return tuple(start + Fraction(i, 1) / fps for i in range(desired))
-    if sampling != "uniform":
-        raise ValueError("Unknown video sampling mode")
-    count = min(desired, allowance)
-    if count == 1:
-        return ((start + end) / 2,)
-    return tuple(start + (end - start) * i / (count - 1) for i in range(count))
-
-
 def select_nearest(frames, targets, start, end, interrupt=None, retained=None):
     iterator = iter(frames)
     try:

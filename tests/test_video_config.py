@@ -25,22 +25,19 @@ class VideoConfigTests(unittest.TestCase):
         node = nodes["video_config"].LLMVideoConfig
         schema = node.define_schema()
         defaults = DEFAULT_SETTINGS.as_dict()
-        self.assertEqual(defaults, {
-            "mode": "auto", "sampling": "uniform", "sample_fps": 2.0,
-            "max_frames": 32, "max_resolution": 768, "start_time": 0.0,
-            "end_time": -1.0, "frame_timestamps": True,
-        })
+        self.assertNotIn("config_version", defaults)
+        self.assertEqual(defaults["sampling"], "smart_adaptive")
+        self.assertEqual(defaults["context_overflow"], "reduce_frames")
+        self.assertNotIn("max_frames", defaults)
         self.assertEqual((schema.node_id, schema.display_name, schema.category),
                          ("LLMVideoConfig", "LLM Video Config", "LLM Client"))
-        self.assertEqual([field.name for field in schema.inputs], list(defaults))
-        self.assertEqual({field.name: field.default for field in schema.inputs}, defaults)
+        self.assertEqual({field.name for field in schema.inputs}, set(defaults) - {"config_version", "max_frames"})
         fields = {field.name: field for field in schema.inputs}
-        self.assertEqual((fields["sample_fps"].min, fields["sample_fps"].max), (0.1, 30.0))
-        self.assertEqual((fields["max_frames"].min, fields["max_frames"].max), (1, 32))
-        self.assertEqual((fields["max_resolution"].min, fields["max_resolution"].max), (64, 4096))
+        self.assertEqual(fields["sample_fps"].min, 0.0)
+        self.assertEqual(fields["max_resolution"].min, 0)
         self.assertEqual([field.name for field in schema.outputs], ["video_config"])
-        self.assertEqual(node.execute()[0], defaults)
-        self.assertEqual(resolve_video_config().as_dict(), defaults)
+        self.assertEqual(node.execute()[0], resolve_video_config().as_dict())
+        self.assertTrue(resolve_video_config().remove_duplicates)
         model = nodes["config"].LLMModelConfig
         self.assertEqual(model.define_schema().inputs[-1].name, "video_config")
         self.assertTrue(model.define_schema().inputs[-1].optional)
@@ -56,24 +53,21 @@ class VideoConfigTests(unittest.TestCase):
                          ["output", "reasoning", "session", "stats"])
 
     def test_strict_validation_and_numeric_boundaries(self):
-        defaults = DEFAULT_SETTINGS.as_dict()
+        defaults = dict(DEFAULT_SETTINGS.as_dict(), sampling="fixed_fps")
         for field, good in {
             "mode": ["auto", "native", "sampled_frames"],
-            "sampling": ["uniform", "fixed_fps"], "sample_fps": [0.1, 30, 2.0],
-            "max_frames": [1, 32], "max_resolution": [64, 4096],
+            "sample_fps": [0.001, 30, 60], "max_resolution": [0, 64, 4097],
             "start_time": [0, 100], "end_time": [-1, 0.001, 100],
             "frame_timestamps": [True, False],
         }.items():
             for value in good:
                 with self.subTest(field=field, value=value):
-                    result = resolve_video_config(dict(defaults, **{field: value}))
-                    self.assertEqual(getattr(result, field), value)
+                    self.assertEqual(getattr(resolve_video_config(dict(defaults, **{field: value})), field), value)
         for field, bad in {
             "mode": ["AUTO", "", None, 1, []],
-            "sampling": ["scene", "", None, 1, []],
-            "sample_fps": [0, 0.099, 30.001, "2", True, None],
-            "max_frames": [0, 33, 1.1, 32.0, True, "32", None],
-            "max_resolution": [63, 4097, 64.1, 768.0, False, None],
+            "sampling": ["uniform", "scene", "", None, 1, []],
+            "sample_fps": [0, -1, "2", True, None, float("nan"), float("inf"), 10**1000],
+            "max_resolution": [-1, 64.1, 768.0, False, None],
             "start_time": [-0.1, True, "0", None],
             "end_time": [-2, -0.5, 0, True, None],
             "frame_timestamps": [0, 1, "true", None],
@@ -81,17 +75,12 @@ class VideoConfigTests(unittest.TestCase):
             for value in bad:
                 with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                     resolve_video_config(dict(defaults, **{field: value}))
-        for field in ("sample_fps", "max_frames", "max_resolution", "start_time", "end_time"):
-            for value in (float("nan"), float("inf"), -float("inf"), 10**1000):
-                with self.subTest(field=field, value=str(value)[:20]), self.assertRaises(ValueError):
-                    resolve_video_config(dict(defaults, **{field: value}))
-        for field in defaults:
+        for field in defaults.keys() - {"remove_duplicates"}:
             with self.subTest(missing=field), self.assertRaises(ValueError):
                 resolve_video_config({k: v for k, v in defaults.items() if k != field})
-        for value in ({}, [], "auto", dict(defaults, extra=1),
-                      dict(defaults, start_time=1, end_time=1),
-                      dict(defaults, start_time=2, end_time=1),
-                      VideoSettings(max_frames=True)):
+        for value in ({}, [], "auto", dict(defaults, extra=1), dict(defaults, max_frames=32),
+                      dict(defaults, config_version=2), dict(defaults, start_time=1, end_time=1),
+                      dict(defaults, start_time=2, end_time=1)):
             with self.assertRaises(ValueError):
                 resolve_video_config(value)
         with self.assertRaises(FrozenInstanceError):
@@ -99,9 +88,9 @@ class VideoConfigTests(unittest.TestCase):
 
     def test_node_and_consumption_boundaries_validate(self):
         nodes = load_nodes()
-        bad = dict(DEFAULT_SETTINGS.as_dict(), sample_fps=True)
+        bad = dict(DEFAULT_SETTINGS.as_dict(), sampling="fixed_fps", sample_fps=True)
         for boundary in (
-            lambda: nodes["video_config"].LLMVideoConfig.execute(**bad),
+            lambda: nodes["video_config"].LLMVideoConfig.execute(**{k: v for k, v in bad.items() if k not in ("config_version", "max_frames")}),
             lambda: nodes["config"].LLMModelConfig.execute(video_config=bad),
             lambda: nodes["preparation"].prepare(
                 {"base_url": "local", "model": "m"}, "", None,
@@ -119,9 +108,9 @@ class VideoConfigTests(unittest.TestCase):
         original = nodes["video_config"].LLMVideoConfig.execute()[0]
         left, right = make(video_config=original)[0], make(video_config=original)[0]
         self.assertIsNot(left["video_config"], right["video_config"])
-        left["video_config"]["max_frames"] = 1
-        self.assertEqual(original["max_frames"], 32)
-        self.assertEqual(right["video_config"]["max_frames"], 32)
+        left["video_config"]["target_frames"] = 1
+        self.assertEqual(original["target_frames"], 128)
+        self.assertEqual(right["video_config"]["target_frames"], 128)
         before = copy.deepcopy(right)
 
         def resolve(index):
@@ -129,23 +118,24 @@ class VideoConfigTests(unittest.TestCase):
             prepared = nodes["preparation"].prepare(
                 {"base_url": "local", "model": "m"}, "hello", None, local, "auto",
                 "default", None, None, None, False)
-            prepared.sampling["video_config"]["max_frames"] = index + 1
-            self.assertEqual(local["video_config"]["max_frames"], 32)
+            prepared.sampling["video_config"]["target_frames"] = index + 1
+            self.assertEqual(local["video_config"]["target_frames"], 128)
             local["video_config"]["mode"] = "native"
             return prepared.sampling["video_config"]
 
         with ThreadPoolExecutor(max_workers=4) as executor:
             results = list(executor.map(resolve, range(16)))
-        self.assertEqual([r["max_frames"] for r in results], list(range(1, 17)))
+        self.assertEqual([r["target_frames"] for r in results], list(range(1, 17)))
         self.assertEqual(right, before)
-        self.assertEqual(original, DEFAULT_SETTINGS.as_dict())
+        self.assertEqual(original, resolve_video_config().as_dict())
 
     def test_exact_historical_signature_and_checkpoint_compatibility(self):
         prep = load_nodes()["preparation"]
         model = {"base_url": "local", "model": "fixture"}
         base, management = prep.settings({
-            "temperature": 0.5, "max_output_tokens": 200, "image_labels": True,
+            "temperature": 0.5, "max_output_tokens": 200,
         }, {"max_context": 5000})
+        base["image_labels"] = True
         for agent in (None, {}):
             args = (management, agent, "system", "text", "", "auto", 1)
             before = prep.signature(model, base, *args)
@@ -156,7 +146,7 @@ class VideoConfigTests(unittest.TestCase):
                                     sort_keys=True, ensure_ascii=True, default=str)
             self.assertEqual(before, hashlib.sha256(historical.encode()).hexdigest())
             alternatives = {"mode": "native", "sampling": "fixed_fps", "sample_fps": 10.0,
-                            "max_frames": 4, "max_resolution": 4096, "start_time": 1.0,
+                            "target_frames": 4, "max_resolution": 4096, "start_time": 1.0,
                             "end_time": 3.0, "frame_timestamps": False}
             for name, value in alternatives.items():
                 settings = dict(base, video_config=dict(DEFAULT_SETTINGS.as_dict(), **{name: value}))
@@ -203,7 +193,7 @@ class VideoProviderSeparationTests(unittest.IsolatedAsyncioTestCase):
             result = await node.execute(model, system_prompt="system", prompt="first", seed=1)
             for name, value in {
                 "mode": "native", "sampling": "fixed_fps", "sample_fps": 10.0,
-                "max_frames": 4, "max_resolution": 4096, "start_time": 1.0,
+                "target_frames": 4, "max_resolution": 4096, "start_time": 1.0,
                 "end_time": 3.0, "frame_timestamps": False,
             }.items():
                 settings = dict(DEFAULT_SETTINGS.as_dict(), **{name: value})

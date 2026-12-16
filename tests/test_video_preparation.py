@@ -32,6 +32,10 @@ def tensor_video(count=4, rate=2, channels=3, alpha=None):
     return VideoFromComponents(VideoComponents(images=images, frame_rate=Fraction(rate), alpha=alpha))
 
 
+def video_settings(**changes):
+    return dict(VideoSettings(sampling="fixed_fps", remove_duplicates=False).as_dict(), **changes)
+
+
 class VideoPreparationTests(unittest.TestCase):
     def test_open_keyboard_interrupt_closes_owned_cursor(self):
         source = io.BytesIO(b"video")
@@ -121,8 +125,8 @@ class VideoPreparationTests(unittest.TestCase):
         with patch.object(video, "_inspect", return_value=chunks), \
              patch.object(video, "_open", side_effect=lambda source, interrupt: (Container(source), io.BytesIO())), \
              patch.object(video, "_encode", new=lambda *_: ((32, 24), (32, 24), b"png")), \
-             patch.object(video, "_dimensions"), patch.object(video, "MAX_RAW_FRAME_BYTES", 80):
-            result = video.prepare_video(object(), available_frames=2)
+             patch.object(video, "_dimensions"):
+            result = video.prepare_video(object(), video_settings(), available_frames=2)
         self.assertEqual(max(count for _, count in observed), 2, observed)
         self.assertEqual(result.max_retained_raw_frames, 2)
         self.assertEqual(result.max_retained_raw_bytes, 80)
@@ -130,17 +134,24 @@ class VideoPreparationTests(unittest.TestCase):
         self.assertEqual([frame.source_identity for frame in result.frames],
                          [(0, 0, 1, 1), (1, 2, 1, 1)])
         self.assertEqual(len(live), 0)
-        self.assertEqual(observed, [("A0", 1), ("A1", 2), ("B0", 2),
-                                    ("B1", 2), ("B2", 2)])
+        self.assertEqual(observed, [
+            ("A0", 1), ("A1", 1), ("B0", 1), ("B1", 1), ("B2", 1),
+            ("A0", 1), ("A1", 2), ("B0", 2), ("B1", 2), ("B2", 2)])
         observed.clear()
         sizes.update(A1=10, B0=50)
+        def guard(size, purpose, **kwargs):
+            if purpose == "retained raw video frames" and size > 80:
+                raise ValueError("Host resource exhaustion: retained raw video frames")
         with patch.object(video, "_inspect", return_value=chunks), \
              patch.object(video, "_open", side_effect=lambda source, interrupt: (Container(source), io.BytesIO())), \
              patch.object(video, "_encode", new=lambda *_: ((32, 24), (32, 24), b"png")), \
-             patch.object(video, "_dimensions"), patch.object(video, "MAX_RAW_FRAME_BYTES", 80), \
-             self.assertRaisesRegex(ValueError, "retained raw"):
-            video.prepare_video(object(), available_frames=2)
-        self.assertEqual(observed, [("A0", 1), ("A1", 2), ("B0", 2)])
+             patch.object(video, "_dimensions"), \
+             patch.object(video, "check_allocation", side_effect=guard), \
+             self.assertRaisesRegex(ValueError, "resource exhaustion"):
+            video.prepare_video(object(), video_settings(), available_frames=2)
+        self.assertEqual(observed, [
+            ("A0", 1), ("A1", 1), ("B0", 1), ("B1", 1), ("B2", 1),
+            ("A0", 1), ("A1", 2), ("B0", 2)])
 
     def test_actual_live_decoded_frames_never_exceed_two(self):
         # Track object lifetime, not the retention callback's self-reported count.
@@ -165,11 +176,10 @@ class VideoPreparationTests(unittest.TestCase):
 
         source = VideoFromFile(io.BytesIO(video_bytes()))
         with patch.object(video, "_iter_frames", side_effect=decode), \
-                patch.object(video, "_encode", new=lambda *_: ((32, 24), (32, 24), b"png")), \
-                patch.object(video, "MAX_RAW_FRAME_BYTES", 80):
+                patch.object(video, "_encode", new=lambda *_: ((32, 24), (32, 24), b"png")):
             # Metadata dimension checks use their independent source limits.
             with patch.object(video, "_dimensions"):
-                result = video.prepare_video(source, available_frames=2)
+                result = video.prepare_video(source, video_settings(), available_frames=2)
         self.assertEqual(result.frame_count, 2)
         self.assertEqual(result.max_retained_raw_frames, 2)
         self.assertEqual(result.max_retained_raw_bytes, 80)
@@ -204,12 +214,12 @@ class VideoPreparationTests(unittest.TestCase):
 
     def test_budget_and_fixed_grid(self):
         source = tensor_video(count=12)
-        result = video.prepare_video(source, available_frames=2)
-        self.assertEqual(result.target_timestamps, (0., 6.))
+        result = video.prepare_video(source, video_settings(), available_frames=2)
+        self.assertEqual(len(result.target_timestamps), 2)
         self.assertEqual([f.timestamp for f in result.frames], [0., 5.5])
         self.assertTrue(result.budget_reduced)
-        with self.assertRaisesRegex(ValueError, "Fixed-FPS"):
-            video.prepare_video(source, VideoSettings(sampling="fixed_fps"), available_frames=2)
+        with self.assertRaisesRegex(ValueError, "allowance|restriction"):
+            video.prepare_video(source, video_settings(sampling="fixed_fps", context_overflow="error"), available_frames=2)
         with self.assertRaisesRegex(ValueError, "wire-byte"):
             video.prepare_video(source, available_bytes=1)
         with self.assertRaisesRegex(ValueError, "allowance"):
@@ -218,8 +228,8 @@ class VideoPreparationTests(unittest.TestCase):
             for kwargs in ({"available_frames": 0}, {"available_bytes": 0}):
                 with self.assertRaisesRegex(ValueError, "allowance"):
                     video.prepare_video(source, **kwargs)
-        with self.assertRaisesRegex(ValueError, "end_time exceeds"):
-            video.prepare_video(source, VideoSettings(end_time=7))
+        with self.assertRaisesRegex(ValueError, "Selected video segment is empty or exceeds"):
+            video.prepare_video(source, video_settings(end_time=7))
         self.assertEqual(result.base64_bytes, sum(len(base64.b64encode(f.png_bytes)) for f in result.frames))
         with self.assertRaisesRegex(ValueError, "wire-byte"):
             video.prepare_video(source, available_frames=2, available_bytes=result.wire_bytes - 1)
@@ -333,8 +343,7 @@ class VideoPreparationTests(unittest.TestCase):
         try:
             result = video.prepare_video(VideoFromFile(path))
             self.assertEqual(self.pixel(result.frames[0])[0], 0)
-            with patch.object(video, "MAX_SOURCE_READ_BYTES", 1), self.assertRaises(Exception):
-                video.prepare_video(VideoFromFile(path))
+            self.assertGreater(video.prepare_video(VideoFromFile(path)).frame_count, 0)
         finally:
             os.unlink(path)
         buffer = io.BytesIO()
@@ -345,7 +354,8 @@ class VideoPreparationTests(unittest.TestCase):
             video.prepare_video(VideoFromFile(io.BytesIO(buffer.getvalue())))
 
     def test_tensor_resource_and_invalid_values(self):
-        with patch.object(video, "MAX_SOURCE_PIXELS", 10), self.assertRaisesRegex(ValueError, "dimensions"):
+        with patch("services.media_resources.available_memory", return_value=10), \
+                self.assertRaisesRegex(ValueError, "resource exhaustion"):
             video.prepare_video(tensor_video())
         source = tensor_video()
         source._VideoFromComponents__components.images[0, 0, 0, 0] = float("nan")
@@ -369,7 +379,7 @@ class VideoPreparationTests(unittest.TestCase):
             dimensions.append(frame.ndim)
             return original(frame)
         with patch.object(video, "_tensor_array", side_effect=checked):
-            result = video.prepare_video(source)
+            result = video.prepare_video(source, video_settings())
         self.assertTrue(torch.equal(images, before))
         self.assertTrue(all(d == 3 for d in dimensions))
         self.assertEqual(len(dimensions), result.frame_count)
@@ -406,7 +416,7 @@ class VideoPreparationTests(unittest.TestCase):
         a = VideoFromFile(io.BytesIO(video_bytes(width=32, height=24)), start_time=.5, duration=1)
         b = VideoFromFile(io.BytesIO(video_bytes(width=40, height=20, rate=Fraction(4))),
                           crop=(2, 2, 20, 10))
-        result = video.prepare_video(VideoFromList([a, b]))
+        result = video.prepare_video(VideoFromList([a, b]), video_settings())
         self.assertIsNone(result.source_dimensions)
         self.assertIsNone(result.source_frame_rate)
         self.assertEqual([c.source_dimensions for c in result.chunks], [(32, 24), (40, 20)])
@@ -423,9 +433,10 @@ class VideoPreparationTests(unittest.TestCase):
 
     def test_raw_candidate_limit_and_cleanup(self):
         source = VideoFromFile(io.BytesIO(video_bytes()))
-        with patch.object(video, "_dimensions"), patch.object(video, "MAX_RAW_FRAME_BYTES", 4000), \
-             self.assertRaisesRegex(ValueError, "retained raw"):
-            video.prepare_video(source)
+        with patch.object(video, "_dimensions"), \
+             patch("services.media_resources.available_memory", return_value=100), \
+             self.assertRaisesRegex(ValueError, "resource exhaustion"):
+            video.prepare_video(source, video_settings())
         self.assertFalse(source._VideoFromFile__file.closed)
         self.assertGreater(video.prepare_video(source).frame_count, 0)
 
@@ -478,12 +489,12 @@ class VideoPreparationTests(unittest.TestCase):
              patch.object(video, "_encode", side_effect=KeyboardInterrupt), \
              self.assertRaises(KeyboardInterrupt):
             video.prepare_video(source)
-        self.assertEqual(len(closed), 2)
+        self.assertEqual(len(closed), 3)
         closed.clear()
         with patch.object(video, "_open", side_effect=opened), \
              self.assertRaisesRegex(ValueError, "wire-byte"):
             video.prepare_video(source, available_bytes=1)
-        self.assertEqual(len(closed), 2)
+        self.assertEqual(len(closed), 3)
         self.assertFalse(source._VideoFromFile__file.closed)
 
     def test_actual_decoder_empty_multi_and_invalid_pts_packets(self):
@@ -510,7 +521,6 @@ class VideoPreparationTests(unittest.TestCase):
             def demux(self, stream):
                 return iter(Packet(values) for values in self.packets)
         for packets, message in (([[]], "No video frames"),
-                                 ([[0, 1]], "multiple frames"),
                                  ([[None]], "timestamp"),
                                  ([[0], [0]], "strictly increasing")):
             calls = [0]
@@ -521,7 +531,7 @@ class VideoPreparationTests(unittest.TestCase):
             with self.subTest(packets=packets), patch.object(video, "_open", side_effect=opened), \
                  patch.object(video, "_encode", new=lambda *_: ((32, 24), (32, 24), b"png")), \
                  self.assertRaisesRegex(ValueError, message):
-                video.prepare_video(source)
+                video.prepare_video(source, video_settings())
         self.assertFalse(source._VideoFromFile__file.closed)
 
     def test_vfr_nonzero_pts_and_keyframes(self):
@@ -540,8 +550,7 @@ class VideoPreparationTests(unittest.TestCase):
             result = video.prepare_video(tensor_video(channels=channels, count=1))
             self.assertEqual(result.frame_count, 1)
             self.assertEqual(result.frames[0].original_dimensions, (12, 8))
-        with patch.object(video, "MAX_DECODED_FRAMES", 1), self.assertRaisesRegex(ValueError, "work limit"):
-            video.prepare_video(tensor_video())
+        self.assertGreater(video.prepare_video(tensor_video()).frame_count, 1)
         alpha = torch.full((1, 8, 12), .5)
         gray = video.prepare_video(tensor_video(count=1, channels=1, alpha=alpha))
         self.assertEqual(self.pixel(gray.frames[0]), (0, 0, 0, 127))

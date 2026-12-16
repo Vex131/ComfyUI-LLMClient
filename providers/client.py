@@ -18,7 +18,7 @@ from .errors import (ContextOverflowError, UnsupportedJSONError, provider_connec
                      provider_http_error, _context_overflow)
 from .state import (_native_instances, _native_results, _bounded_put, _instance_key,
                     _valid_count, reliable_context)
-from .capabilities import (MAX_REQUEST_BYTES, validate_image_limit, json_response_format,
+from .capabilities import (validate_image_limit, json_response_format,
                            native_schema_compatible, use_native_json, build_chat_payload)
 from .accounting import normalize_usage
 from .adapters.strata import _strata_count_body
@@ -32,6 +32,8 @@ except ImportError:
     from core.context import validate_request, effective_capacity
     from core import execution_events, continuation
 
+
+MAX_REQUEST_BYTES = None  # Optional provider transport bound; no extension-wide default.
 
 def validate_request_size(payload):
     return capabilities.validate_request_size(payload, maximum=MAX_REQUEST_BYTES)
@@ -86,6 +88,9 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
         validate_image_limit(url.removesuffix("/chat/completions"), body)
         estimate = on_request(body) if on_request else None
         base_url = url.removesuffix("/chat/completions")
+        provider_bytes = capabilities.model_request_limit(base_url, body.get("model"))
+        if provider_bytes is not None:
+            capabilities.validate_request_size(body, maximum=provider_bytes)
         result = await count_chat(session, base_url, api_key, body)
         if on_count:
             on_count(result)

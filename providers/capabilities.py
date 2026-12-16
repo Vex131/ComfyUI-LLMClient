@@ -1,20 +1,20 @@
 """Request bounds, advertised image limits and native JSON capability policy."""
 import json
 import re
+try:
+    from ..services.media_resources import check_payload
+except ImportError:
+    from services.media_resources import check_payload
 from urllib.parse import urlsplit
 from .transport import normalize_root
-try:
-    from ..services.images import MAX_REQUEST_BYTES
-except ImportError:
-    from services.images import MAX_REQUEST_BYTES
-
-
-def validate_request_size(payload, *, maximum=MAX_REQUEST_BYTES):
+def validate_request_size(payload, *, maximum=None):
     size = 0
     for chunk in json.JSONEncoder().iterencode(payload):
         size += len(chunk.encode("utf-8"))
-        if size > maximum:
-            raise ValueError("LLM provider request exceeds the maximum serialized request size.")
+        if maximum is not None and size > maximum:
+            raise ValueError("Provider restriction: request exceeds the maximum serialized request size "
+                             "advertised or explicitly configured for this provider.")
+    check_payload(size, "serialized provider request")
 
 
 def model_image_limit(base_url, model_id):
@@ -65,9 +65,24 @@ def validate_image_limit(base_url, payload, strict=True):
     if count > limit:
         if not strict:
             return False
-        raise ValueError("Selected model permits {} images per request; received {}. "
+        raise ValueError("Provider restriction: selected model permits {} images per request; received {}. "
                          "Select another model or reduce images in the conversation.".format(limit, count))
     return True
+
+
+def model_request_limit(base_url, model_id):
+    """Use only an explicit provider-advertised request byte restriction."""
+    try:
+        try:
+            from .. import config
+        except ImportError:
+            import config
+        entries = config.cached_models(base_url)
+        value = next((item.get("max_request_bytes") for item in entries
+                      if isinstance(item, dict) and item.get("id") == model_id), None)
+        return value if type(value) is int and value > 0 else None
+    except (ImportError, OSError, ValueError, TypeError):
+        return None
 
 
 def json_response_format(schema):
@@ -130,7 +145,7 @@ def build_chat_payload(model: str, messages: list, sampling: dict = None, seed: 
             payload["top_p"] = sampling["top_p"]
         if sampling.get("top_k", -1) >= 0:
             payload["top_k"] = sampling["top_k"]
-        max_output = sampling.get("max_output_tokens", sampling.get("max_tokens", -1))
+        max_output = sampling.get("max_output_tokens", -1)
         if max_output >= 0:
             payload["max_tokens"] = max_output
         if sampling.get("reasoning_effort") and sampling["reasoning_effort"] != "default":

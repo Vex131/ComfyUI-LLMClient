@@ -176,7 +176,7 @@ def integration_profile():
                 text='data: {"choices":[{"delta":{"content":"profile"}}]}\n\ndata: [DONE]\n\n',
                 content_type="text/event-stream")
 
-        app = web.Application(client_max_size=images.MAX_REQUEST_BYTES)
+        app = web.Application(client_max_size=0)
         app.router.add_post("/v1/chat/completions", handler)
         frame = torch.rand((1, 720, 1280, 3), generator=torch.Generator().manual_seed(5))
         source = VideoFromComponents(VideoComponents(images=frame.expand(8, -1, -1, -1),

@@ -12,6 +12,17 @@ from .adapters.strata import _strata_count_body
 from .adapters.llamacpp import _router_states
 
 
+def may_count_multimodal(base_url, api_key):
+    """Whether an identified instance has a candidate multimodal count path.
+
+    This is only a hint: the exact prepared request must still be counted and
+    validated, and an unavailable endpoint must fall back to local planning.
+    """
+    instance = _native_instances.get(_instance_key(base_url, api_key))
+    return bool(instance and instance.get("expires", 0) > time.monotonic()
+                and instance.get("profile") == "llamacpp")
+
+
 def normalize_usage(usage):
     """Normalize provider usage while retaining unknown breakdowns as unknown."""
     def number(value):

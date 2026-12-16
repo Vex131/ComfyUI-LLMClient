@@ -22,7 +22,10 @@ from comfy_api.latest._input_impl.video_types import VideoFromFile
 from core import session_transport
 from providers import client
 from services import documents, video
-from services.video_config import DEFAULT_SETTINGS
+from types import SimpleNamespace
+
+from services.video_config import VideoSettings
+DEFAULT_SETTINGS = VideoSettings(sampling="fixed_fps", remove_duplicates=False)
 from tests.test_timeouts import load_nodes
 from tests.video_fixtures import video_bytes
 
@@ -73,12 +76,14 @@ async def qualify():
     source_data = video_bytes(pts=tuple(range(8)), width=128, height=96)
     reference = np.stack([np.full((8, 12, 3), value, np.float32) for value in (0.2, 0.8)])
     records = []
+    management = {"max_context": 50000, "auto_compaction": True, "buffer": "10%",
+                  "keep_recent_tokens": 1000}
     async with TestServer(app) as server:
         model = {"base_url": str(server.make_url("/v1")), "model": "fixture"}
         with patch.object(client, "resolve_key", return_value=""), \
              patch.object(documents, "extract_documents",
                           return_value=[("fixture.txt", [("", "DOCUMENT EVIDENCE")])]):
-            for sampling in ("uniform", "fixed_fps"):
+            for sampling in ("uniform_count", "fixed_fps"):
                 for labels in (True, False):
                     captured.clear()
                     prepared = []
@@ -90,12 +95,13 @@ async def qualify():
                         return result
 
                     cfg = dict(DEFAULT_SETTINGS.as_dict(), sampling=sampling, sample_fps=2,
-                               max_frames=3, max_resolution=64, start_time=0.5,
+                               target_frames=3, max_resolution=64, start_time=0.5,
                                end_time=2.0, frame_timestamps=labels)
                     with patch.object(video, "prepare_video", side_effect=observe):
-                        result = await node.execute(model, prompt="segment",
-                                                    video=VideoFromFile(io.BytesIO(source_data)),
-                                                    model_config={"video_config": cfg})
+                        result = await node.execute(
+                            model, prompt="segment",
+                            video=VideoFromFile(io.BytesIO(source_data)),
+                            context_management=management, model_config={"video_config": cfg})
                     assert len(prepared) == len(captured) == 1
                     summary = summarize(*captured[0])
                     parts = summary["messages"][-1]["parts"]
@@ -128,8 +134,11 @@ async def qualify():
             ]
             for name, options in cases:
                 captured.clear()
+                if "video" in options:
+                    options["model_config"] = {"video_config": DEFAULT_SETTINGS.as_dict()}
                 with patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
-                    result = await node.execute(model, prompt="mixed " + name, **options)
+                    result = await node.execute(model, prompt="mixed " + name,
+                                                context_management=management, **options)
                 summary = summarize(*captured[0])
                 assert len(captured) == 1 and prepare.call_count == int("video" in options)
                 parts = summary["messages"][-1]["parts"]
@@ -148,15 +157,19 @@ async def qualify():
                                 "session_bytes": session_bytes(result[2]), "requests": [summary]})
 
             captured.clear()
-            first = await node.execute(model, prompt="historical video", video=VideoFromFile(io.BytesIO(source_data)))
+            first = await node.execute(
+                model, prompt="historical video", video=VideoFromFile(io.BytesIO(source_data)),
+                context_management=management, model_config={"video_config": DEFAULT_SETTINGS.as_dict()})
             historical = summarize(*captured[0])
             historical_media = [p["sha256"] for m in historical["messages"] for p in m["parts"] if p["type"] == "image"]
             captured.clear()
             state["repair"] = True
             with patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
-                repaired = await node.execute(model, prompt="new reference and video", session=first[2],
-                                              image=reference, video=VideoFromFile(io.BytesIO(source_data)),
-                                              output_format="json", json_enforcement="local", json_retries=1)
+                repaired = await node.execute(
+                    model, prompt="new reference and video", session=first[2],
+                    image=reference, video=VideoFromFile(io.BytesIO(source_data)),
+                    context_management=management, output_format="json", json_enforcement="local",
+                    json_retries=1, model_config={"video_config": DEFAULT_SETTINGS.as_dict()})
             state["repair"] = False
             assert len(captured) == 2 and prepare.call_count == 1
             summaries = [summarize(*request) for request in captured]
@@ -175,10 +188,13 @@ async def qualify():
 
             captured.clear()
             with patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:
-                a = await node.execute(model, prompt="A prompt")
+                a = await node.execute(model, prompt="A prompt", context_management=management)
                 b = await node.execute(model, prompt="B review", session=a[2],
-                                       video=VideoFromFile(io.BytesIO(source_data)))
-                c = await node.execute(model, prompt="C refine", session=b[2])
+                                       video=VideoFromFile(io.BytesIO(source_data)),
+                                       context_management=management,
+                                       model_config={"video_config": DEFAULT_SETTINGS.as_dict()})
+                c = await node.execute(model, prompt="C refine", session=b[2],
+                                       context_management=management)
             summaries = [summarize(*request) for request in captured]
             assert len(summaries) == 3 and prepare.call_count == 1
             assert "A prompt" in json.dumps(summaries[1]) and "B review" in json.dumps(summaries[2])
@@ -192,12 +208,13 @@ async def qualify():
 
             captured.clear()
             cfg = dict(DEFAULT_SETTINGS.as_dict(), sampling="fixed_fps", sample_fps=2,
-                       max_frames=2, start_time=0.5, end_time=2.0)
+                       context_overflow="error", start_time=0.5, end_time=2.0)
             try:
-                await node.execute(model, prompt="over budget", video=VideoFromFile(io.BytesIO(source_data)),
-                                   model_config={"video_config": cfg})
+                with patch("providers.capabilities.model_image_limit", return_value=2):
+                    await node.execute(model, prompt="over budget", video=VideoFromFile(io.BytesIO(source_data)),
+                                       context_management=management, model_config={"video_config": cfg})
             except ValueError as error:
-                assert "Fixed-FPS" in str(error)
+                assert "allowance" in str(error) or "restriction" in str(error)
             else:
                 raise AssertionError("fixed FPS frame limit should reject")
             assert not captured
@@ -208,7 +225,9 @@ async def qualify():
             with patch.object(callback, "throw_exception_if_processing_interrupted",
                               side_effect=RuntimeError("synthetic cancellation")):
                 try:
-                    await node.execute(model, prompt="cancel", video=VideoFromFile(io.BytesIO(source_data)))
+                    await node.execute(model, prompt="cancel", video=VideoFromFile(io.BytesIO(source_data)),
+                                       context_management=management,
+                                       model_config={"video_config": DEFAULT_SETTINGS.as_dict()})
                 except RuntimeError as error:
                     assert "synthetic cancellation" in str(error)
                 else:

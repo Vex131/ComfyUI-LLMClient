@@ -67,16 +67,15 @@ class VideoFinalFailureTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests, [])
 
     async def test_fixed_fps_frame_allowance_fails_without_provider_request(self):
-        from tests.test_video_preparation import tensor_video
+        from tests.test_video_preparation import tensor_video, video_settings
 
         settings = {
-            "max_images": 2,
-            "video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="fixed_fps"),
+            "video_config": video_settings(sampling="fixed_fps", context_overflow="error"),
         }
         with patch("providers.capabilities.model_image_limit", return_value=2):
             await self.assert_preparation_failure(
                 video=tensor_video(), image=torch.zeros((1, 8, 12, 3)),
-                model_config=settings, message="Fixed-FPS")
+                model_config=settings, message="allowance|restriction")
         self.assertEqual(self.requests, [])
 
     async def test_preparation_failure_does_not_create_persistent_session_turn(self):
