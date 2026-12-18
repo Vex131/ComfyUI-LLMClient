@@ -24,3 +24,5 @@ node_modules/
 # Repo packing (auto-added by generate-repo-zip.bat)
 generate-repo-zip.bat
 ComfyUI-LLMClient.zip
+# Knowledge graph output (graphify)
+graphify-out/
