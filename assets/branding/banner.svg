@@ -1,33 +1,112 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="352" viewBox="0 0 1200 352" role="img" aria-labelledby="title desc">
   <title id="title">ComfyUI-LLMClient</title>
-  <desc id="desc">Language models integrated into ComfyUI workflows, shown as connected workflow nodes.</desc>
+  <desc id="desc">A schematic workflow: Text, Images, and Video connect directly to the left input icon; the central language-model icon connects through the right output icon to Response, JSON, and extracted Values. ComfyUI-LLMClient: language models, integrated into your workflows. Local and hosted, multimodal, OpenAI compatible.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#101827"/>
-      <stop offset="1" stop-color="#182f3b"/>
+      <stop offset="0" stop-color="#111827"/>
+      <stop offset="1" stop-color="#0d1423"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#59d4b4"/>
-      <stop offset="1" stop-color="#8ce0a6"/>
+    <radialGradient id="halo" cx="50%" cy="25%" r="65%">
+      <stop offset="0" stop-color="#818cf8" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#818cf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="node" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#353e68"/>
+      <stop offset="1" stop-color="#252e4d"/>
     </linearGradient>
+    <clipPath id="frame">
+      <rect width="1200" height="352" rx="24"/>
+    </clipPath>
   </defs>
-  <rect width="1200" height="300" rx="24" fill="url(#bg)"/>
-  <g fill="none" stroke="#477b78" stroke-width="4">
-    <path d="M760 93h100v55h90"/>
-    <path d="M760 207h100v-59"/>
-    <path d="M1050 148h62"/>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="352" fill="url(#bg)"/>
+    <rect width="1200" height="352" fill="url(#halo)"/>
+    <!-- ComfyUI-style input and output graphs frame the central branding. -->
+    <g fill="none" stroke="#818cf8" stroke-opacity=".32" stroke-width="1.8">
+      <path d="M180 94C290 94 370 76 480 76"/>
+      <path d="M180 178C290 178 340 88 480 88"/>
+      <path d="M180 262C290 262 290 100 480 100"/>
+      <path d="M720 76C830 76 910 94 1020 94"/>
+      <path d="M720 88C860 88 910 178 1020 178"/>
+      <path d="M720 100C910 100 910 262 1020 262"/>
+    </g>
+    <g fill="#172137" stroke="#6674a6" stroke-width="1" opacity=".75">
+      <rect x="48" y="58" width="132" height="58" rx="8"/>
+      <rect x="48" y="142" width="132" height="58" rx="8"/>
+      <rect x="48" y="226" width="132" height="58" rx="8"/>
+      <rect x="1020" y="58" width="132" height="58" rx="8"/>
+      <rect x="1020" y="142" width="132" height="58" rx="8"/>
+      <rect x="1020" y="226" width="132" height="58" rx="8"/>
+    </g>
+    <g fill="#818cf8" fill-opacity=".08">
+      <path d="M56 58h116a8 8 0 0 1 8 8v14H48V66a8 8 0 0 1 8-8Z"/>
+      <path d="M56 142h116a8 8 0 0 1 8 8v14H48v-14a8 8 0 0 1 8-8Z"/>
+      <path d="M56 226h116a8 8 0 0 1 8 8v14H48v-14a8 8 0 0 1 8-8Z"/>
+      <path d="M1028 58h116a8 8 0 0 1 8 8v14h-132V66a8 8 0 0 1 8-8Z"/>
+      <path d="M1028 142h116a8 8 0 0 1 8 8v14h-132v-14a8 8 0 0 1 8-8Z"/>
+      <path d="M1028 226h116a8 8 0 0 1 8 8v14h-132v-14a8 8 0 0 1 8-8Z"/>
+    </g>
+    <g font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12" font-weight="600" fill="#a7b2d2">
+      <text x="60" y="74">Text</text>
+      <text x="60" y="158">Images</text>
+      <text x="60" y="242">Video</text>
+      <text x="1032" y="74">Response</text>
+      <text x="1032" y="158">JSON</text>
+      <text x="1032" y="242">Values</text>
+    </g>
+    <!-- Small widget lines and circular ports echo the workflow editor. -->
+    <g stroke="#7886b3" stroke-opacity=".35" stroke-width="2" stroke-linecap="round">
+      <path d="M61 94h62m-62 9h39M61 178h62m-62 9h39M61 262h62m-62 9h39"/>
+      <path d="M1042 94h62m-62 9h39M1042 178h62m-62 9h39M1042 262h62m-62 9h39"/>
+    </g>
+    <g fill="#19243d" stroke="#919eff" stroke-opacity=".65" stroke-width="1.5">
+      <circle cx="180" cy="94" r="4"/>
+      <circle cx="180" cy="178" r="4"/>
+      <circle cx="180" cy="262" r="4"/>
+      <circle cx="1020" cy="94" r="4"/>
+      <circle cx="1020" cy="178" r="4"/>
+      <circle cx="1020" cy="262" r="4"/>
+    </g>
   </g>
-  <g fill="#152b37" stroke="#59d4b4" stroke-width="3">
-    <rect x="665" y="63" width="95" height="60" rx="12"/>
-    <rect x="665" y="177" width="95" height="60" rx="12"/>
-    <rect x="950" y="117" width="100" height="62" rx="12"/>
-    <rect x="1112" y="131" width="28" height="34" rx="10" fill="#59d4b4"/>
+  <rect x=".75" y=".75" width="1198.5" height="350.5" rx="23.25" fill="none" stroke="#a5b4fc" stroke-opacity=".12" stroke-width="1.5"/>
+
+  <!-- Prompt → model → response: the original three-node mark. -->
+  <g stroke="#919eff" stroke-width="2.5">
+    <path d="M526 88h40m68 0h40" fill="none" stroke-opacity=".8"/>
+    <rect x="480" y="65" width="46" height="46" rx="10" fill="#202a43"/>
+    <rect x="566" y="54" width="68" height="68" rx="15" fill="url(#node)"/>
+    <rect x="674" y="65" width="46" height="46" rx="10" fill="#202a43"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M493 78h20m-20 10h14m-14 10h10"/>
+      <path d="M581 89h10l6-15 10 29 6-14h8"/>
+      <path d="M687 78h20m-20 10h12m-12 10h20"/>
+    </g>
   </g>
-  <g fill="#8ce0a6">
-    <circle cx="760" cy="93" r="6"/><circle cx="760" cy="207" r="6"/>
-    <circle cx="950" cy="148" r="6"/><circle cx="1050" cy="148" r="6"/>
+  <g fill="#a5b4fc">
+    <circle cx="480" cy="76" r="3.5"/>
+    <circle cx="480" cy="88" r="3.5"/>
+    <circle cx="480" cy="100" r="3.5"/>
+    <circle cx="526" cy="88" r="5"/>
+    <circle cx="566" cy="88" r="5"/>
+    <circle cx="634" cy="88" r="5"/>
+    <circle cx="674" cy="88" r="5"/>
+    <circle cx="720" cy="76" r="3.5"/>
+    <circle cx="720" cy="88" r="3.5"/>
+    <circle cx="720" cy="100" r="3.5"/>
   </g>
-  <text x="70" y="126" fill="#f4f7f8" font-family="Segoe UI, Arial, sans-serif" font-size="43" font-weight="700">ComfyUI-LLMClient</text>
-  <text x="72" y="177" fill="#b9d1d0" font-family="Segoe UI, Arial, sans-serif" font-size="20">Language models, integrated into your ComfyUI workflows.</text>
-  <rect x="72" y="211" width="194" height="5" rx="2.5" fill="url(#accent)"/>
+
+  <g font-family="Segoe UI, Inter, Arial, sans-serif" text-anchor="middle">
+    <text x="600" y="188" fill="#f4f6ff" font-size="44" font-weight="700" letter-spacing="-.9">ComfyUI-LLMClient</text>
+    <text x="600" y="229" fill="#b8c2d9" font-size="21">Language models, integrated into your workflows.</text>
+    <g fill="#141e32" stroke="#414e6b">
+      <rect x="350" y="257" width="150" height="33" rx="8"/>
+      <rect x="512" y="257" width="122" height="33" rx="8"/>
+      <rect x="646" y="257" width="204" height="33" rx="8"/>
+    </g>
+    <g fill="#d4dcf0" font-size="15" font-weight="500">
+      <text x="425" y="279">Local &amp; hosted</text>
+      <text x="573" y="279">Multimodal</text>
+      <text x="748" y="279">OpenAI compatible</text>
+    </g>
+  </g>
 </svg>
