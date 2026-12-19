@@ -16,7 +16,7 @@ def graph(base, case="success", agent=False, **options):
         "model": {"base_url": base + "/acceptance/v1", "model": "acceptance-llm"},
         "system_prompt": "", "prompt": "STATUS_CASE:" + json.dumps({
             "case": case, "id": uuid.uuid4().hex, **options}),
-        "reasoning_effort": "default", "image_labels": True, "seed": 7,
+        "reasoning_effort": "default", "seed": 7,
         "output_format": "json" if case in ("repair", "finalization") else "text",
         "json_schema": "", "json_enforcement": "native" if case == "finalization" else "local", "json_retries": 1,
         "memory": False, "sessions": "",

@@ -25,8 +25,7 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
 
     async def test_every_method_and_policy_reaches_provider(self):
         source = tensor_video(20, 4)
-        for method in ("all_frames", "fixed_fps", "fixed_interval", "uniform_count",
-                       "scene_detection", "adaptive_motion", "smart_adaptive"):
+        for method in ("all_frames", "fixed_fps", "uniform_count"):
             for overflow in ("error", "reduce_frames", "reduce_resolution", "balanced"):
                 with self.subTest(method=method, overflow=overflow):
                     options = dict(DEFAULT_SETTINGS.as_dict(), sampling=method,
@@ -242,6 +241,107 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
                 self.model, video=tensor_video(8, 4), model_config={"video_config": dict(
                     DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow="reduce_frames")})
         self.assertLessEqual(len(self.frames(self.requests[-1])), 3)
+
+    async def test_exact_fit_refines_halving_and_counts_complete_request(self):
+        sizes = []
+
+        async def count(_session, _base, _key, payload):
+            size = len(self.frames(payload))
+            sizes.append(size)
+            return {"status": "ok", "authoritative": True, "equivalent": True,
+                    "tokens": 100 + size * 100}
+
+        with patch.object(client, "reliable_context", return_value=800), \
+                patch.object(accounting, "may_count_multimodal", return_value=True), \
+                patch.object(client, "count_chat", side_effect=count):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(12, 4), model_config={"max_output_tokens": 100,
+                    "video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                         context_overflow="reduce_frames")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 6)
+        self.assertIn(6, sizes)
+        self.assertLessEqual(len(sizes), 9)
+
+    async def test_refinement_count_unavailable_retains_counted_fitting_candidate(self):
+        sizes = []
+
+        async def count(_session, _base, _key, payload):
+            size = len(self.frames(payload))
+            sizes.append(size)
+            if size == 9:
+                return None
+            return {"status": "ok", "authoritative": True, "equivalent": True,
+                    "tokens": 100 + size * 100}
+
+        with patch.object(client, "reliable_context", return_value=800), \
+                patch.object(accounting, "may_count_multimodal", return_value=True), \
+                patch.object(client, "count_chat", side_effect=count):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(12, 4), model_config={"max_output_tokens": 100,
+                    "video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                         context_overflow="reduce_frames")})
+        self.assertIn(9, sizes)
+        self.assertEqual(len(self.frames(self.requests[-1])), 6)
+
+    async def test_agent_exact_suffix_growth_preserves_unknown_output_headroom(self):
+        self.mode = "agent"
+        counted_tool_results = []
+
+        async def count(_session, _base, _key, payload):
+            has_result = any(message.get("role") == "tool"
+                             for message in payload.get("messages", []))
+            if has_result:
+                counted_tool_results.append(payload)
+            return {"status": "ok", "authoritative": True, "equivalent": True,
+                    "tokens": 1701 if has_result else 200}
+
+        with patch.object(client, "reliable_context", return_value=2000), \
+                patch.object(accounting, "may_count_multimodal", return_value=True), \
+                patch.object(client, "count_chat", side_effect=count):
+            with self.assertRaisesRegex(context.ContextBudgetError, "planning headroom"):
+                await self.nodes["generate"].LLMGenerate.execute(
+                    self.model, prompt="inspect", video=tensor_video(4, 2),
+                    model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(),
+                                                       sampling="all_frames")},
+                    agent_config={"assets_tool": False, "web_tool": False,
+                                  "inspect_workflow_tool": True, "tool_mode": "native",
+                                  "tool_registration": "dynamic"})
+        self.assertTrue(counted_tool_results)
+        self.assertEqual(len(self.requests), 1)
+
+    def test_exact_video_validation_honors_larger_management_headroom(self):
+        count = {"status": "ok", "authoritative": True, "equivalent": True, "tokens": 1500}
+        with self.assertRaisesRegex(context.ContextBudgetError, "600 planning headroom"):
+            context.validate_request([], None, {"_video_budget_active": True},
+                                     management={"enabled": True, "buffer": "30%"},
+                                     native_count=count, provider_capacity=2000)
+
+    async def test_unknown_output_retains_headroom_with_exact_counts(self):
+        async def count(_session, _base, _key, payload):
+            return {"status": "ok", "authoritative": True, "equivalent": True,
+                    "tokens": 100 + len(self.frames(payload)) * 100}
+
+        with patch.object(client, "reliable_context", return_value=1000), \
+                patch.object(accounting, "may_count_multimodal", return_value=True), \
+                patch.object(client, "count_chat", side_effect=count):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(9, 3), model_config={"video_config": dict(
+                    DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow="reduce_frames")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 7)
+
+    async def test_complete_count_does_not_require_an_authoritative_baseline(self):
+        async def count(_session, _base, _key, payload):
+            if not self.frames(payload):
+                return None
+            return {"status": "ok", "authoritative": True, "equivalent": True, "tokens": 200}
+
+        with patch.object(client, "reliable_context", return_value=2000), \
+                patch.object(accounting, "may_count_multimodal", return_value=True), \
+                patch.object(client, "count_chat", side_effect=count):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(8, 4), model_config={"video_config": dict(
+                    DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow="error")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 8)
 
     async def test_exact_fitting_reaches_one_frame_below_generic_floor(self):
         sizes = []

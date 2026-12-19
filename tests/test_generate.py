@@ -32,10 +32,9 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fields["json_enforcement"].options, ["auto", "native", "local"])
         config = {f.name for f in self.nodes["config"].LLMModelConfig.define_schema().inputs}
         self.assertEqual(config, {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds",
-                                  "video_config"})
+                                  "image_config", "video_config"})
         self.assertEqual(fields["reasoning_effort"].default, "default")
-        self.assertTrue(fields["image_labels"].default)
-        self.assertFalse(getattr(fields["image_labels"], "optional", False))
+        self.assertNotIn("image_labels", fields)
         self.assertEqual(list(fields)[:4], ["model", "model_config", "agent_config", "context_management"])
         for name in ("system_prompt", "prompt"):
             self.assertTrue(fields[name].socketless)
@@ -353,16 +352,20 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         for config in (None, {}):
             target = self.nodes["chat"] if config is None else self.nodes["agent"]
             with patch.object(target, "run", new_callable=AsyncMock, return_value=("ok", "", "", "")) as run:
-                await self.node.execute(self.model, agent_config=config, reasoning_effort="high", image_labels=False)
+                image_config = {"max_resolution": -1, "image_labels": False}
+                await self.node.execute(self.model, agent_config=config, reasoning_effort="high",
+                                        model_config={"image_config": image_config})
                 args = run.call_args.args
                 sampling = args[4] if config is None else args[3]
                 self.assertEqual(sampling["reasoning_effort"], "high")
-                self.assertFalse(sampling["image_labels"])
+                self.assertEqual(sampling["image_config"], image_config)
+                self.assertNotIn("image_labels", sampling)
                 await self.node.execute(self.model, agent_config=config)
                 args = run.call_args.args
                 sampling = args[4] if config is None else args[3]
                 self.assertNotIn("reasoning_effort", client.build_chat_payload("m", [], sampling))
-                self.assertTrue(sampling["image_labels"])
+                self.assertNotIn("image_labels", sampling)
+                self.assertNotIn("image_config", sampling)
 
     async def test_connected_prompts_override_local_drafts_in_both_modes(self):
         for cfg in (None, {}):

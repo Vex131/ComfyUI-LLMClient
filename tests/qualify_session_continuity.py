@@ -107,7 +107,7 @@ def evidence_text(target, nonce):
 def inputs(provider, model, prompt, **overrides):
     return {
         "model": {"base_url": provider, "model": model}, "system_prompt": SYSTEM, "prompt": prompt,
-        "reasoning_effort": "none", "image_labels": True, "seed": 7,
+        "reasoning_effort": "none", "seed": 7,
         "model_config": {"max_output_tokens": 16, "timeout_seconds": 600},
         "output_format": "text", "json_schema": "", "json_enforcement": "local", "json_retries": 0,
         "memory": False, "sessions": uuid.uuid4().hex + ":" + uuid.uuid4().hex, **overrides,

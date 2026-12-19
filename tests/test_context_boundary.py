@@ -89,6 +89,8 @@ class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.base = str(self.server.make_url("")).rstrip("/")
         self.session = aiohttp.ClientSession()
         await client.probe(self.session, self.base, "")
+        # This fixture's counter explicitly models the complete image request.
+        client._native_instances[client._instance_key(self.base, "")]["multimodal_count_verified"] = True
 
     async def asyncTearDown(self):
         await self.session.close()

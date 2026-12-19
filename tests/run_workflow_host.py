@@ -89,7 +89,6 @@ async def acceptance(root):
     for node in example.values():
         if node["class_type"] == "LLMGenerate":
             node["inputs"].setdefault("reasoning_effort", "default")
-            node["inputs"].setdefault("image_labels", True)
     example["11"]["inputs"]["model"] = (extension.config.all_cached_model_ids() or ["(run Test Connection)"])[0]
     valid, errors, outputs, node_errors = await execution.validate_prompt("example", example, None)
     assert valid, (errors, node_errors)

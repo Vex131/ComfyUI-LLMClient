@@ -29,6 +29,9 @@ EXPECTED_NODES = {
     "LLMUnload": "LLMUnload",
     "LLMFreeComfyModels": "ComfyFreeModels",
     "LLMTextPreview": "LLMTextPreview",
+    "LLMDebugConfig": "LLMDebugConfig",
+    "LLMVideoConfig": "LLMVideoConfig",
+    "LLMImageConfig": "LLMImageConfig",
 }
 
 
@@ -62,6 +65,7 @@ async def serve(root, port, execution_status=False):
     temp_options = {"dir": str(temp_root)} if temp_root.is_dir() else {}
     user_temp = tempfile.TemporaryDirectory(prefix="llmclient-http-user-", **temp_options)
     import folder_paths
+    folder_paths.set_input_directory(str(root / "input"))
     user_directory = Path(user_temp.name) / "user"
     user_directory.mkdir()
     folder_paths.set_user_directory(str(user_directory))

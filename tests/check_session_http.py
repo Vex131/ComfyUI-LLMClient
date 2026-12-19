@@ -32,7 +32,7 @@ def generate(base, prompt, **overrides):
         "model": {"base_url": base + "/acceptance/v1", "model": "SESSION_ACCEPT"},
         "prompt": prompt, "system_prompt": "", "output_format": "text",
         "json_schema": "", "json_enforcement": "local", "json_retries": 0,
-        "seed": 7, "reasoning_effort": "default", "image_labels": True,
+        "seed": 7, "reasoning_effort": "default",
         "memory": False, "sessions": identifier(), **overrides}}
 
 

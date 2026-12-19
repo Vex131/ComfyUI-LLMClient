@@ -5,6 +5,33 @@ from pathlib import Path
 
 
 class SessionExampleTests(unittest.TestCase):
+    def test_all_examples_use_current_image_configuration(self):
+        root = Path(__file__).resolve().parents[1]
+        for folder in ("examples", "example_workflows"):
+            for path in (root / folder).rglob("*.json"):
+                with self.subTest(path=str(path.relative_to(root))):
+                    graph = json.loads(path.read_text(encoding="utf-8"))
+                    for node in graph.get("prompt", {}).values():
+                        if node.get("class_type") == "LLMGenerate":
+                            self.assertNotIn("image_labels", node["inputs"])
+                        elif node.get("class_type") == "LLMImageConfig":
+                            self.assertEqual(set(node["inputs"]), {"max_resolution", "image_labels"})
+                            self.assertNotEqual(node["inputs"]["max_resolution"], 0)
+                    nodes = {node["id"]: node for node in graph.get("nodes", [])}
+                    for node in nodes.values():
+                        if node["type"] == "LLMGenerate":
+                            self.assertNotIn("image_labels", node.get("widgets_values_named", {}))
+                            self.assertNotIn("image_labels", [i["name"] for i in node["inputs"]])
+                            named = node.get("widgets_values_named", {})
+                            values = node.get("widgets_values", [])
+                            if "output_format" in named:
+                                # Prompt, reasoning, seed, seed controller, output format.
+                                self.assertEqual(values[5], named["output_format"])
+                    for link_id, origin, slot, target, input_slot, kind in graph.get("links", []):
+                        self.assertEqual(nodes[target]["inputs"][input_slot]["link"], link_id)
+                        self.assertIn(nodes[target]["inputs"][input_slot]["type"], (kind, "*"))
+                        self.assertIn(link_id, nodes[origin]["outputs"][slot]["links"])
+
     def test_session_recipes(self):
         root = Path(__file__).resolve().parents[1] / "examples" / "api"
         for name in ("temporary", "persistent", "promotion", "direct-agent", "image-review"):
@@ -16,7 +43,7 @@ class SessionExampleTests(unittest.TestCase):
                 for node in generate.values():
                     inputs = node["inputs"]
                     self.assertNotIn("cache_policy", inputs)
-                    self.assertIsInstance(inputs["image_labels"], bool)
+                    self.assertNotIn("image_labels", inputs)
                     if "session" in inputs:
                         source, slot = inputs["session"]
                         self.assertIn(source, generate)

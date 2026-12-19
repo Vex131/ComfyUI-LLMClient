@@ -160,6 +160,7 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "text_preview": ["LLMTextPreview"],
             "debug_config": ["LLMDebugConfig"],
             "video_config": ["LLMVideoConfig"],
+            "image_config": ["LLMImageConfig"],
         }
         modules = {}
         for module_name, names in groups.items():
@@ -186,10 +187,11 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "LLMPatternExtract", "LLMTypedPatternExtract", "LLMUnload", "ComfyFreeModels", "LLMTextPreview",
             "LLMDebugConfig",
             "LLMVideoConfig",
+            "LLMImageConfig",
         ])
         result = module.node_list()
         result.clear()
-        self.assertEqual(len(module.node_list()), 14)
+        self.assertEqual(len(module.node_list()), 15)
 
     def test_duplicate_or_invalid_ids_rejected(self):
         module = self.load_registry()
