@@ -41,16 +41,21 @@ def media_lines(items):
     if images:
         lines.extend(["", "Images:        {}".format(len(images))])
         lines.extend(_attachment_lines(images))
+        formats = Counter((item.get("encoding"), item.get("mime")) for item in images
+                          if isinstance(item.get("encoding"), str) and isinstance(item.get("mime"), str))
+        if formats:
+            lines.append("Encoding:      " + ", ".join(
+                "{} / {} ({})".format(encoding.upper(), mime, count)
+                for (encoding, mime), count in formats.items()))
     if frames:
         lines.extend(["", "Video Frames:  {}".format(len(frames))])
         summary = next((item.get("video_summary") for item in frames
                         if isinstance(item.get("video_summary"), dict)), {})
         details = []
         sampling = summary.get("sampling")
-        method = ({"uniform": "Uniform", "fixed_fps": "Fixed FPS",
-                   "all_frames": "All Frames", "fixed_interval": "Fixed Interval",
-                   "uniform_count": "Uniform Count", "scene_detection": "Scene Detection",
-                   "adaptive_motion": "Adaptive Motion", "smart_adaptive": "Smart Adaptive"}.get(sampling)
+        method = ({"fixed_fps": "Fixed temporal",
+                    "all_frames": "All Frames",
+                    "uniform_count": "Uniform Count"}.get(sampling)
                   if isinstance(sampling, str) else None)
         if method:
             details.append(method)
@@ -70,32 +75,19 @@ def media_lines(items):
         target = summary.get("requested_target_count")
         if sampling == "fixed_fps" and type(requested) in (int, float) and math.isfinite(requested):
             lines.append("Requested:     {:.3g} frames/s".format(requested))
-        elif sampling == "fixed_interval" and type(interval) in (int, float) and math.isfinite(interval):
+        elif sampling == "fixed_fps" and type(interval) in (int, float) and math.isfinite(interval):
             lines.append("Requested:     every {:.3g} s".format(interval))
         elif sampling == "uniform_count" and type(target) is int:
             lines.append("Requested:     {} frames".format(target))
         source_rate = summary.get("eligible_source_fps")
         if sampling == "all_frames" and type(source_rate) in (int, float) and math.isfinite(source_rate):
             lines.append("Source density: {:.3g} frames/s".format(source_rate))
-        if sampling in ("scene_detection", "adaptive_motion", "smart_adaptive"):
-            low, high = summary.get("requested_minimum_fps"), summary.get("requested_maximum_fps")
-            if all(type(value) in (int, float) and math.isfinite(value) for value in (low, high)):
-                lines.append("Density range: {:.3g}–{:.3g} frames/s".format(low, high))
         counts = [(label, summary[key]) for key, label in (
             ("source_count", "source"), ("analyzed_count", "analyzed"),
             ("selected_count", "selected"), ("submitted_count", "submitted"))
                   if type(summary.get(key)) is int and summary[key] >= 0]
         if counts:
             lines.append("Frames:        " + ", ".join("{} {}".format(value, label) for label, value in counts))
-        if sampling in ("scene_detection", "smart_adaptive"):
-            represented, omitted = summary.get("represented_scenes"), summary.get("omitted_scenes")
-            if type(represented) is int:
-                value = "{} represented".format(represented)
-                if type(omitted) is int:
-                    value += ", {} omitted".format(omitted)
-                lines.append("Visual scenes: " + value)
-        if sampling in ("adaptive_motion", "smart_adaptive") and type(summary.get("motion_selected_count")) is int:
-            lines.append("Motion frames: {}".format(summary["motion_selected_count"]))
         visual_duplicates = summary.get("duplicate_removals")
         if sampling != "all_frames" and type(visual_duplicates) is int and visual_duplicates > 0:
             lines.append("Visual dedup:  {} frames removed".format(visual_duplicates))
@@ -107,5 +99,10 @@ def media_lines(items):
         adjustments = summary.get("overflow_adjustments")
         if isinstance(adjustments, (tuple, list)) and adjustments:
             lines.append("Adjustments:   " + "; ".join(str(value) for value in adjustments))
+        calibration = summary.get("frame_calibration")
+        if isinstance(calibration, dict):
+            reason, probes = calibration.get("reason"), calibration.get("probe_requests")
+            if isinstance(reason, str) and reason != "disabled" and type(probes) is int:
+                lines.append("Calibration:   {}; {} probe requests".format(reason.replace("_", " "), probes))
         lines.extend(_attachment_lines(frames))
     return lines

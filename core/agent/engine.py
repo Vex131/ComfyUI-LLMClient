@@ -81,6 +81,8 @@ async def chat_turn(session, base_url: str, api_key: str, payload: dict, on_chun
                 continue
             data = line[len("data:"):].strip()
             if data == "[DONE]":
+                if request is not None:
+                    request["stream_complete"] = True
                 break
             chunk = json.loads(data)
             if stats:

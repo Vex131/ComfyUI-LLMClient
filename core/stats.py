@@ -7,8 +7,10 @@ from .media_stats import media_lines
 from . import execution_events
 try:
     from ..providers.client import normalize_usage
+    from ..providers import accounting
 except ImportError:
     from providers.client import normalize_usage
+    from providers import accounting
 
 
 def _number(value):
@@ -72,6 +74,7 @@ class RunStats:
         self.started = time.monotonic()
         self.max_context = max_context
         self.model_key = model_key
+        self.visual_estimator = None
         self.requests = []
         self.images = []
 
@@ -85,8 +88,22 @@ class RunStats:
 
     def update_payload(self, request, payload):
         with execution_events.profile("request_construction"):
+            estimator = self.visual_estimator
+            statuses = []
+            if estimator and not accounting.visual_preprocessing_compatible(payload):
+                estimator = None
+                statuses.append({"source": "generic", "confidence": "heuristic",
+                                 "observations": 0, "reason": "preprocessing_override"})
+            elif estimator and callable(getattr(estimator, "status", None)):
+                original = estimator
+                def estimator(width, height, fallback):
+                    status = original.status(width, height, fallback)
+                    statuses.append(status)
+                    return status["estimate"]
             request["estimate"] = estimate_request(payload.get("messages", []), payload.get("tools"),
-                                                   self.last_anchor(), self.model_key, payload.get("response_format"))
+                                                   self.last_anchor(), self.model_key, payload.get("response_format"),
+                                                   estimator)
+            request["visual_status"] = statuses
             request["anchor"] = usage_anchor(payload.get("messages", []), payload.get("tools"),
                                              self.model_key, 0, payload.get("response_format"))
 
@@ -155,6 +172,10 @@ class RunStats:
 
     def finish(self, request):
         request["end"] = time.monotonic()
+        if request.get("stream_complete") and not request.get("compaction"):
+            accounting.observe_completed(
+                (request.get("native_count") or {}).get("_visual_observation"), request.get("usage"),
+                raw_usage=request.get("raw_usage"))
         reporter = execution_events.current()
         if reporter:
             try:
@@ -162,6 +183,27 @@ class RunStats:
                 if reporter.profiler and isinstance(request.get("timings"), dict):
                     reporter.profiler.provider_timings(request["timings"])
                 config = getattr(reporter, "debug_config", None)
+                if reporter.console_logs and config and config["request_diagnostics"]:
+                    native = request.get("native_count") or {}
+                    usage = request.get("usage") or {}
+                    statuses = request.get("visual_status") or []
+                    _, inclusive, _, approximate, compatible = _input_accounting(request)
+                    if (compatible and not approximate and _number(usage.get("prompt_tokens")) is not None
+                            and usage["prompt_tokens"] == inclusive):
+                        source, confidence, count, reason = "reported_usage", "reported", 0, None
+                    elif (native.get("status") == "ok" and native.get("equivalent") is True
+                          and native.get("authoritative") is True and _number(native.get("tokens")) is not None):
+                        source, confidence, count, reason = "provider_native", "authoritative", 0, None
+                    elif statuses:
+                        chosen = next((s for s in statuses if s["source"] == "calibrated"), statuses[0])
+                        source, confidence, count, reason = (chosen["source"], chosen["confidence"],
+                                                             chosen["observations"], chosen["reason"])
+                        if len({s["source"] for s in statuses}) > 1:
+                            source, confidence, reason = "mixed", "heuristic", "mixed_visual_profiles"
+                    else:
+                        source, confidence, count, reason = "generic", "heuristic", 0, "no_visual_profile"
+                    reporter.log(20, "Input accounting | source %s | confidence %s | observations %s | reason %s",
+                                 source, confidence, count, reason or "none")
                 if reporter.console_logs and config and config["cache_diagnostics"]:
                     usage = request.get("usage") or {}
                     details = usage.get("prompt_tokens_details")

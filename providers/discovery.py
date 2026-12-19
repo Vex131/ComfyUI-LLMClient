@@ -5,6 +5,7 @@ import aiohttp
 from .transport import normalize_root, origin_root, _headers
 from .state import _native_instances, _valid_count, _instance_key, _bounded_put
 from .adapters.llamacpp import _router_states
+from .adapters import strata
 
 
 async def probe(session, base_url: str, api_key: str, *, _get_json) -> dict:
@@ -24,6 +25,7 @@ async def probe(session, base_url: str, api_key: str, *, _get_json) -> dict:
         return {"ok": False, "profile": "generic", "models": [], "context": None, "error": str(exc)}
 
     models = []
+    revisions = {}
     entries = data.get("data") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         return {"ok": False, "profile": "generic", "models": [], "context": None,
@@ -34,6 +36,9 @@ async def probe(session, base_url: str, api_key: str, *, _get_json) -> dict:
         model_id = entry.get("id")
         if not isinstance(model_id, str) or not model_id.strip():
             continue
+        revision = entry.get("revision")
+        if isinstance(revision, str) and revision.strip():
+            revisions[model_id] = revision.strip()
         capabilities = entry.get("capabilities")
         if not isinstance(capabilities, dict):
             capabilities = {}
@@ -49,6 +54,11 @@ async def probe(session, base_url: str, api_key: str, *, _get_json) -> dict:
             reasoning_modes = []
         model = {"id": model_id, "vision": vision, "reasoning": None,
                  "reasoning_efforts": list(dict.fromkeys(reasoning_modes))}
+        if isinstance(revision, str) and revision.strip():
+            model["revision"] = revision.strip()
+        processor = capabilities.get("vision_processor_revision", entry.get("vision_processor_revision"))
+        if isinstance(processor, str) and processor.strip():
+            model["vision_processor_revision"] = processor.strip()
         max_images = capabilities.get("max_images", entry.get("max_images"))
         if isinstance(max_images, int) and not isinstance(max_images, bool) and 1 <= max_images <= 1_000_000:
             model["max_images"] = max_images
@@ -98,18 +108,34 @@ async def probe(session, base_url: str, api_key: str, *, _get_json) -> dict:
     if not _valid_count(context, 1):
         context = None
     key = _instance_key(base_url, api_key)
-    _native_instances.pop(key, None)
-    if profile in ("llamacpp", "vllm", "strata"):
+    if profile in ("llamacpp", "vllm", "strata") or revisions:
         now = time.monotonic()
-        _bounded_put(_native_instances, key, {"profile": profile, "context": context,
-                                             "context_model": health.get("model") if profile == "strata" else None,
-                                             "models": tuple(model["id"] for model in models),
-                                             "generation": now, "expires": now + 300, "router": bool(router)})
+        instance = {"profile": profile, "context": context,
+                    "context_model": health.get("model") if profile == "strata" else None,
+                    "models": tuple(model["id"] for model in models),
+                    "model_metadata": {
+                        model["id"]: {name: model.get(name) for name in
+                                      ("revision", "vision_processor_revision")} for model in models},
+                    "generation": now, "expires": now + 300, "router": bool(router)}
+        if revisions:
+            instance["model_revisions"] = revisions
+        if profile == "strata":
+            status = await _get_json(session, root + "/status", headers)
+            contracts = {}
+            for model in models:
+                contract = strata.completed_contract(health, props, status, model["id"])
+                if contract is not None:
+                    contracts[model["id"]] = contract
+            instance["completed_input_contracts"] = contracts
         if profile == "vllm":
             contexts = OrderedDict()
             for entry in entries:
                 if (isinstance(entry, dict) and isinstance(entry.get("id"), str)
                         and _valid_count(entry.get("max_model_len"), 1)):
                     _bounded_put(contexts, entry["id"], entry["max_model_len"])
-            _native_instances[key]["model_contexts"] = contexts
+            instance["model_contexts"] = contexts
+        # No shared partially qualified instance is visible across an await.
+        _bounded_put(_native_instances, key, instance)
+    else:
+        _native_instances.pop(key, None)
     return {"ok": True, "profile": profile, "models": models, "context": context, "error": None}

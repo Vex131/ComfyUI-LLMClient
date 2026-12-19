@@ -50,7 +50,8 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
     response_format = client.json_response_format(schema) if native_schema else None
     def measured_estimate(request_messages, tools=None):
         anchor = run_stats.last_anchor() or (entry.get("context_usage_anchor") if entry else None)
-        return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
+        return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format,
+                                        run_stats.visual_estimator)
 
     reference = await preparation.full_document_reference(files)
     checkpoint = None
@@ -71,6 +72,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         pass
 
     api_key = client.resolve_key(base_url)
+    run_stats.visual_estimator = client.accounting.visual_estimator(base_url, api_key, model_id, payload)
     reporter = execution_events.current()
     if reporter and reporter.console_logs and reporter.debug_config and (reporter.debug_config["effective_prompt_trace"] or reporter.debug_config["request_diagnostics"]):
         reporter.trace_secrets = (api_key,)

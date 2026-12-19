@@ -2,6 +2,7 @@
 import hashlib
 import json
 import asyncio
+import math
 from types import SimpleNamespace
 
 import comfy.model_management
@@ -22,7 +23,8 @@ def settings(model_config, context_management):
     if context_management is not None and not isinstance(context_management, dict):
         raise ValueError("Invalid LLM Context Management.")
     sampling = copy_model_settings(model_config)
-    current = {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds", "video_config"}
+    current = {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds", "video_config",
+               "image_config"}
     if set(sampling) - current:
         raise ValueError("LLM Model Config contains unsupported settings; recreate the configuration node.")
     management = dict(context_management or {})
@@ -41,7 +43,7 @@ def signature(model, sampling, management, agent_config, system_prompt,
         json_schema, json_enforcement, json_retries = "", None, None
     structural_sampling = {k: v for k, v in sampling.items()
                            if k not in ("temperature", "top_p", "top_k", "seed", "max_tokens",
-                                         "timeout_seconds", "max_context", "video_config")}
+                                         "timeout_seconds", "max_context", "video_config", "image_config")}
     representation = [model, structural_sampling, management, agent_config is not None, system_prompt,
                       output_format, json_schema, json_enforcement, json_retries]
     encoded = json.dumps(representation, sort_keys=True, ensure_ascii=True, default=str)
@@ -61,7 +63,7 @@ def user_content(model, prompt, image, sampling, run_stats):
     content, run_stats.images = images.user_content(
         prompt, image, sampling, sampling.get("vision", "auto"),
         config.cached_models(model["base_url"]), model["model"],
-        comfy.model_management.throw_exception_if_processing_interrupted)
+        comfy.model_management.throw_exception_if_processing_interrupted, base_url=model["base_url"])
     return content
 
 
@@ -123,6 +125,7 @@ def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
     history_view = wc.historical_messages(history) if aware or historical else history
     return SimpleNamespace(base_url=model["base_url"], model_id=model["model"],
                            sampling=sampling, stats=run_stats, history=history,
+                           usage_anchor=entry.get("context_usage_anchor") if entry else None,
                            history_view=history_view, history_compactable=history_compactable,
                            historical=historical, aware=aware, inspection=inspection,
                            automatic=automatic, execution_context=execution_context,
@@ -157,19 +160,21 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
         prepared.sampling.get("max_context"),
         client.reliable_context(prepared.base_url, api_key, prepared.model_id)) or -1
     candidate = ("_schema_reserve" not in payload
-                 and client.accounting.may_count_multimodal(prepared.base_url, api_key)
-                 and isinstance(baseline, dict) and baseline.get("status") == "ok"
-                 and baseline.get("authoritative") is True and baseline.get("equivalent") is True
-                 and type(baseline.get("tokens")) is int and 0 <= baseline["tokens"] <= 10**12)
+                 and client.accounting.may_count_multimodal(prepared.base_url, api_key))
+    anchor = prepared.stats.last_anchor() or prepared.usage_anchor
+    visual_estimator = client.accounting.visual_estimator(
+        prepared.base_url, api_key, prepared.model_id, count_payload)
     plan = context.video_budget(payload, prepared.sampling, native_count=baseline,
-                                management=management, count_candidate=candidate)
+                                management=management, count_candidate=candidate,
+                                anchor=anchor, model_key=prepared.stats.model_key,
+                                visual_estimator=visual_estimator)
     prepared.sampling["_video_budget_active"] = True
     reference_parts = prepared.content[1:] if isinstance(prepared.content, list) else []
     execution_events.stage("video")
     reporter = execution_events.current()
     def progress(value):
         execution_events.stage("video", _throttled=True, video_progress=value)
-    async def prepare_frames(budget, *, search_edge=None, search=False):
+    async def prepare_frames(budget, *, search_edge=None, search=False, calibration_sample=False):
         return await asyncio.to_thread(
             video_content.prepare, video, prepared.sampling, prompt, reference_parts,
             payload.get("messages", [])[:-1], payload,
@@ -178,11 +183,59 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
             available_tokens=budget,
             token_estimator=(lambda width, height: 1 if video_settings.context_overflow == "reduce_frames"
                              else min(search_edge, max(width, height))) if search else
-            (lambda width, height: context.visual_tokens(width, height)
+            (lambda width, height: visual_estimator(width, height, context.visual_tokens(width, height))
              + (24 if video_settings.frame_timestamps else 8)),
-            progress=progress if reporter and reporter.live_stats else None)
+             progress=progress if reporter and reporter.live_stats else None,
+             calibration_sample=calibration_sample)
 
-    content, metadata = await prepare_frames(None if candidate else plan["available_tokens"] if plan else None)
+    def representative_frames(parts, metadata):
+        images = [part for part in parts if part.get("type") == "image_url"][-len(metadata):]
+        width, height = metadata[0]["transmitted"]
+        matches = [image for image, item in zip(images, metadata)
+                   if item.get("transmitted") == [width, height]]
+        return matches or images[:1], width, height
+
+    calibration = {"reason": "disabled", "probe_requests": 0}
+    should_probe = (video_settings.calibrate_frame_tokens and not candidate
+                    and client.accounting.visual_preprocessing_compatible(count_payload)
+                    and client.accounting.completed_input_contract(
+                        prepared.base_url, api_key, prepared.model_id) is not None)
+    saved_ready = False
+    if should_probe:
+        dimensions = await asyncio.to_thread(
+            video_content.known_tensor_dimensions, video, video_settings,
+            comfy.model_management.throw_exception_if_processing_interrupted)
+        if dimensions:
+            status = visual_estimator.status(*dimensions, context.visual_tokens(*dimensions))
+            if status.get("source") == "calibrated" and (status.get("reason") or "").startswith("saved_"):
+                saved_ready = True
+                calibration = {"reason": status["reason"], "probe_requests": 0}
+                should_probe = False
+    content, metadata = await prepare_frames(
+        None if candidate or should_probe else plan["available_tokens"] if plan else None,
+        calibration_sample=should_probe)
+    if video_settings.calibrate_frame_tokens and not candidate:
+        if should_probe and metadata:
+            image, width, height = representative_frames(content, metadata)
+            comfy.model_management.throw_exception_if_processing_interrupted()
+            calibration = await client.accounting.calibrate_frame(
+                session, prepared.base_url, api_key, prepared.model_id, image, width, height,
+                comfy.model_management.throw_exception_if_processing_interrupted,
+                timeout_seconds=prepared.sampling.get("timeout_seconds", 300),
+                allow_two=(capabilities.model_image_limit(model["base_url"], model["model"]) or 2) >= 2)
+            visual_estimator.invalidate()
+            comfy.model_management.throw_exception_if_processing_interrupted()
+            plan = context.video_budget(payload, prepared.sampling, native_count=baseline,
+                                        management=management, anchor=anchor,
+                                        model_key=prepared.stats.model_key,
+                                        visual_estimator=visual_estimator)
+            content, metadata = await prepare_frames(plan["available_tokens"] if plan else None)
+        elif not saved_ready:
+            calibration = {"reason": ("unverified_visual_usage"
+                                      if client.accounting.visual_preprocessing_compatible(count_payload)
+                                      else "preprocessing_override"), "probe_requests": 0}
+    elif candidate and video_settings.calibrate_frame_tokens:
+        calibration = {"reason": "native_count_preferred", "probe_requests": 0}
     if candidate:
         async def count_prepared(parts):
             candidate_payload = dict(count_payload)
@@ -197,14 +250,25 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
         count = await count_prepared(content)
         searched = False
         output = plan["reserved_output"]
-        if count and count["tokens"] + output <= plan["capacity"]:
+        # An unknown provider output default is not zero output headroom.
+        # Keep a planning margin without inventing an output-token reservation.
+        headroom = math.ceil(plan["capacity"] * 0.15) if not output else 0
+        if headroom and management and management.get("enabled"):
+            headroom = max(headroom, context.parse_buffer(management.get("buffer", "15%"),
+                                                         plan["capacity"]))
+        limit = plan["capacity"] - headroom
+        if headroom:
+            plan["safety_margin"] = headroom
+            plan["available_tokens"] = max(0, limit - plan["existing_tokens"] - output)
+        if count and count["tokens"] + output <= limit:
             plan["estimation"] = "equivalent provider-native complete request count"
             plan["complete_request_tokens"] = count["tokens"]
         else:
             if count and video_settings.context_overflow == "error":
                 raise context.ContextBudgetError(
                     f"Request requires {count['tokens']} input tokens plus {output} reserved output "
-                    f"tokens, exceeding the applicable context capacity of {plan['capacity']}.")
+                    f"tokens and {headroom} planning headroom, exceeding the applicable context "
+                    f"capacity of {plan['capacity']}.")
             if count:
                 # Search with a monotone geometric proxy, not the generic visual
                 # token floor: only the complete provider count decides a fit.
@@ -213,13 +277,14 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                 # Clamp the proxy to this candidate's transmitted edge so an
                 # unselected larger source frame cannot impose its own minimum.
                 # It is not a token estimate; every resulting candidate is counted.
+                search_edge = (None if video_settings.context_overflow == "reduce_frames" else
+                               max(max(item["transmitted"]) for item in metadata))
+                upper = None
                 while True:
                     if video_settings.context_overflow == "reduce_frames":
-                        search_edge = None
                         current, floor = len(metadata), 1
                     else:
-                        search_edge = max(max(item["transmitted"]) for item in metadata)
-                        current = search_edge * len(metadata)
+                        current = max(max(item["transmitted"]) for item in metadata) * len(metadata)
                         floor = max(min(max(item["original"]), video_settings.min_resolution)
                                     for item in metadata)
                         if video_settings.context_overflow == "reduce_resolution":
@@ -227,9 +292,11 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                     if current <= floor:
                         raise context.ContextBudgetError(
                             f"Policy-adjusted request requires {count['tokens']} input tokens plus "
-                            f"{output} reserved output tokens, exceeding capacity {plan['capacity']}; "
+                            f"{output} reserved output tokens and {headroom} planning headroom, "
+                            f"exceeding capacity {plan['capacity']}; "
                             "reduce video density or resolution further.")
                     budget = max(floor, current // 2)
+                    upper = current
                     content = metadata = None  # release encoded frames before re-decoding
                     content, metadata = await prepare_frames(budget, search=True, search_edge=search_edge)
                     searched = True
@@ -240,16 +307,66 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                     summary["estimated_visual_tokens"] = summary["estimated_tokens"]
                     summary.pop("available_tokens", None)
                     count = await count_prepared(content)
-                    if not count or count["tokens"] + output <= plan["capacity"]:
+                    if not count or count["tokens"] + output <= limit:
                         break
+                if count:
+                    # Halving finds a fit quickly but can discard almost half
+                    # the usable capacity. Refine only within the last bracket;
+                    # every retained candidate has its own complete count.
+                    lower = budget
+                    best_content, best_metadata, best_count = content, metadata, count
+                    for _ in range(4):
+                        if upper - lower <= 1:
+                            break
+                        midpoint = (lower + upper) // 2
+                        content, metadata = await prepare_frames(midpoint, search=True,
+                                                                 search_edge=search_edge)
+                        count = await count_prepared(content)
+                        if not count:
+                            break
+                        if count["tokens"] + output <= limit:
+                            lower = midpoint
+                            best_content, best_metadata, best_count = content, metadata, count
+                        else:
+                            upper = midpoint
+                    content, metadata, count = best_content, best_metadata, best_count
+                    summary = metadata[0].get("video_summary", {})
+                    summary["estimated_tokens"] = len(metadata) * max(
+                        context.visual_tokens(*item["transmitted"])
+                        + (24 if video_settings.frame_timestamps else 8) for item in metadata)
+                    summary["estimated_visual_tokens"] = summary["estimated_tokens"]
+                    summary.pop("available_tokens", None)
                 if count:
                     plan["estimation"] = "equivalent provider-native complete request count"
                     plan["complete_request_tokens"] = count["tokens"]
             if not count:
+                if (video_settings.calibrate_frame_tokens and metadata and
+                        client.accounting.visual_preprocessing_compatible(count_payload) and
+                        client.accounting.completed_input_contract(
+                            prepared.base_url, api_key, prepared.model_id) is not None):
+                    image, width, height = representative_frames(content, metadata)
+                    calibration = await client.accounting.calibrate_frame(
+                        session, prepared.base_url, api_key, prepared.model_id, image, width, height,
+                        comfy.model_management.throw_exception_if_processing_interrupted,
+                        timeout_seconds=prepared.sampling.get("timeout_seconds", 300),
+                        allow_two=(capabilities.model_image_limit(model["base_url"], model["model"]) or 2) >= 2)
+                    visual_estimator.invalidate()
+                elif video_settings.calibrate_frame_tokens:
+                    calibration = {"reason": ("unverified_visual_usage"
+                                              if client.accounting.visual_preprocessing_compatible(count_payload)
+                                              else "preprocessing_override"), "probe_requests": 0}
                 plan = context.video_budget(payload, prepared.sampling, native_count=baseline,
-                                            management=management)
+                                            management=management, anchor=anchor,
+                                            model_key=prepared.stats.model_key,
+                                            visual_estimator=visual_estimator)
                 summary = metadata[0].get("video_summary", {}) if metadata else {}
-                estimated = summary.get("estimated_tokens")
+                estimated = (len(metadata) * max(
+                    visual_estimator(*item["transmitted"],
+                                     context.visual_tokens(*item["transmitted"]))
+                    + (24 if video_settings.frame_timestamps else 8) for item in metadata)
+                             if metadata else 0)
+                summary["estimated_tokens"] = estimated
+                summary["estimated_visual_tokens"] = estimated
                 if not searched and type(estimated) is int and estimated <= plan["available_tokens"]:
                     # The candidate already satisfies conservative fallback.
                     summary["available_tokens"] = plan["available_tokens"]
@@ -261,7 +378,15 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                     content = metadata = None
                     content, metadata = await prepare_frames(plan["available_tokens"])
     if metadata and plan:
+        statuses = ([visual_estimator.status(*item["transmitted"],
+                                             context.visual_tokens(*item["transmitted"]))
+                     for item in metadata] if hasattr(visual_estimator, "status") else [])
+        if (not plan.get("complete_request_tokens") and statuses
+                and all(item.get("source") == "calibrated" for item in statuses)):
+            plan["estimation"] = "conservative empirical visual estimate; not an authoritative count"
         metadata[0].setdefault("video_summary", {}).update(plan)
+    if metadata:
+        metadata[0].setdefault("video_summary", {})["frame_calibration"] = calibration
     if reporter and reporter.live_stats and metadata:
         execution_events.stage("video", video_summary=metadata[0].get("video_summary", {}),
                                video_submitted_frames=len(metadata))

@@ -52,6 +52,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                                            entry, run_stats, hidden, include_context, tool_enabled, video=video)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     api_key = client.resolve_key(base_url)
+    run_stats.visual_estimator = client.accounting.visual_estimator(base_url, api_key, model_id)
     reporter = execution_events.current()
     if reporter and reporter.console_logs and reporter.debug_config and (reporter.debug_config["effective_prompt_trace"] or reporter.debug_config["request_diagnostics"]):
         reporter.trace_secrets = (api_key,)
@@ -286,7 +287,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                           and entry.get("agent_representation_signature") == representation_signature
                           and entry.get("agent_authorization_signature") == authorization_signature)
             anchor = run_stats.last_anchor() or (entry.get("context_usage_anchor") if compatible else None)
-            return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format)
+            return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format,
+                                            run_stats.visual_estimator)
 
         async def validate_request(payload):
             execution_events.stage("counting")

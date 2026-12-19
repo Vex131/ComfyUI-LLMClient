@@ -1,6 +1,45 @@
 """Strata native token-count conversion and resource release."""
 import json
+import hashlib
 from ..transport import _post
+from .usage import CompletedInputContract
+from .openai import complete_input
+
+
+def completed_contract(health, props, status, model):
+    """Qualified Qwen4 Strata 0.1.77 API, not arbitrary compatible servers.
+
+    See docs/run-artifacts/local-provider-frame-calibration/provider-contract.md.
+    Native generate.cpp validates image rows against expanded ids and reports n,
+    not n-resume. The wrapper exports that inclusive count and cached subset.
+    Only the inspected version/family is supported; future engines fail closed.
+    """
+    if not all(isinstance(item, dict) for item in (health, props, status)):
+        return None
+    vision = status.get("vision")
+    modalities = props.get("modalities")
+    template = props.get("chat_template")
+    if not (
+        health.get("service") == status.get("service") == "strata"
+        and health.get("family") == "qwen4"
+        and health.get("model") == props.get("model_alias") == status.get("model") == model
+        and health.get("images") is True
+        and isinstance(vision, dict) and vision.get("enabled") is True
+        and isinstance(modalities, dict) and modalities.get("vision") is True
+        and status.get("engine") == "0.1.77" and props.get("build_info") == "Strata 0.1.77"
+        and isinstance(template, str) and template
+    ):
+        return None
+    identity = json.dumps(["strata-qwen4", "0.1.77",
+                           hashlib.sha256(template.encode()).hexdigest()],
+                          separators=(",", ":"))
+    return CompletedInputContract(
+        "strata-qwen4-0.1.77-inclusive-v1", True, True, "prompt_tokens",
+        "prompt_tokens_details.cached_tokens", identity,
+        ("Text-only count_tokens is not a visual counter.",
+         "Unexposed model/processor replacement uses short expiry, not attestation.",
+         "Inline PNG only; no server-side tool/image transformations qualified."),
+        complete_input)
 
 
 def _strata_count_body(payload):

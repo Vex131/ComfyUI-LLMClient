@@ -89,7 +89,7 @@ def checkpoint_view(history, checkpoint):
     ] + list(history[end:])
 
 
-def estimate_tokens(value):
+def estimate_tokens(value, visual_estimator=None):
     """Estimate serialized text at roughly four characters per token.
 
     Image transport strings are replaced by a visual allowance, not counted
@@ -98,7 +98,8 @@ def estimate_tokens(value):
     def count(item):
         if isinstance(item, dict):
             if item.get("type") == "image_url":
-                return image_tokens(item.get("image_url")) * 4
+                estimator = visual_estimator if not (set(item) - {"type", "image_url"}) else None
+                return image_tokens(item.get("image_url"), estimator) * 4
             return 8 + sum(len(str(key)) + count(val) for key, val in item.items())
         if isinstance(item, (list, tuple)):
             return 4 + sum(count(part) for part in item)
@@ -107,7 +108,7 @@ def estimate_tokens(value):
     return math.floor(count(value) / 4 + 0.5)
 
 
-def image_tokens(image):
+def image_dimensions(image):
     """Approximate visual encoding, not base64 transport tokens.
 
     Generic allowance: 256 base + 256 per 512px tile without resizing.
@@ -130,14 +131,29 @@ def image_tokens(image):
                 with Image.open(io.BytesIO(data)) as picture:
                     width, height = picture.size
             if width > 0 and height > 0:
-                return visual_tokens(width, height)
+                return width, height
         except (ImportError, ValueError, OSError):
             pass
+    return None
+
+
+def image_tokens(image, visual_estimator=None):
+    dimensions = image_dimensions(image)
+    if dimensions:
+        fallback = visual_tokens(*dimensions)
+        compatible = (isinstance(image, dict) and not (set(image) - {"url", "detail"})
+                      and image.get("detail", "auto") == "auto"
+                      and isinstance(image.get("url"), str)
+                      and image["url"].startswith("data:image/png;base64,"))
+        return visual_estimator(*dimensions, fallback) if visual_estimator and compatible else fallback
     return 1024
 
 
-def estimate_request(messages, tools=None, anchor=None, model_key=None, response_format=None):
+def estimate_request(messages, tools=None, anchor=None, model_key=None, response_format=None,
+                     visual_estimator=None):
     """Prefer a compatible provider-measured prefix; estimate only new data."""
+    def estimate(value):
+        return estimate_tokens(value, visual_estimator) if visual_estimator else estimate_tokens(value)
     if isinstance(anchor, dict):
         count, tokens = anchor.get("count"), anchor.get("tokens")
         if (isinstance(count, int) and not isinstance(count, bool) and 0 < count <= len(messages)
@@ -145,9 +161,9 @@ def estimate_request(messages, tools=None, anchor=None, model_key=None, response
             expected = usage_anchor(messages[:count], tools, model_key, tokens, response_format)
             if expected["digest"] == anchor.get("digest"):
                 suffix = messages[count:]
-                return TokenCount(tokens + (estimate_tokens(suffix) if suffix else 0),
+                return TokenCount(tokens + (estimate(suffix) if suffix else 0),
                                   "provider-measured prefix + estimated suffix" if suffix else "provider-measured")
-    return TokenCount(estimate_tokens(messages) + (estimate_tokens(tools) if tools else 0)
+    return TokenCount(estimate(messages) + (estimate_tokens(tools) if tools else 0)
                       + (estimate_tokens(response_format) if response_format else 0), "estimated")
 
 
@@ -214,7 +230,8 @@ def visual_tokens(width, height):
     return 256 + 256 * math.ceil(width / 512) * math.ceil(height / 512)
 
 
-def video_budget(payload, sampling, *, native_count=None, management=None, count_candidate=False):
+def video_budget(payload, sampling, *, native_count=None, management=None, count_candidate=False,
+                 anchor=None, model_key=None, visual_estimator=None):
     """Plan new video against the existing effective context, including cache.
 
     Estimates are intentionally usable for the user's V2 media-fitting policy;
@@ -228,9 +245,11 @@ def video_budget(payload, sampling, *, native_count=None, management=None, count
     measured = (isinstance(native_count, dict) and native_count.get("status") == "ok"
                 and native_count.get("equivalent") is True
                 and native_count.get("authoritative") is True
-                and type(native_count.get("tokens")) is int and native_count["tokens"] >= 0)
+                and type(native_count.get("tokens")) is int and 0 <= native_count["tokens"] <= 10**12)
     baseline = (native_count["tokens"] if measured else int(estimate_request(
         payload.get("messages", []), payload.get("tools"),
+        anchor=anchor, model_key=model_key,
+        visual_estimator=visual_estimator,
         response_format=payload.get("response_format"))))
     baseline += estimate_tokens(payload.get("_schema_reserve", ""))
     # Unknown visual encoders require explicit planning headroom. The 15% reserve
@@ -269,7 +288,8 @@ def validate_request(messages, tools, sampling, management=None, reference=None,
         # New suffix/tool/repair content may grow after initial media planning.
         # Reject before dispatch, without replaying tools or changing inherited
         # media. This remains explicitly an estimate, not a provider restriction.
-        estimated = int(estimate_request(messages, tools, response_format=response_format))
+        estimated = int(estimator(messages, tools) if estimator is not None else
+                        estimate_request(messages, tools, response_format=response_format))
         output = sampling.get("max_output_tokens", -1)
         reserve = output if type(output) is int and output > 0 else 0
         margin = math.ceil(maximum * 0.15)
@@ -291,9 +311,15 @@ def validate_request(messages, tools, sampling, management=None, reference=None,
         return
     output = sampling.get("max_output_tokens", -1)
     reserve = output if isinstance(output, int) and not isinstance(output, bool) and output > 0 else 0
-    if tokens + reserve > maximum:
+    headroom = 0
+    if sampling.get("_video_budget_active") is True and not reserve:
+        headroom = math.ceil(maximum * 0.15)
+        if management and management.get("enabled"):
+            headroom = max(headroom, parse_buffer(management.get("buffer", "15%"), maximum))
+    if tokens + reserve + headroom > maximum:
         raise ContextBudgetError(
             f"Request requires {tokens} input tokens plus {reserve} explicitly reserved output tokens, "
+            f"and {headroom} planning headroom, "
             f"exceeding the applicable context capacity of {maximum}.")
 
 

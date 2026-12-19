@@ -84,9 +84,15 @@ class NativeCountTests(unittest.IsolatedAsyncioTestCase):
             "max_tokens": 25,
         }
         result = await client.count_chat(self.session, self.base, "key", payload)
-        self.assertTrue(result["authoritative"])
-        self.assertTrue(result["equivalent"])
+        self.assertFalse(result["authoritative"])
+        self.assertFalse(result["equivalent"])
         self.assertEqual(self.requests[-1][0], payload)
+        self.assertFalse(client.accounting.may_count_multimodal(self.base, "key"))
+        client._native_instances[client._instance_key(self.base, "key")]["multimodal_count_verified"] = True
+        self.assertTrue(client.accounting.may_count_multimodal(self.base, "key"))
+        verified = await client.count_chat(self.session, self.base, "key", payload)
+        self.assertTrue(verified["authoritative"])
+        self.assertTrue(verified["equivalent"])
 
     async def test_modern_llama_props_enable_count_with_per_slot_context(self):
         self.props_result = {"default_generation_settings": {"n_ctx": 2048, "params": {}},

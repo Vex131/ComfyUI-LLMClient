@@ -93,7 +93,8 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
             capabilities.validate_request_size(body, maximum=provider_bytes)
         result = await count_chat(session, base_url, api_key, body)
         if on_count:
-            on_count(result)
+            observation = await accounting.visual_observation(session, base_url, api_key, body, count_chat, result)
+            on_count(dict(result or {}, _visual_observation=observation) if observation else result)
         provider_capacity = reliable_context(base_url, api_key, body.get("model"))
         validate_request(body.get("messages"), body.get("tools"),
                          {"max_context": context_target, "max_tokens": body.get("max_tokens")},
@@ -181,6 +182,8 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
                 continue
             data = line[len("data:"):].strip()
             if data == "[DONE]":
+                if request is not None:
+                    request["stream_complete"] = True
                 break
             chunk = json.loads(data)
             if stats:
