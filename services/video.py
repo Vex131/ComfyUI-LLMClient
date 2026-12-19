@@ -19,12 +19,12 @@ from PIL import Image
 
 from .media_resources import check_allocation, check_payload
 from .video_config import resolve_video_config
-from .video_analysis import VisualAnalyzer
-from .video_sampling import select_nearest
+from .video_sampling import select_nearest, temporal_count, temporal_rate
 
 READ_CHUNK_BYTES = 1024 * 1024
 # Includes JSON/image URL fields and a conservative timestamp text part.
 FRAME_WIRE_OVERHEAD = 256
+KEYFRAME_HINT_PACKET_LIMIT = 65536
 
 
 @dataclass(frozen=True)
@@ -134,7 +134,7 @@ class _MemoryCursor(io.RawIOBase):
         return self._pos
 
     def seek(self, offset, whence=0):
-        _check(self._interrupt)
+        _check_io(self._interrupt)
         if whence == 0:
             pos = offset
         elif whence == 1:
@@ -149,7 +149,7 @@ class _MemoryCursor(io.RawIOBase):
         return pos
 
     def read(self, size=-1):
-        _check(self._interrupt)
+        _check_io(self._interrupt)
         if size is None or size < 0:
             size = READ_CHUNK_BYTES
         size = min(size, READ_CHUNK_BYTES)
@@ -170,6 +170,22 @@ def _check(interrupt):
         interrupt()
 
 
+class _IOInterrupted(Exception):
+    """Carry BaseException cancellation safely through PyAV's C callbacks."""
+    def __init__(self, original):
+        super().__init__("Video input interrupted")
+        self.original = original
+
+
+def _check_io(interrupt):
+    try:
+        _check(interrupt)
+    except BaseException as error:
+        # PyAV's callback bridge catches Exception, not ComfyUI's BaseException
+        # cancellation class. Without this adapter it prints and retries forever.
+        raise _IOInterrupted(error) from error
+
+
 def _dimensions(width, height):
     if width < 1 or height < 1:
         raise ValueError("Video source dimensions exceed the safe decoding limits")
@@ -183,14 +199,14 @@ class _FileCursor:
         self._read_bytes = 0
 
     def read(self, size=-1):
-        _check(self._interrupt)
+        _check_io(self._interrupt)
         size = READ_CHUNK_BYTES if size is None or size < 0 else min(size, READ_CHUNK_BYTES)
         data = self._file.read(size)
         self._read_bytes += len(data)
         return data
 
     def seek(self, *args):
-        _check(self._interrupt)
+        _check_io(self._interrupt)
         return self._file.seek(*args)
 
     def tell(self):
@@ -320,6 +336,10 @@ def _inspect(video, classes, interrupt):
         return [dict(kind="file", source=source, duration=remaining, rate=rate,
                      dimensions=(width, height), trim=(float(start), float(trim_duration)),
                      format=container.format.name, origin=origin, start=start, crop=crop,
+                     codec=stream.codec_context.name,
+                     pixel_format=(stream.codec_context.format.name if stream.codec_context.format else None),
+                     hardware_depth=(max((component.bits for component in stream.codec_context.format.components),
+                                         default=0) if stream.codec_context.format else None),
                      display_dimensions=None, rotated_dimensions=None, rotation=None)]
     finally:
         _close(container, handle)
@@ -366,7 +386,7 @@ def _iter_frames(chunks, start, end, stats, interrupt, seek_hint=None):
                     _check(interrupt)
                     decoded = packet.decode()
                     try:
-                        packet_sizes = {id(frame): sum(p.buffer_size for p in frame.planes)
+                        packet_sizes = {id(frame): _frame_bytes(frame)
                                         for frame in decoded}
                         packet_sizes.update(getattr(stats, "candidates", {}))
                         if hasattr(stats, "observe_packet"):
@@ -423,13 +443,57 @@ class _SparseSeekUnsupported(Exception):
 
 
 def _iter_sparse(chunks, targets, start, end, stats, interrupt):
-    """Seek backward to each target and verify an eligible predecessor.
+    """Decode nearby targets together, verifying each seek's predecessor.
 
     A failed/ambiguous seek falls back to the ordinary sequential index.
     The existing decoder owns all packet/frame cleanup and safety checks.
     """
     previous = None
-    for target in targets:
+    # Container keyframe PTS are hints only: the existing predecessor check and
+    # retry still establish exactness when an index is missing or misleading.
+    keyframes = []
+    if len(chunks) == 1 and chunks[0]["kind"] == "file" and "source" in chunks[0]:
+        chunk = chunks[0]
+        cached = chunk.get("_keyframe_hints")
+        if cached is not None and cached[0] <= targets[0] and cached[1] >= targets[-1]:
+            keyframes = list(cached[2])
+        else:
+            try:
+                container, handle = _open(chunk["source"], interrupt)
+                try:
+                    stream = container.streams.video[0]
+                    absolute = chunk["origin"] + chunk["start"] + targets[0]
+                    if absolute > chunk["origin"]:
+                        container.seek(int(absolute / stream.time_base), stream=stream, backward=True)
+                    for packet_index, packet in enumerate(container.demux(stream)):
+                        _check(interrupt)
+                        if packet_index >= KEYFRAME_HINT_PACKET_LIMIT:
+                            # An incomplete index must not merge arbitrarily
+                            # separated targets into one long sequential scan.
+                            keyframes = []
+                            break
+                        if packet.pts is not None and packet.time_base is not None:
+                            timestamp = (Fraction(packet.pts) * packet.time_base -
+                                         chunk["origin"] - chunk["start"])
+                            if timestamp > targets[-1]:
+                                break
+                            if packet.is_keyframe:
+                                keyframes.append(timestamp)
+                finally:
+                    _close(container, handle)
+            except (OSError, av.error.FFmpegError) as error:
+                raise _SparseSeekUnsupported() from error
+            chunk["_keyframe_hints"] = (targets[0], targets[-1], tuple(keyframes))
+    keyframes.sort()
+    groups = []
+    for position, target in enumerate(targets):
+        key = bisect.bisect_right(keyframes, target) if keyframes else position
+        if not groups or key != groups[-1][0]:
+            groups.append((key, [target]))
+        else:
+            groups[-1][1].append(target)
+    for _, group in groups:
+        target = group[0]
         iterator = _iter_frames(chunks, start, end, stats, interrupt, seek_hint=target)
         selected = None
         try:
@@ -446,19 +510,19 @@ def _iter_sparse(chunks, targets, start, end, stats, interrupt):
                 first = None
                 yield from iterator
 
-            chooser = select_nearest(entries(), (target,), start, end, interrupt,
-                                     getattr(stats, "record", None))
+            chooser = select_nearest(entries(), group, start, end, interrupt,
+                                      getattr(stats, "record", None))
             try:
                 try:
-                    selected = next(chooser, None)
+                    for selected in chooser:
+                        _, _, timestamp, identity, candidate = selected
+                        if timestamp != previous:
+                            yield timestamp, identity, candidate
+                            previous = timestamp
                 except (OSError, av.error.FFmpegError) as error:
                     raise _SparseSeekUnsupported() from error
-                if selected is None:
+                if previous is None:
                     raise _SparseSeekUnsupported()
-                _, _, timestamp, identity, candidate = selected
-                if timestamp != previous:
-                    yield timestamp, identity, candidate
-                    previous = timestamp
             finally:
                 selected = None
                 candidate = None
@@ -611,15 +675,16 @@ class _FrameIndex:
     def __init__(self):
         self.db = sqlite3.connect("")
         self.db.execute("PRAGMA cache_size=-1024")
-        self.db.execute("CREATE TABLE frames (n TEXT, d TEXT, scene REAL, motion REAL, preview BLOB, quality REAL)")
+        self.db.execute("CREATE TABLE frames (n TEXT, d TEXT, scene REAL, motion REAL, preview BLOB, quality REAL, identity TEXT)")
         self.db.execute("CREATE TABLE dimensions (width INTEGER, height INTEGER, PRIMARY KEY(width,height))")
         self.count = 0
 
     def append(self, item):
-        timestamp, _identity, scene, motion, preview, quality = item
-        self.db.execute("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?)",
+        timestamp, identity, scene, motion, preview, quality = item
+        self.db.execute("INSERT INTO frames VALUES (?, ?, ?, ?, ?, ?, ?)",
                          (str(timestamp.numerator), str(timestamp.denominator), float(scene),
-                          float(motion), preview, float(quality)))
+                          float(motion), preview, float(quality),
+                          ",".join(map(str, identity)) if identity is not None else None))
         self.count += 1
         if self.count % 1024 == 0:
             self.db.commit()
@@ -639,6 +704,10 @@ class _FrameIndex:
     def close(self):
         self.db.close()
 
+    def identity(self, index):
+        row = self.db.execute("SELECT identity FROM frames WHERE rowid=?", (index + 1,)).fetchone()
+        return tuple(map(int, row[0].split(","))) if row and row[0] is not None else None
+
     def observe_dimensions(self, dimensions):
         self.db.execute("INSERT OR IGNORE INTO dimensions VALUES (?, ?)", tuple(dimensions))
 
@@ -657,6 +726,10 @@ class _IndexTimes:
         return self.records[index][0]
 
 
+def _frame_bytes(frame):
+    return sum(plane.buffer_size for plane in frame.planes)
+
+
 class _DecodeStats(list):
     def __init__(self):
         super().__init__([0, 0])
@@ -673,7 +746,7 @@ class _DecodeStats(list):
 
     def observe(self, frame):
         sizes = dict(self.candidates)
-        sizes[id(frame)] = sum(plane.buffer_size for plane in frame.planes)
+        sizes[id(frame)] = _frame_bytes(frame)
         self.check(sizes)
 
     def observe_packet(self, sizes):
@@ -684,7 +757,7 @@ class _DecodeStats(list):
 
     def record(self, first, second):
         try:
-            self.candidates = {id(c[1]): sum(p.buffer_size for p in c[1].planes)
+            self.candidates = {id(c[1]): _frame_bytes(c[1])
                                for c in (first, second)
                                if c is not None and c[0]["kind"] == "file"}
             self.check(self.candidates)
@@ -733,7 +806,8 @@ def _prepare_video_v2(video, settings, available_frames, available_bytes, interr
                       available_tokens, token_estimator, started, progress):
     failed_frames = failed_pixels = 0
     failed_maximum = [0, 0]
-    for sparse_allowed in (True, False):
+    sparse_allowed = True
+    while True:
         records = _FrameIndex()
         attempt_counts = []
         try:
@@ -754,6 +828,7 @@ def _prepare_video_v2(video, settings, available_frames, available_bytes, interr
                 failed_maximum[1] = max(failed_maximum[1], item.maximum[1])
             if not sparse_allowed:
                 raise
+            sparse_allowed = False
         finally:
             records.close()
 
@@ -781,16 +856,15 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
         raise ValueError("Selected video segment is empty or exceeds the source duration")
     metadata_seconds = time.perf_counter() - metadata_start
     method = settings.sampling
-    adaptive = method in ("scene_detection", "adaptive_motion", "smart_adaptive")
-    preview_required = adaptive or (settings.remove_duplicates and method != "all_frames")
+    preview_required = settings.remove_duplicates and method != "all_frames"
     sparse_targets = None
-    if (sparse_allowed and not preview_required and len(chunks) == 1 and
+    if (sparse_allowed and len(chunks) == 1 and
             chunks[0]["kind"] == "file" and "source" in chunks[0] and chunks[0]["rate"] and
-            method in ("fixed_fps", "fixed_interval", "uniform_count")):
-        fps = (Fraction(str(settings.sample_fps)) if method == "fixed_fps" else
-               1 / Fraction(str(settings.interval_seconds)) if method == "fixed_interval" else None)
-        demand = (end - start) * fps if fps else None
-        grid_count = settings.target_frames if fps is None else -(-demand.numerator // demand.denominator)
+             method in ("fixed_fps", "uniform_count")):
+        fps = (None if method == "uniform_count" else
+               temporal_rate(settings.sample_fps) if settings.sampling_unit == "fps" else
+               temporal_rate(settings.interval_seconds, interval=True))
+        grid_count = settings.target_frames if fps is None else temporal_count(end - start, fps)
         # This only chooses an optimization; all other requests use the exact
         # sequential path and retain their existing, uncapped semantics.
         if 0 < grid_count <= 4096 and grid_count * 8 < (end - start) * chunks[0]["rate"]:
@@ -798,8 +872,7 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                 ((start + end) / 2 if grid_count == 1 else
                  start + (end - start) * i / (grid_count - 1))
                 if fps is None else start + Fraction(i, 1) / fps
-                for i in range(grid_count))
-
+                 for i in range(grid_count))
     def frame_cost(dimensions, edge):
         if token_estimator is None:
             return None
@@ -826,7 +899,7 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
     dimension_index = records
 
     tensor_index = (_TensorFrameIndex(chunks, start, end)
-                    if not preview_required and all(c["kind"] == "tensor" for c in chunks) else None)
+                    if all(c["kind"] == "tensor" for c in chunks) else None)
     if settings.context_overflow == "error" and method == "all_frames" and tensor_index is not None:
         costs = [((last - first), frame_cost(chunk["display_dimensions"] or chunk["dimensions"],
                                               settings.max_resolution))
@@ -836,11 +909,6 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
     stats = _DecodeStats()
     if attempt_counts is not None:
         attempt_counts.append(stats)
-    analyzer = (VisualAnalyzer(settings.scene_sensitivity, settings.motion_sensitivity,
-                               method in ("scene_detection", "smart_adaptive"),
-                               method in ("adaptive_motion", "smart_adaptive"))
-                if adaptive else None)
-    scene_count = 0
     preview_seconds = 0.0
     maximum_dimensions = [0, 0]
     observed_tokens = 0
@@ -859,15 +927,8 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                 maximum_dimensions[0] = max(maximum_dimensions[0], dimensions[0])
                 maximum_dimensions[1] = max(maximum_dimensions[1], dimensions[1])
                 scene = motion = quality = 0.0
-                if preview_required:
-                    mark = time.perf_counter()
-                    preview = _preview(candidate, interrupt)
-                    if adaptive:
-                        scene, motion, quality = analyzer.observe(preview)
-                        scene_count += bool(scene)
-                    preview_seconds += time.perf_counter() - mark
                 records.append((timestamp, identity, scene, motion,
-                                 preview.astype(np.uint8).tobytes() if preview_required else None, quality))
+                                 None, quality))
                 if settings.context_overflow == "error" and method == "all_frames":
                     cost = frame_cost(dimensions, settings.max_resolution)
                     if cost is not None:
@@ -896,15 +957,14 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
     if method == "all_frames":
         indices = range(count)
         requested = count
-    elif method in ("fixed_fps", "fixed_interval", "uniform_count"):
+    elif method in ("fixed_fps", "uniform_count"):
         if method == "uniform_count":
             requested = settings.target_frames
             grid_count = requested
         else:
-            fps = (Fraction(str(settings.sample_fps)) if method == "fixed_fps"
-                   else 1 / Fraction(str(settings.interval_seconds)))
-            demand = (end - start) * fps
-            requested = -(-demand.numerator // demand.denominator)
+            fps = (temporal_rate(settings.sample_fps) if settings.sampling_unit == "fps"
+                    else temporal_rate(settings.interval_seconds, interval=True))
+            requested = temporal_count(end - start, fps)
             grid_count = requested
         indices = []
         if grid_count > count * 2:
@@ -936,108 +996,48 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                 if not indices or indices[-1] != pos:
                     indices.append(pos)
     else:
-        baseline = Fraction(1, 1) / Fraction(str(settings.minimum_fps))
-        spacing = Fraction(1, 1) / Fraction(str(settings.maximum_fps))
-        # Always retain timeline coverage, independently of source frame rate.
-        protected = {0, count - 1}
-        representative_scores = {}
-        representative_spans = {}
-        last_coverage = times[0]
-        for i in range(1, count - 1):
-            if times[i] - last_coverage >= baseline:
-                protected.add(i)
-                last_coverage = times[i]
-        scene_ranges = []
-        if method in ("scene_detection", "smart_adaptive"):
-            first = 0
-            for i in range(1, count):
-                if records[i][2] > 0:
-                    scene_ranges.append((first, i))
-                    first = i
-            scene_ranges.append((first, count))
-            for first, stop in scene_ranges:
-                midpoint = (times[first] + times[stop - 1]) / 2
-                span = max(float(times[stop - 1] - times[first]), 1e-9)
-                # Temporal centrality avoids selecting transitional boundary
-                # frames; visual structure/exposure breaks ties.
-                representative = max(range(first, stop), key=lambda i: (
-                    records[i][5] - .12 * abs(float(times[i] - midpoint)) / span, -i))
-                protected.add(representative)
-                representative_scores[representative] = records[first][2] if first else 0.0
-                representative_spans[representative] = (first, stop)
-        selected = set(protected)
-        motion_selected = set()
-        motion_strength = {}
-        if method in ("adaptive_motion", "smart_adaptive"):
-            motion_sum = 0.0
-            last = times[0]
-            last_preview = np.frombuffer(records[0][4], dtype=np.uint8).astype(np.int16)
-            best = None
-            for i in range(1, count):
-                item = records[i]
-                motion_sum += item[3]
-                current = np.frombuffer(item[4], dtype=np.uint8).astype(np.int16)
-                novelty = float(np.abs(current - last_preview).mean()) / 255.0
-                if method == "adaptive_motion":
-                    score = item[3]
-                    ready = motion_sum >= .11
-                else:
-                    # A single weighted utility, not independent OR triggers:
-                    # progress, novelty, visual quality and time since previous
-                    # selection all contribute to the decision.
-                    elapsed = min(1.0, float((times[i] - last) / baseline))
-                    score = .45 * min(1.0, item[3] * 5) + .30 * novelty + .10 * item[5] + .15 * elapsed
-                    readiness = (.45 * min(1.0, motion_sum * 3) + .30 * novelty +
-                                 .10 * item[5] + .15 * elapsed)
-                    ready = readiness >= .17
-                if times[i] - last >= spacing and (best is None or score > best[0]):
-                    best = (score, i, current)
-                if times[i] - last >= spacing:
-                    if ready:
-                        selected.add(best[1])
-                        motion_selected.add(best[1])
-                        motion_strength[best[1]] = motion_sum
-                        last = times[best[1]]
-                        last_preview = best[2]
-                        motion_sum = 0.0
-                        best = None
-        # Resolve collisions globally, including scene cuts and coverage points.
-        # The first frame wins, then scene representatives, motion and coverage.
-        # A close final endpoint is not guaranteed.
-        spaced = []
-        def admit(i):
-            position = bisect.bisect_left(spaced, i)
-            if position and times[i] - times[spaced[position - 1]] < spacing:
-                return
-            if position < len(spaced) and times[spaced[position]] - times[i] < spacing:
-                return
-            spaced.insert(position, i)
-        admit(0)
-        for i in sorted(representative_scores):
-            admit(i)
-        for i in sorted(motion_selected):
-            admit(i)
-        for i in sorted(protected):
-            admit(i)
-        for i in sorted(selected - protected):
-            admit(i)
-        indices = spaced
-        protected.intersection_update(indices)
-        requested = len(indices)
+        raise ValueError("Unsupported video sampling method")
     before_dedup = len(indices)
     if preview_required and settings.remove_duplicates and indices:
-        if not adaptive:
-            protected = {indices[0], indices[-1]}
-        unique = [indices[0]]
-        for i in indices[1:]:
-            previous_preview = np.frombuffer(records[unique[-1]][4], dtype=np.uint8).astype(np.int16)
-            current_preview = np.frombuffer(records[i][4], dtype=np.uint8).astype(np.int16)
-            difference = float(np.abs(current_preview - previous_preview).mean()) / 255.0
-            progressive_motion = (adaptive and i in motion_selected and
-                                  motion_strength.get(i, 0.0) >=
-                                  (.04 if method == "smart_adaptive" else .11) and difference > .005)
-            if i in protected or difference > .015 or progressive_motion:
-                unique.append(i)
+        protected = {indices[0], indices[-1]}
+        candidate_targets = tuple(times[i] for i in indices)
+        preview_stats = _DecodeStats()
+        if attempt_counts is not None:
+            attempt_counts.append(preview_stats)
+        if isinstance(records, _TensorFrameIndex):
+            def preview_tensor_frames():
+                for i in indices:
+                    _check(interrupt)
+                    item = records.candidate(i)
+                    preview_stats[0] += 1
+                    preview_stats[1] += math.prod(item[2][0]["dimensions"])
+                    yield item
+            preview_stream = preview_tensor_frames()
+        elif sparse_targets is not None:
+            preview_stream = _iter_sparse(chunks, candidate_targets, start, end, preview_stats, interrupt)
+        else:
+            preview_stream = _iter_frames(chunks, start, end, preview_stats, interrupt)
+        preview_selection = select_nearest(preview_stream, candidate_targets, start, end, interrupt,
+                                           preview_stats.record)
+        unique = []
+        previous_preview = None
+        mark = time.perf_counter()
+        try:
+            for position, _, timestamp, identity, candidate in preview_selection:
+                i = indices[position]
+                if timestamp != candidate_targets[position]:
+                    raise _SparseSeekUnsupported()
+                current_preview = _preview(candidate, interrupt)
+                if previous_preview is None or i in protected or float(
+                        np.abs(current_preview - previous_preview).mean()) / 255.0 > .015:
+                    unique.append(i)
+                    previous_preview = current_preview
+                del candidate
+        finally:
+            candidate = None
+            preview_selection.close()
+            preview_stream.close()
+        preview_seconds += time.perf_counter() - mark
         indices = unique
     selected_count = len(indices)
     adjustments = []
@@ -1048,64 +1048,9 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
             return values
         if limit <= 0:
             return []
-        if method in ("scene_detection", "smart_adaptive") and limit <= 2:
-            def short_scene(i):
-                first, stop = representative_spans[i]
-                return (stop - first >= 2 and times[stop - 1] - times[first] <
-                        (times[-1] - times[0]) / 10)
-            representatives = [i for i in values if i in representative_scores and i != values[0]
-                               and short_scene(i)]
-            if representatives:
-                first_preview = np.frombuffer(records[values[0]][4], dtype=np.uint8).astype(np.int16)
-                def distinct_scene(i):
-                    image = np.frombuffer(records[i][4], dtype=np.uint8).astype(np.int16)
-                    difference = float(np.abs(image - first_preview).mean()) / 255.0
-                    return (difference, representative_scores[i], -i)
-                best = max(representatives, key=distinct_scene)
-                if distinct_scene(best)[0] > .015:
-                    return [best] if limit == 1 else sorted([values[0], best])
         if limit == 1:
             target = (times[values[0]] + times[values[-1]]) / 2
             return [min(values, key=lambda i: abs(times[i] - target))]
-        if method == "smart_adaptive" and limit >= 4:
-            # Reserve explicit slots for distinct scenes and motion before
-            # filling temporal gaps. Independent bucket ranking can otherwise
-            # discard a short scene or event just because another candidate is
-            # closer to the same bucket center.
-            result = [values[0], values[-1]]
-            candidates = set(values) - set(result)
-            def preview(i):
-                return np.frombuffer(records[i][4], dtype=np.uint8).astype(np.int16)
-            def novelty(i):
-                return min(float(np.abs(preview(i) - preview(j)).mean()) / 255.0 for j in result)
-            scene_slots = min(limit - len(result), max(1, (limit - 2) // 2))
-            for _ in range(scene_slots):
-                choices = [i for i in candidates if i in representative_scores]
-                if not choices:
-                    break
-                chosen = max(choices, key=lambda i: (novelty(i), representative_scores[i], -i))
-                if novelty(chosen) <= .015:
-                    break
-                result.append(chosen)
-                candidates.remove(chosen)
-            motion_slots = min(limit - len(result), max(1, (limit - len(result)) // 2))
-            for _ in range(motion_slots):
-                choices = [i for i in candidates if i in motion_selected]
-                if not choices:
-                    break
-                chosen = max(choices, key=lambda i: (
-                    min(1.0, novelty(i) * 10) *
-                    max(records[i][3], motion_strength.get(i, 0.0)),
-                    min(abs(times[i] - times[j]) for j in result), -i))
-                result.append(chosen)
-                candidates.remove(chosen)
-            while len(result) < limit and candidates:
-                distinct = [i for i in candidates if novelty(i) > .015]
-                chosen = max(distinct or candidates, key=lambda i: (
-                    min(abs(times[i] - times[j]) for j in result), novelty(i), -i))
-                result.append(chosen)
-                candidates.remove(chosen)
-            return sorted(result)
         result = [values[0]]
         for bucket in range(limit - 2):
             target = times[values[0]] + (times[values[-1]] - times[values[0]]) * (bucket + 1) / (limit - 1)
@@ -1115,36 +1060,7 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
             choices = [pos]
             if pos > bisect.bisect_right(values, result[-1]):
                 choices.append(pos - 1)
-            if adaptive:
-                step = (times[values[-1]] - times[values[0]]) / (limit - 1)
-                first = max(bisect.bisect_right(values, result[-1]),
-                            bisect.bisect_left(values, bisect.bisect_left(times, target - step / 2)))
-                last = min(len(values) - (limit - len(result)),
-                           bisect.bisect_left(values, bisect.bisect_left(times, target + step / 2)) - 1)
-                if first <= last:
-                    choices = range(first, last + 1)
-                if method == "smart_adaptive":
-                    prior = np.frombuffer(records[result[-1]][4], dtype=np.uint8).astype(np.int16)
-                    def utility(p):
-                        item = records[values[p]]
-                        image = np.frombuffer(item[4], dtype=np.uint8).astype(np.int16)
-                        novelty = float(np.abs(image - prior).mean()) / 255.0
-                        # A cut back to the already represented composition
-                        # should not outrank intervening visible progression.
-                        scene = representative_scores.get(values[p], 0.0) * min(1.0, novelty * 10)
-                        temporal = 1.0 - min(1.0, abs(float(times[values[p]] - target)) /
-                                             max(float(step / 2), 1e-9))
-                        motion = max(item[3], motion_strength.get(values[p], 0.0)) * min(1.0, novelty * 10)
-                        return (.45 * min(1.0, scene * 3) + .20 * min(1.0, motion * 4) +
-                                .45 * min(1.0, novelty * 10) + .10 * item[5] + .10 * temporal, -p)
-                    chosen = max(choices, key=utility)
-                else:
-                    chosen = max(choices, key=lambda p: (representative_scores.get(values[p], 0.0),
-                                                         records[values[p]][2],
-                                                         records[values[p]][3],
-                                                         -abs(times[values[p]] - target), -p))
-            else:
-                chosen = min(choices, key=lambda p: (abs(times[values[p]] - target), p))
+            chosen = min(choices, key=lambda p: (abs(times[values[p]] - target), p))
             result.append(values[chosen])
         result.append(values[-1])
         return result
@@ -1211,12 +1127,20 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
         progress({"analyzed_count": count, "selected_count": len(indices),
                   "timestamp": float(times[indices[-1]])})
     targets = tuple(times[i] for i in indices)
+    # A sequential index still establishes exact eligible PTS/count. When fitting
+    # discards most entries, retrieve only those exact PTS instead of decoding
+    # the full source a second time. An ambiguous seek retries sequentially.
+    sparse_retrieval = (sparse_allowed and len(chunks) == 1 and
+                        chunks[0]["kind"] == "file" and "source" in chunks[0] and chunks[0]["rate"] and
+                        len(targets) <= 4096 and
+                        len(targets) * 8 < (end - start) * chunks[0]["rate"])
     frames = []
     encoded = b64_total = wire = 0
     second_stats = _DecodeStats()
     if attempt_counts is not None:
         attempt_counts.append(second_stats)
     decode_start = time.perf_counter()
+    encode_seconds = 0.0
     if isinstance(records, _TensorFrameIndex):
         def selected_tensor_frames():
             for i in indices:
@@ -1226,11 +1150,11 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                 second_stats[1] += math.prod(item[2][0]["dimensions"])
                 yield item
         stream = selected_tensor_frames()
-    elif sparse_targets is not None:
+    elif sparse_targets is not None or sparse_retrieval:
         stream = _iter_sparse(chunks, targets, start, end, second_stats, interrupt)
     else:
         stream = _iter_frames(chunks, start, end, second_stats, interrupt)
-    if sparse_targets is not None:
+    if sparse_targets is not None or sparse_retrieval:
         def sparse_selection():
             emitted = 0
             for i, item in enumerate(stream):
@@ -1244,9 +1168,12 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
         selection = sparse_selection()
     else:
         selection = select_nearest(stream, targets, start, end, interrupt, second_stats.record)
+    selected_position = 0
     try:
         for _, target, timestamp, identity, candidate in selection:
+            encode_start = time.perf_counter()
             original, transmitted, png = _encode(candidate, edge, interrupt)
+            encode_seconds += time.perf_counter() - encode_start
             b64 = 4 * ((len(png) + 2) // 3)
             frame_wire = b64 + FRAME_WIRE_OVERHEAD
             encoded += len(png)
@@ -1264,6 +1191,7 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                                         png, len(png), b64, frame_wire, source_dimensions, rotation,
                                         tuple(chunk["crop"]) if chunk["crop"] is not None else None))
             del candidate
+            selected_position += 1
     finally:
         candidate = None
         selection.close()
@@ -1289,30 +1217,20 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
         settings.mode, "sampled_frames", method, tuple(map(float, targets)), tuple(frames),
         len(frames), requested - selected_count, len(frames) / float(end - start),
         available_frames if available_frames is not None else selected_count,
-        bool(adjustments), encoded, b64_total, wire, stats[0] + second_stats[0],
-        stats[1] + second_stats[1], time.perf_counter() - started, settings.frame_timestamps,
-        settings.sample_fps if method == "fixed_fps" else None,
+        bool(adjustments), encoded, b64_total, wire, sum(item[0] for item in attempt_counts),
+        sum(item[1] for item in attempt_counts), time.perf_counter() - started, settings.frame_timestamps,
+        settings.sample_fps if method == "fixed_fps" and settings.sampling_unit == "fps" else None,
         requested, float(end - start), tuple(chunk_metadata),
-        metadata_seconds, scan_seconds + decode_seconds, 0.0, stats[0], preview_seconds,
-        max(stats.maximum[0], second_stats.maximum[0]),
-        max(stats.maximum[1], second_stats.maximum[1]),
+        metadata_seconds, scan_seconds + decode_seconds - encode_seconds, encode_seconds, stats[0], preview_seconds,
+        max(item.maximum[0] for item in attempt_counts),
+        max(item.maximum[1] for item in attempt_counts),
         requested, selected_count, len(frames), stats[0], None if sparse_targets is not None else count,
         before_dedup - selected_count,
-        scene_count, tuple(adjustments), tokens, available_tokens,
-        requested_interval=settings.interval_seconds if method == "fixed_interval" else None,
-        requested_minimum_fps=settings.minimum_fps if adaptive else None,
-        requested_maximum_fps=settings.maximum_fps if adaptive else None,
-        represented_scenes=(sum(bisect.bisect_left(indices, first) < bisect.bisect_left(indices, stop)
-                                for first, stop in scene_ranges)
-                            if method in ("scene_detection", "smart_adaptive") else None),
-        omitted_scenes=(sum(bisect.bisect_left(indices, first) == bisect.bisect_left(indices, stop)
-                            for first, stop in scene_ranges)
-                        if method in ("scene_detection", "smart_adaptive") else None),
-        motion_selected_count=(len(motion_selected.intersection(indices))
-                               if method in ("adaptive_motion", "smart_adaptive") else None))
+        0, tuple(adjustments), tokens, available_tokens,
+        requested_interval=settings.interval_seconds if method == "fixed_fps" and settings.sampling_unit == "interval_seconds" else None)
 
 
-def prepare_video(video, video_config=None, *, available_frames=None, available_bytes=None,
+def _prepare_video(video, video_config=None, *, available_frames=None, available_bytes=None,
                   interrupt=None, available_tokens=None, token_estimator=None, progress=None):
     """Inspect and sample a VIDEO without retaining source handles or tensors."""
     started = time.perf_counter()
@@ -1320,4 +1238,23 @@ def prepare_video(video, video_config=None, *, available_frames=None, available_
     if settings.mode == "native":
         raise ValueError("Native video preparation is not qualified; select sampled_frames or auto")
     return _prepare_video_v2(video, settings, available_frames, available_bytes,
-                             interrupt, available_tokens, token_estimator, started, progress)
+                            interrupt, available_tokens, token_estimator, started, progress)
+
+
+def prepare_video(video, video_config=None, *, available_frames=None, available_bytes=None,
+                  interrupt=None, available_tokens=None, token_estimator=None, progress=None):
+    """Prepare sampled images and preserve cancellation across decoder callbacks."""
+    try:
+        return _prepare_video(video, video_config, available_frames=available_frames,
+                              available_bytes=available_bytes, interrupt=interrupt,
+                              available_tokens=available_tokens, token_estimator=token_estimator,
+                              progress=progress)
+    except BaseException as error:
+        cause = error
+        seen = set()
+        while cause is not None and id(cause) not in seen:
+            seen.add(id(cause))
+            if isinstance(cause, _IOInterrupted):
+                raise cause.original from None
+            cause = cause.__cause__ or cause.__context__
+        raise

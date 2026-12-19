@@ -12,7 +12,7 @@ class VideoReportingCorrections(unittest.TestCase):
             sampling=method, segment_start=0, segment_end=11, frame_count=3,
             effective_fps=3 / 11, budget_reduced=True, source_count=110,
             selected_count=20, analyzed_count=110, submitted_count=3,
-            requested_fps=999, requested_interval=5, requested_target_count=8,
+            requested_fps=999, requested_interval=None, requested_target_count=8,
             requested_minimum_fps=.1, requested_maximum_fps=2,
             scene_candidates=4, represented_scenes=3, omitted_scenes=1,
             motion_selected_count=2, duplicate_removals=4, adjustments=("reduced_frames",))
@@ -20,10 +20,7 @@ class VideoReportingCorrections(unittest.TestCase):
     def test_every_method_only_reports_applicable_requests(self):
         allowed = {
             "all_frames": set(), "fixed_fps": {"requested_fps"},
-            "fixed_interval": {"requested_interval"}, "uniform_count": {"requested_target_count"},
-            "scene_detection": {"requested_minimum_fps", "requested_maximum_fps"},
-            "adaptive_motion": {"requested_minimum_fps", "requested_maximum_fps"},
-            "smart_adaptive": {"requested_minimum_fps", "requested_maximum_fps"}}
+            "uniform_count": {"requested_target_count"}}
         for method, expected in allowed.items():
             with self.subTest(method=method):
                 prepared = self.prepared(method)
@@ -45,15 +42,16 @@ class VideoReportingCorrections(unittest.TestCase):
                 self.assertIn("3 submitted", lines)
                 self.assertIn("not continuous observation", text)
 
-    def test_scene_omissions_and_motion_limitations_are_truthful(self):
-        prepared = self.prepared("smart_adaptive")
+    def test_removed_analysis_statistics_are_not_reported_for_temporal(self):
+        prepared = self.prepared("fixed_fps")
         text = video_description(prepared, video_summary(prepared))
-        self.assertIn("1 scene/shot intervals omitted", text)
-        self.assertIn("not semantic scene labels", text)
-        self.assertIn("not action recognition", text)
+        self.assertNotIn("scene/shot", text)
+        self.assertNotIn("action recognition", text)
 
     def test_unknown_source_count_is_not_fabricated_for_sparse_decode(self):
-        prepared = self.prepared("fixed_interval")
+        prepared = self.prepared("fixed_fps")
+        prepared.requested_fps = None
+        prepared.requested_interval = 5
         prepared.source_count = None
         summary = video_summary(prepared)
         self.assertNotIn("source_count", summary)

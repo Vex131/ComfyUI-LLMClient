@@ -19,8 +19,7 @@ from services.video_config import DEFAULT_SETTINGS
 from tests.video_correction_fixtures import mixed_frames, tensor_source
 
 OUT = Path("artifacts/video-correction/sampling-matrix")
-METHODS = ("all_frames", "fixed_fps", "fixed_interval", "uniform_count",
-           "scene_detection", "adaptive_motion", "smart_adaptive")
+METHODS = ("all_frames", "fixed_fps", "uniform_count")
 LABELS = {"street": (0, 5), "room_wide": (5, 8), "room_close_slow": (8, 11.5),
           "camera_pan": (12, 15), "combined_pan_reversal": (15, 18),
           "repeated_room": (18, 22.5), "short_insert": (22.5, 23),
@@ -130,7 +129,8 @@ def main():
         for packet in stream.encode():
             container.mux(packet)
     generation = perf_counter()-started
-    config = dict(base, sampling="fixed_interval", interval_seconds=30, max_resolution=64)
+    config = dict(base, sampling="fixed_fps", sampling_unit="interval_seconds",
+                  interval_seconds=30, max_resolution=64)
     physical = VideoFromFile(str(path.resolve()))
     runs = {}
     for label, fallback in (("sparse", False), ("sequential", True)):

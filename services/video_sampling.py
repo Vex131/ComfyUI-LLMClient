@@ -3,6 +3,29 @@
 from fractions import Fraction
 
 
+def temporal_rate(value, *, interval=False):
+    """Recover ordinary rational rates lost in float/UI serialization.
+
+    Accept a simpler rational only within 1e-12 relative error. Very small rates
+    must not round to zero, and genuinely fractional requests stay fractional.
+    """
+    rate = _fraction(value, "temporal sampling")
+    if rate <= 0:
+        raise ValueError("Temporal sampling must be positive")
+    if interval:
+        rate = 1 / rate
+    simple = rate.limit_denominator(1_000_000_000)
+    if simple > 0 and abs(simple - rate) <= rate / 10**12:
+        rate = simple
+    return rate
+
+
+def temporal_count(duration, rate):
+    """Count targets on a half-open segment without float boundary extras."""
+    demand = _fraction(duration, "duration") * rate
+    return -(-demand.numerator // demand.denominator)
+
+
 def _fraction(value, name):
     try:
         if isinstance(value, bool):

@@ -53,28 +53,27 @@ def main():
             draw.text((96 * i + 2, 68), f"{frame.timestamp:.2f}s", fill="black")
         sheet.save(destination / f"{label}.png")
 
-    for method in ("uniform_count", "scene_detection", "adaptive_motion", "smart_adaptive"):
+    for method in ("all_frames", "fixed_fps", "uniform_count"):
         settings = dict(base, sampling=method, target_frames=3)
         started = perf_counter()
         result = video.prepare_video(source, settings, available_frames=3)
         capture(method, result, perf_counter() - started, (4.6, 5.1))
     movement = tensor_source(motion_frames())
-    for method in ("uniform_count", "adaptive_motion", "smart_adaptive"):
+    for method in ("all_frames", "fixed_fps", "uniform_count"):
         started = perf_counter()
         result = video.prepare_video(movement, dict(base, sampling=method, target_frames=3),
                                      available_frames=3)
         capture(f"motion_{method}", result, perf_counter() - started, (3.5, 5.1))
     color = tensor_source(isoluminant_scene_frames())
-    for method in ("uniform_count", "scene_detection", "smart_adaptive"):
+    for method in ("all_frames", "fixed_fps", "uniform_count"):
         started = perf_counter()
         result = video.prepare_video(color, dict(base, sampling=method, target_frames=3),
                                      available_frames=3)
         capture(f"color_{method}", result, perf_counter() - started, (4.6, 5.1))
     started = perf_counter()
     flash = video.prepare_video(tensor_source(illumination_frames()),
-                                dict(base, sampling="adaptive_motion"), available_frames=3)
-    capture("exposure_adaptive_motion", flash, perf_counter() - started, (3.5, 5.1))
-    runs["exposure_adaptive_motion"]["motion_selected_count"] = flash.motion_selected_count
+                                dict(base, sampling="fixed_fps"), available_frames=3)
+    capture("exposure_fixed_fps", flash, perf_counter() - started, (3.5, 5.1))
     file = file_source(pixels)
     settings = dict(base, sampling="uniform_count", target_frames=4)
     for label, fallback in (("sparse", False), ("sequential", True)):

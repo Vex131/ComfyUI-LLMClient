@@ -23,27 +23,20 @@ class VideoResourceV2Tests(unittest.TestCase):
                                      available_frames=3)
         self.assertEqual([frame.timestamp for frame in result.frames], [0., 5., 10.])
 
-    def test_inactive_sensitivity_does_not_change_selection_or_scene_count(self):
-        source = self._tiny_source()
-        base = DEFAULT_SETTINGS.as_dict()
-        for method, inactive in (("adaptive_motion", "scene_sensitivity"),
-                                 ("scene_detection", "motion_sensitivity")):
-            with self.subTest(method=method):
-                first = video.prepare_video(source, dict(base, sampling=method, **{inactive: 0.0}),
-                                            available_frames=1)
-                second = video.prepare_video(source, dict(base, sampling=method, **{inactive: float("nan")}),
-                                             available_frames=1)
-                self.assertEqual([f.timestamp for f in first.frames], [f.timestamp for f in second.frames])
-                self.assertEqual(first.scene_candidates, second.scene_candidates)
+    def test_removed_methods_and_controls_are_rejected(self):
+        for method in ("fixed_interval", "scene_detection", "adaptive_motion", "smart_adaptive"):
+            with self.subTest(method=method), self.assertRaises(ValueError):
+                resolve_video_config(dict(DEFAULT_SETTINGS.as_dict(), sampling=method))
+        for field in ("minimum_fps", "maximum_fps", "scene_sensitivity", "motion_sensitivity"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                resolve_video_config(dict(DEFAULT_SETTINGS.as_dict(), **{field: .5}))
 
     def test_method_defaults_allow_explicit_duplicate_override(self):
         base = DEFAULT_SETTINGS.as_dict()
-        for method in ("all_frames", "fixed_fps", "fixed_interval", "uniform_count",
-                       "scene_detection", "adaptive_motion", "smart_adaptive"):
+        for method in ("all_frames", "fixed_fps", "uniform_count"):
             with self.subTest(method=method):
-                default = resolve_video_config(dict(base, sampling=method, remove_duplicates=None))
-                self.assertEqual(default.remove_duplicates, method in (
-                    "scene_detection", "adaptive_motion", "smart_adaptive"))
+                default = resolve_video_config(dict(base, sampling=method))
+                self.assertFalse(default.remove_duplicates)
                 self.assertEqual(resolve_video_config(dict(base, sampling=method,
                                                            remove_duplicates=True)).remove_duplicates,
                                  method != "all_frames")
@@ -53,28 +46,18 @@ class VideoResourceV2Tests(unittest.TestCase):
     def test_strategy_metadata_only_reports_applicable_settings(self):
         source = self._tiny_source()
         base = DEFAULT_SETTINGS.as_dict()
-        for method in ("all_frames", "fixed_fps", "fixed_interval", "uniform_count",
-                       "scene_detection", "adaptive_motion", "smart_adaptive"):
+        for method in ("all_frames", "fixed_fps", "uniform_count"):
             with self.subTest(method=method):
                 result = video.prepare_video(source, dict(base, sampling=method))
                 self.assertEqual(result.requested_fps, 2.0 if method == "fixed_fps" else None)
-                self.assertEqual(result.requested_interval, 5.0 if method == "fixed_interval" else None)
-                self.assertEqual(result.requested_minimum_fps, 0.1 if method in (
-                    "scene_detection", "adaptive_motion", "smart_adaptive") else None)
-                if method in ("scene_detection", "smart_adaptive"):
-                    self.assertGreaterEqual(result.represented_scenes, 1)
-                    self.assertEqual(result.omitted_scenes, 0)
-                else:
-                    self.assertIsNone(result.represented_scenes)
-                    self.assertIsNone(result.omitted_scenes)
-                if method in ("adaptive_motion", "smart_adaptive"):
-                    self.assertGreaterEqual(result.motion_selected_count, 0)
-                else:
-                    self.assertIsNone(result.motion_selected_count)
+                self.assertIsNone(result.requested_interval)
+                self.assertIsNone(result.requested_minimum_fps)
+                self.assertIsNone(result.represented_scenes)
+                self.assertIsNone(result.omitted_scenes)
+                self.assertIsNone(result.motion_selected_count)
 
     def test_review_impossible_budget_rejects_every_method_before_decode(self):
-        for method in ("all_frames", "fixed_fps", "fixed_interval", "uniform_count",
-                       "scene_detection", "adaptive_motion", "smart_adaptive"):
+        for method in ("all_frames", "fixed_fps", "uniform_count"):
             with self.subTest(method=method), \
                     patch.object(video, "_iter_frames", side_effect=AssertionError("decoded")):
                 with self.assertRaisesRegex(ValueError, "available 0"):
@@ -148,9 +131,9 @@ class VideoResourceV2Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_video_config(legacy)
         settings = DEFAULT_SETTINGS.as_dict()
-        self.assertEqual(resolve_video_config(dict(settings, interval_seconds=-2)).sampling, "smart_adaptive")
+        self.assertEqual(resolve_video_config(dict(settings, interval_seconds=-2)).sampling, "fixed_fps")
         with self.assertRaises(ValueError):
-            resolve_video_config(dict(settings, sampling="fixed_interval", interval_seconds=-2))
+            resolve_video_config(dict(settings, sampling_unit="interval_seconds", interval_seconds=-2))
         with self.assertRaises(ValueError):
             resolve_video_config(dict(settings, sampling="unknown"))
 
@@ -166,15 +149,14 @@ class VideoResourceV2Tests(unittest.TestCase):
             options = dict(base, sampling=method, **kwargs)
             return video.prepare_video(source, options)
         self.assertEqual(prepare("all_frames").frame_count, 10)
-        self.assertEqual([f.timestamp for f in prepare("fixed_interval", interval_seconds=2).frames],
+        self.assertEqual([f.timestamp for f in prepare("fixed_fps", sampling_unit="interval_seconds", interval_seconds=2).frames],
                          [0., 2., 4.])
         self.assertEqual([f.timestamp for f in prepare("uniform_count", target_frames=3).frames],
                          [0., 2.5, 4.5])
-        for method in ("scene_detection", "adaptive_motion", "smart_adaptive"):
+        for method in ("all_frames", "fixed_fps", "uniform_count"):
             first = prepare(method)
             second = prepare(method)
             self.assertEqual([f.timestamp for f in first.frames], [f.timestamp for f in second.frames])
-            self.assertEqual(first.analyzed_count, 10)
         estimator = lambda w, h: w * h
         reduced = video.prepare_video(source, dict(base, sampling="all_frames"),
                                       available_tokens=96 * 3, token_estimator=estimator)
@@ -216,6 +198,7 @@ class VideoResourceV2Tests(unittest.TestCase):
         progress = []
         with patch.object(video, "_inspect", return_value=[chunk]), \
                 patch.object(video, "_iter_frames", side_effect=scan), \
+                patch.object(video, "_iter_sparse", side_effect=video._SparseSeekUnsupported), \
                 patch.object(video, "_encode", return_value=((1, 1), (1, 1), b"p")):
             result = video.prepare_video(
                 object(), dict(DEFAULT_SETTINGS.as_dict(), sampling="uniform_count", target_frames=300,
@@ -227,7 +210,7 @@ class VideoResourceV2Tests(unittest.TestCase):
         self.assertEqual(result.frames[-1].timestamp, 33000)
         self.assertEqual(progress[-1]["selected_count"], 300)
 
-    def test_vfr_original_pts_and_scene_motion_previews(self):
+    def test_vfr_original_pts(self):
         sys.path.insert(0, os.environ.get("COMFYUI_ROOT", os.path.expanduser("~/ComfyUI")))
         import torch
         from comfy_api.latest._input_impl.video_types import VideoFromComponents, VideoFromFile
@@ -237,26 +220,6 @@ class VideoResourceV2Tests(unittest.TestCase):
         source = VideoFromFile(io.BytesIO(video_bytes(pts=(0, 1, 3, 5), rate=Fraction(2))))
         result = video.prepare_video(source, dict(config, sampling="all_frames"))
         self.assertEqual([f.timestamp for f in result.frames], [0, .5, 1.5, 2.5])
-        # Static/noise, gradual transition, hard cut, then moving image.
-        frames = []
-        for i in range(20):
-            image = torch.full((32, 32, 3), .02 if i % 2 else 0.)
-            if 5 <= i < 10:
-                image.fill_((i - 5) * .1)
-            elif i >= 10:
-                image.fill_(.8)
-                image[:, (i - 10):min(i - 6, 32)] = .2
-            frames.append(image)
-        source = VideoFromComponents(VideoComponents(images=torch.stack(frames), frame_rate=Fraction(4)))
-        settings = dict(config, sampling="smart_adaptive", minimum_fps=.25, maximum_fps=4,
-                        scene_sensitivity=.9, motion_sensitivity=.9)
-        result = video.prepare_video(source, settings)
-        self.assertGreater(result.scene_candidates, 0)
-        self.assertGreater(result.frame_count, 2)
-        self.assertEqual(result.frames[0].timestamp, 0.)
-        self.assertEqual(result.frames[-1].timestamp, 4.75)
-        self.assertEqual([x.png_bytes for x in result.frames],
-                         [x.png_bytes for x in video.prepare_video(source, settings).frames])
 
     def test_multi_frame_packet_through_public_preparation(self):
         sys.path.insert(0, os.environ.get("COMFYUI_ROOT", os.path.expanduser("~/ComfyUI")))
@@ -312,12 +275,12 @@ class VideoResourceV2Tests(unittest.TestCase):
             shapes.append(tuple(frame.shape))
             return original(frame)
         with patch.object(video, "_tensor_array", side_effect=capture):
-            video.prepare_video(source, dict(DEFAULT_SETTINGS.as_dict(), sampling="smart_adaptive"))
+            video.prepare_video(source, dict(DEFAULT_SETTINGS.as_dict(), remove_duplicates=True))
         self.assertEqual(len([shape for shape in shapes if shape[0] <= 64]), 10)
         with self.assertRaisesRegex(ValueError, "unexpected or missing"):
             resolve_video_config(dict(DEFAULT_SETTINGS.as_dict(), max_frames=4))
 
-    def test_noise_scene_priority_and_protected_coverage(self):
+    def test_dense_uniform_target_does_not_manufacture_frames(self):
         sys.path.insert(0, os.environ.get("COMFYUI_ROOT", os.path.expanduser("~/ComfyUI")))
         import torch
         from comfy_api.latest._input_impl.video_types import VideoFromComponents
@@ -325,18 +288,7 @@ class VideoResourceV2Tests(unittest.TestCase):
         frames = [torch.full((16, 16, 3), .005 * (i % 2) if i < 6 else .8)
                   for i in range(12)]
         source = VideoFromComponents(VideoComponents(images=torch.stack(frames), frame_rate=Fraction(2)))
-        config = dict(DEFAULT_SETTINGS.as_dict(), sampling="smart_adaptive", minimum_fps=.25,
-                      maximum_fps=2., scene_sensitivity=.5, motion_sensitivity=.5)
-        result = video.prepare_video(source, config)
-        self.assertEqual(result.scene_candidates, 1)
-        self.assertIn(3., [frame.timestamp for frame in result.frames])
-        self.assertEqual(result.frames[0].timestamp, 0.)
-        self.assertEqual(result.frames[-1].timestamp, 5.5)
-        reduced = video.prepare_video(source, config, available_frames=3)
-        # The retained interior frame is a stable representative of the new
-        # scene, rather than necessarily the cut boundary itself.
-        self.assertEqual([frame.timestamp for frame in reduced.frames], [0., 4., 5.5])
-        tiny = video.prepare_video(source, dict(config, sampling="uniform_count",
+        tiny = video.prepare_video(source, dict(DEFAULT_SETTINGS.as_dict(), sampling="uniform_count",
                                                 target_frames=10**9, remove_duplicates=False))
         self.assertEqual(tiny.frame_count, 12)
 

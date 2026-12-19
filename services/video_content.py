@@ -89,17 +89,8 @@ def video_summary(prepared):
               "preparation_seconds", "segment_duration")
     method = prepared.sampling
     applicable = {
-        "fixed_fps": ("requested_fps",),
-        "fixed_interval": ("requested_interval",),
+        "fixed_fps": ("requested_fps", "requested_interval"),
         "uniform_count": ("requested_target_count",),
-        "uniform": ("requested_fps", "requested_target_count"),
-        "scene_detection": ("scene_candidates", "represented_scenes", "omitted_scenes",
-                            "requested_minimum_fps", "requested_maximum_fps"),
-        "adaptive_motion": ("motion_selected_count", "requested_minimum_fps",
-                            "requested_maximum_fps"),
-        "smart_adaptive": ("scene_candidates", "represented_scenes", "omitted_scenes",
-                           "motion_selected_count", "requested_minimum_fps",
-                           "requested_maximum_fps"),
     }.get(method, ())
     if method != "all_frames":
         applicable += ("duplicate_removals",)
@@ -121,9 +112,9 @@ def video_description(prepared, summary):
     """Compact LLM-visible sampling provenance, not fabricated scene semantics."""
     method = prepared.sampling
     details = [f"strategy {method}"]
-    if method in ("fixed_fps", "uniform") and "requested_fps" in summary:
+    if method == "fixed_fps" and "requested_fps" in summary:
         details.append(f"requested {summary['requested_fps']:.6g} fps")
-    elif method == "fixed_interval" and "requested_interval" in summary:
+    elif method == "fixed_fps" and "requested_interval" in summary:
         details.append(f"requested interval {summary['requested_interval']:.6g} seconds")
     elif method == "uniform_count":
         details.append(f"requested target {summary['requested_target_count']} frames")
@@ -131,17 +122,6 @@ def video_description(prepared, summary):
         details.append(f"{summary['source_count']} eligible source frames")
         if "eligible_source_fps" in summary:
             details.append(f"eligible source density {summary['eligible_source_fps']:.6g} fps")
-    if method in ("scene_detection", "smart_adaptive"):
-        if "represented_scenes" in summary:
-            details.append(f"{summary['represented_scenes']} represented visual scene/shot intervals")
-        if "omitted_scenes" in summary and summary["omitted_scenes"]:
-            details.append(f"{summary['omitted_scenes']} scene/shot intervals omitted")
-        details.append("classical visual analysis, not semantic scene labels")
-    if method in ("adaptive_motion", "smart_adaptive"):
-        details.append("apparent-motion progression, not action recognition")
-    if "requested_minimum_fps" in summary and "requested_maximum_fps" in summary:
-        details.append("requested density {:.6g}–{:.6g} fps".format(
-            summary["requested_minimum_fps"], summary["requested_maximum_fps"]))
     details.append(f"effective submitted density {prepared.effective_fps:.6g} fps")
     if "coverage_start" in summary and "coverage_end" in summary:
         details.append("submitted timestamp span {:.6g}–{:.6g} seconds".format(
@@ -152,19 +132,38 @@ def video_description(prepared, summary):
     return ("Sampled video segment {:.17g}–{:.17g} seconds: {} submitted frames only, "
             "not continuous observation; {}.").format(
                 prepared.segment_start, prepared.segment_end, prepared.frame_count,
-                "; ".join(details))
+                 "; ".join(details))
+
+
+def known_tensor_dimensions(source, video_settings, interrupt=None):
+    """Return a stable transmitted shape without decoding tensor-backed video."""
+    from comfy_api.latest._input_impl.video_types import VideoFromFile, VideoFromComponents, VideoFromList
+    from .video import _inspect
+    if type(source) is not VideoFromComponents:
+        return None
+    chunks = _inspect(source, (VideoFromFile, VideoFromComponents, VideoFromList), interrupt)
+    width, height = chunks[0]["dimensions"]
+    edge = video_settings.max_resolution
+    if edge and max(width, height) > edge:
+        scale = edge / max(width, height)
+        width, height = max(1, round(width * scale)), max(1, round(height * scale))
+    return width, height
 
 
 def prepare(source, settings, prompt, reference_parts, projected_messages,
-            request_without_video, provider_limit=None, interrupt=None, *,
-            available_tokens=None, token_estimator=None, progress=None):
+             request_without_video, provider_limit=None, interrupt=None, *,
+             available_tokens=None, token_estimator=None, progress=None, calibration_sample=False):
     """Prepare once after callers have constructed the known outgoing request."""
     from .video import prepare_video
 
     reference_count = sum(1 for part in reference_parts
                           if isinstance(part, dict) and part.get("type") == "image_url")
     video, frames, remaining = allowances(settings, reference_count, projected_messages,
-                                          request_without_video, provider_limit)
+                                           request_without_video, provider_limit)
+    if calibration_sample:
+        from dataclasses import replace
+        video = replace(video, context_overflow="reduce_frames")
+        frames = min(frames, 3) if frames is not None else 3
     prepared = prepare_video(source, video, available_frames=frames,
                               available_bytes=remaining, interrupt=interrupt,
                               available_tokens=available_tokens, token_estimator=token_estimator,

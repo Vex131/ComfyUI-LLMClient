@@ -14,8 +14,7 @@ from services import video
 from services.video_config import DEFAULT_SETTINGS
 from tests.video_correction_fixtures import movement_study_frames, tensor_source
 
-METHODS = ("all_frames", "fixed_fps", "fixed_interval", "uniform_count",
-           "scene_detection", "adaptive_motion", "smart_adaptive")
+METHODS = ("all_frames", "fixed_fps", "uniform_count")
 
 
 def main():

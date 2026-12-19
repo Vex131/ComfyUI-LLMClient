@@ -26,18 +26,26 @@ class VideoConfigTests(unittest.TestCase):
         schema = node.define_schema()
         defaults = DEFAULT_SETTINGS.as_dict()
         self.assertNotIn("config_version", defaults)
-        self.assertEqual(defaults["sampling"], "smart_adaptive")
+        self.assertEqual(defaults["sampling"], "fixed_fps")
         self.assertEqual(defaults["context_overflow"], "reduce_frames")
         self.assertNotIn("max_frames", defaults)
         self.assertEqual((schema.node_id, schema.display_name, schema.category),
                          ("LLMVideoConfig", "LLM Video Config", "LLM Client"))
         self.assertEqual({field.name for field in schema.inputs}, set(defaults) - {"config_version", "max_frames"})
         fields = {field.name: field for field in schema.inputs}
-        self.assertEqual(fields["sample_fps"].min, 0.0)
+        ordered = [field.name for field in schema.inputs]
+        self.assertEqual(ordered[ordered.index("frame_timestamps") + 1], "calibrate_frame_tokens")
+        self.assertEqual(fields["calibrate_frame_tokens"].display_name, "Calibrate Frame Tokens")
+        for name in ("sample_fps", "interval_seconds"):
+            self.assertGreater(fields[name].min, 0.0)
+            self.assertEqual(fields[name].min, float.fromhex("0x0.0000000000001p-1022"))
         self.assertEqual(fields["max_resolution"].min, 0)
         self.assertEqual([field.name for field in schema.outputs], ["video_config"])
         self.assertEqual(node.execute()[0], resolve_video_config().as_dict())
-        self.assertTrue(resolve_video_config().remove_duplicates)
+        self.assertFalse(resolve_video_config().remove_duplicates)
+        self.assertFalse(resolve_video_config().calibrate_frame_tokens)
+        self.assertFalse(resolve_video_config(
+            {k: v for k, v in defaults.items() if k != "calibrate_frame_tokens"}).calibrate_frame_tokens)
         model = nodes["config"].LLMModelConfig
         self.assertEqual(model.define_schema().inputs[-1].name, "video_config")
         self.assertTrue(model.define_schema().inputs[-1].optional)
@@ -71,11 +79,12 @@ class VideoConfigTests(unittest.TestCase):
             "start_time": [-0.1, True, "0", None],
             "end_time": [-2, -0.5, 0, True, None],
             "frame_timestamps": [0, 1, "true", None],
+            "calibrate_frame_tokens": [0, 1, "true", None],
         }.items():
             for value in bad:
                 with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                     resolve_video_config(dict(defaults, **{field: value}))
-        for field in defaults.keys() - {"remove_duplicates"}:
+        for field in defaults.keys() - {"remove_duplicates", "calibrate_frame_tokens"}:
             with self.subTest(missing=field), self.assertRaises(ValueError):
                 resolve_video_config({k: v for k, v in defaults.items() if k != field})
         for value in ({}, [], "auto", dict(defaults, extra=1), dict(defaults, max_frames=32),
@@ -135,7 +144,6 @@ class VideoConfigTests(unittest.TestCase):
         base, management = prep.settings({
             "temperature": 0.5, "max_output_tokens": 200,
         }, {"max_context": 5000})
-        base["image_labels"] = True
         for agent in (None, {}):
             args = (management, agent, "system", "text", "", "auto", 1)
             before = prep.signature(model, base, *args)
@@ -159,7 +167,8 @@ class VideoConfigTests(unittest.TestCase):
                 saved = copy.deepcopy(entry)
                 prep.invalidate_incompatible(entry, prep.signature(model, settings, *args))
                 self.assertEqual(entry, saved)
-            self.assertNotEqual(prep.signature(model, dict(base, image_labels=False), *args), before)
+            image_config = {"max_resolution": 1379, "image_labels": False}
+            self.assertEqual(prep.signature(model, dict(base, image_config=image_config), *args), before)
             self.assertNotEqual(prep.signature(model, dict(base, max_output_tokens=201), *args), before)
 
 
