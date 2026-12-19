@@ -12,6 +12,7 @@ from .unload import LLMUnload
 from .text_preview import LLMTextPreview
 from .debug_config import LLMDebugConfig
 from .video_config import LLMVideoConfig
+from .image_config import LLMImageConfig
 
 
 NODE_CLASSES = (
@@ -29,6 +30,7 @@ NODE_CLASSES = (
     LLMTextPreview,
     LLMDebugConfig,
     LLMVideoConfig,
+    LLMImageConfig,
 )
 
 

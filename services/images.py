@@ -1,24 +1,18 @@
 """Bounded, deterministic ComfyUI BHWC image encoding used by Generate."""
-
 import base64
+import math
 from io import BytesIO
 
 import numpy as np
 from PIL import Image
 from .media_resources import check_allocation, check_payload
-
+from .image_config import resolve_image_config
 
 
 def encode_batch(image, settings=None, interrupt=None):
-    """Return content items and metadata, never retaining or mutating input tensors.
-
-    IMAGE is BHWC floating point in [0,1]. Grayscale, RGB and RGBA are
-    supported. PNG preserves the previous uint8 truncation semantics.
-    """
+    """Encode one source image at a time, preserving default PNG bytes."""
     settings = settings or {}
-    labels = settings.get("image_labels", True)
-    if not isinstance(labels, bool):
-        raise ValueError("image_labels must be a boolean.")
+    config = resolve_image_config(settings.get("image_config"))
     shape = getattr(image, "shape", ())
     if len(shape) != 4:
         raise ValueError("IMAGE must be a [batch, height, width, channels] tensor.")
@@ -32,12 +26,14 @@ def encode_batch(image, settings=None, interrupt=None):
     if dtype is None or not (
             getattr(dtype, "is_floating_point", False) or getattr(dtype, "kind", None) == "f"):
         raise ValueError("IMAGE must use a floating-point dtype.")
+    longest = max(width, height)
+    scale = config.max_resolution / longest if 0 < config.max_resolution < longest else 1.0
+    target = (max(1, math.floor(width * scale + 0.5)), max(1, math.floor(height * scale + 0.5)))
     parts, metadata, total = [], [], 0
     for index in range(count):
         if interrupt:
             interrupt()
         tensor = image[index]
-        # Transfer only the current image, not the complete GPU batch.
         if hasattr(tensor, "detach"):
             import torch
             tensor = tensor.detach().to(device="cpu", dtype=torch.float32)
@@ -48,24 +44,32 @@ def encode_batch(image, settings=None, interrupt=None):
             raise ValueError("Image {} values must be in [0, 1].".format(index + 1))
         array = (array * 255.0).astype("uint8")
         picture = Image.fromarray(array[:, :, 0] if channels == 1 else array)
+        if target != picture.size:
+            check_allocation(target[0] * target[1] * 4, "image resize", copies=3)
+            picture = picture.resize(target, Image.Resampling.LANCZOS)
         buffer = BytesIO()
+        # IMAGE tensors have no source-file format. The shared wire format is
+        # lossless PNG, including alpha; never fall back to lossy compression.
         picture.save(buffer, format="PNG")
         encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
         size = len(encoded)
         total += size
         check_payload(total, "encoded image payload")
-        if labels and count > 1:
+        if config.image_labels and count > 1:
             parts.append({"type": "text", "text": "Image {}".format(index + 1)})
-        parts.append({"type": "image_url", "image_url": {"url": "data:image/png;base64," + encoded}})
+        mime = "image/png"
+        image_url = {"url": "data:{};base64,".format(mime) + encoded}
+        parts.append({"type": "image_url", "image_url": image_url})
         metadata.append({"original": [width, height], "transmitted": list(picture.size),
-                         "encoded_bytes": size})
+                         "encoded_bytes": size, "payload_bytes": len(buffer.getvalue()),
+                          "encoding": "png", "mime": mime})
         del tensor, array, picture, buffer
     if interrupt:
         interrupt()
     return parts, metadata
 
 
-def user_content(prompt, image, settings, vision, models, model_id, interrupt=None):
+def user_content(prompt, image, settings, vision, models, model_id, interrupt=None, base_url=""):
     if image is None:
         return prompt, []
     if vision not in ("auto", "enabled", "disable"):

@@ -1,4 +1,3 @@
-import { setVisible } from "../shared/visibility.mjs";
 import { hookNode, reorderWidgets } from "../shared/lifecycle.mjs";
 
 // Measure the actual wrapped text at the editor's logical (unzoomed) width.
@@ -149,7 +148,7 @@ export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTime
 
 export function register({ app, registerFeature = extension => app.registerExtension(extension), getWidget, setTimeout = globalThis.setTimeout }) {
     const order = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
-        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+        "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
     registerFeature({
         name: "LLMClient.GenerateLayout",
         nodeCreated(node) {
@@ -163,30 +162,11 @@ export function register({ app, registerFeature = extension => app.registerExten
                     Object.assign(field.options ||= {}, { on: "ON", off: "OFF" });
                 }
             }
-            const labels = getWidget(node, "image_labels");
-            const labelType = labels?.type, labelSize = labels?.computeSize;
-            const refreshLabels = (changed, connected) => {
-                if (!labels || labels.type?.startsWith("converted-widget")) return;
-                const visible = (changed === "image" ? connected : node.inputs?.some(i => i.name === "image" && i.link != null))
-                    && !node.inputs?.some(i => (i.widget?.name || i.name) === "image_labels" && i.link != null);
-                const before = labels.type;
-                setVisible({ widget: labels, type: labelType, size: labelSize }, !!visible);
-                if (changed !== undefined && before !== labels.type && node.size && node.setSize) {
-                    const height = (labelSize?.call(labels, node.size[0])?.[1] ?? 20) + 4;
-                    node.setSize([node.size[0], node.size[1] + (visible ? height : -height)]);
-                }
-                node.setDirtyCanvas?.(true, true);
-            };
-            hookNode(node, "onConnectionsChange", { after(type, slot, linked) {
-                if (type === 1) refreshLabels(node.inputs?.[slot]?.name, linked);
-            } });
             hookNode(node, "onConfigure", { after() {
                 arrange();
-                refreshLabels();
                 node._llmRefreshConnectedText?.();
                 node._llmRefreshJsonControls?.();
             } });
-            refreshLabels();
             attachPromptAutoGrow(node, getWidget, setTimeout);
         },
     });

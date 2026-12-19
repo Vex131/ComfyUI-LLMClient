@@ -11,12 +11,13 @@ import { register as registerTextPreview } from "./modules/text-preview.mjs";
 import { register as registerGenerateLayout } from "./modules/generate-layout.mjs";
 import { register as registerExecutionStatus } from "./modules/execution-status.mjs";
 import { register as registerVideoConfig } from "./modules/video-config.mjs";
+import { register as registerImageConfig } from "./modules/image-config.mjs";
 import { registerNodeLayouts } from "./nodes/layouts.mjs";
 
 export function featureCatalog(context) {
     const features = [];
     const featureContext = { ...context, registerFeature: feature => features.push(feature) };
-    for (const register of [registerConnectedText, registerConfigLayout, registerAgentLayout, registerProviderVault, registerReasoning, registerModelLayout, registerSessions, registerDocuments, registerMisc, registerTextPreview, registerGenerateLayout, registerExecutionStatus, registerVideoConfig]) {
+    for (const register of [registerConnectedText, registerConfigLayout, registerAgentLayout, registerProviderVault, registerReasoning, registerModelLayout, registerSessions, registerDocuments, registerMisc, registerTextPreview, registerGenerateLayout, registerExecutionStatus, registerVideoConfig, registerImageConfig]) {
         try { register(featureContext); }
         catch (error) {
             if (!context.report) throw error;

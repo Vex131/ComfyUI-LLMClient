@@ -1,5 +1,7 @@
 from comfy_api.latest import io
 from .video_config import LLMVideoConfigType
+from .image_config import LLMImageConfigType
+from ..services.image_config import resolve_image_config
 from ..services.video_config import resolve_video_config
 
 LLMModelConfigType = io.Custom("LLM_MODEL_CONFIG")
@@ -47,6 +49,8 @@ class LLMModelConfig(io.ComfyNode):
                     max=86400,
                     tooltip="Maximum seconds for each complete model request, including streaming",
                  ),
+                LLMImageConfigType.Input("image_config", optional=True,
+                                         tooltip="Optional reusable explicit image preparation settings."),
                 LLMVideoConfigType.Input("video_config", optional=True,
                                          tooltip="Optional reusable sampled-video preparation settings."),
             ],
@@ -55,11 +59,13 @@ class LLMModelConfig(io.ComfyNode):
 
     @classmethod
     def execute(cls, temperature=-1, top_p=-1, top_k=-1, max_output_tokens=-1,
-                timeout_seconds=300, video_config=None) -> io.NodeOutput:
+                timeout_seconds=300, video_config=None, image_config=None) -> io.NodeOutput:
         result = {
             "temperature": temperature, "top_p": top_p, "top_k": top_k,
             "max_output_tokens": max_output_tokens, "timeout_seconds": timeout_seconds,
         }
+        if image_config is not None:
+            result["image_config"] = resolve_image_config(image_config).as_dict()
         if video_config is not None:
             result["video_config"] = resolve_video_config(video_config).as_dict()
         return io.NodeOutput(result)

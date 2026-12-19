@@ -37,8 +37,6 @@ class LLMGenerate(io.ComfyNode):
                                 tooltip="Default leaves reasoning effort to the provider; custom provider values are accepted."),
                 io.Int.Input("seed", default=-1, min=-1, max=2147483647,
                              control_after_generate=True, advanced=True),
-                io.Boolean.Input("image_labels", default=True,
-                                 tooltip="Label images in multi-image batches as Image 1, Image 2, etc."),
                 io.Combo.Input("output_format", options=["text", "json"], default="text"),
                 io.String.Input("json_schema", multiline=True, default=""),
                 io.Combo.Input("json_enforcement", options=["auto", "native", "local"], default="auto"),
@@ -59,7 +57,7 @@ class LLMGenerate(io.ComfyNode):
     async def execute(cls, model, model_config=None, context_management=None, agent_config=None,
                       system_prompt="", prompt="", image=None, files=None, output_format="text",
                       json_schema="", json_enforcement="auto", json_retries=1,
-                      seed=-1, memory=False, sessions="", reasoning_effort="default", image_labels=True,
+                      seed=-1, memory=False, sessions="", reasoning_effort="default",
                       system_prompt_input=None, prompt_input=None, session=None,
                       live_stats=True, debug=None, video=None):
         debug = resolve_debug(debug)
@@ -106,7 +104,6 @@ class LLMGenerate(io.ComfyNode):
                                   model.get("model"), provider_name, inherited, bool(memory))
             execution_events.call("instructions", instruction_outcome)
         sampling["reasoning_effort"] = reasoning
-        sampling["image_labels"] = image_labels
         run_stats = stats.RunStats(sampling["max_context"], context.model_scope(model, reasoning))
         sig = preparation.signature(model, sampling, management, agent_config, system_prompt,
                                     output_format, json_schema, json_enforcement, json_retries)

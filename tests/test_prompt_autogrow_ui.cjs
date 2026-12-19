@@ -124,7 +124,7 @@ test("production Generate owner composes prompt sizing, visibility, memory and J
     const widgets = [widget("system_prompt", "", true), widget("prompt", "", true),
         widget("reasoning_effort", "default"), widget("seed", -1), widget("control_after_generate", "randomize"),
         widget("output_format", "text"), widget("json_schema", ""), widget("json_enforcement", "auto"),
-        widget("json_retries", 1), widget("memory", false), widget("sessions", ""), widget("image_labels", true)];
+        widget("json_retries", 1), widget("memory", false), widget("sessions", "")];
     const inputs = ["model", "image", "system_prompt_input", "prompt_input"].map(name => ({ name, link: null }));
     let nativeConnections = 0, nativeConfigurations = 0, nativeRemovals = 0;
     const node = { comfyClass: "LLMGenerate", widgets, inputs, properties: {}, size: [340, 200],
@@ -160,7 +160,7 @@ test("production Generate owner composes prompt sizing, visibility, memory and J
     inputs[1].link = 4; node.onConnectionsChange(1, 1, true); flush();
     get("memory").value = true; get("memory").callback();
     assert.equal(get("session_menu").hidden, false);
-    assert.ok(widgets.indexOf(get("image_labels")) < widgets.indexOf(get("memory")));
+    assert.equal(get("image_labels"), undefined);
     assert.ok(widgets.indexOf(get("memory")) < widgets.indexOf(get("session_menu")));
     get("output_format").value = "json"; get("output_format").callback();
     assert.equal(get("json_schema").type, "text");

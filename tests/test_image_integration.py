@@ -17,9 +17,10 @@ from aiohttp.test_utils import TestServer
 import numpy as np
 from PIL import Image
 
-from core import memory
+from core import memory, session_transport, context
 from providers import client
 from services import documents, images
+from services.image_config import DEFAULT_SETTINGS as IMAGE_DEFAULTS
 from tests.test_timeouts import load_nodes
 
 
@@ -86,7 +87,8 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_generate_default_reasoning_and_original_dimensions_for_large_batch(self):
         batch = np.zeros((9, 20, 40, 3), np.float32)
         node = self.nodes["generate"].LLMGenerate
-        await node.execute(self.model, prompt="compare", image=batch, image_labels=False)
+        await node.execute(self.model, prompt="compare", image=batch,
+                           model_config={"image_config": dict(IMAGE_DEFAULTS.as_dict(), image_labels=False)})
         body = self.requests[-1]
         self.assertNotIn("reasoning_effort", body)
         parts = body["messages"][-1]["content"]
@@ -99,6 +101,56 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await node.execute(self.model, prompt="compare", image=self.batch, reasoning_effort="high")
         self.assertEqual(self.requests[-1]["reasoning_effort"], "high")
         self.assertIn("Image 1", json.dumps(self.requests[-1]))
+
+    async def test_image_config_generate_propagation_and_exact_inheritance(self):
+        node = self.nodes["generate"].LLMGenerate
+        image_cfg = dict(IMAGE_DEFAULTS.as_dict(), max_resolution=16, image_labels=False)
+        for agent in (None, {"assets_tool": False, "web_tool": False,
+                             "inspect_workflow_tool": False, "tool_mode": "native",
+                             "max_iterations": 2}):
+            first = await node.execute(self.model, prompt="package", image=self.batch,
+                                       model_config={"image_config": image_cfg}, agent_config=agent)
+            sent = copy.deepcopy(self.requests[-1]["messages"])
+            attached = [p for m in sent if isinstance(m.get("content"), list)
+                        for p in m["content"] if p["type"] == "image_url"]
+            self.assertEqual(len(attached), 3)
+            for part in attached:
+                self.assertTrue(part["image_url"]["url"].startswith("data:image/png;base64,"))
+                self.assertEqual(context.image_dimensions(part["image_url"]), (16, 8))
+            self.assertNotIn("image_config", self.requests[-1])
+            self.assertNotIn("Image 1", json.dumps(sent))
+            original, _ = session_transport.unpack(first[2])
+            future = dict(IMAGE_DEFAULTS.as_dict(), max_resolution=4)
+            with patch.object(images, "encode_batch", wraps=images.encode_batch) as encoder:
+                second = await node.execute(self.model, prompt="follow", session=first[2],
+                                            model_config={"image_config": future}, agent_config=agent)
+            self.assertEqual(encoder.call_count, 0)
+            inherited, _ = session_transport.unpack(second[2])
+            self.assertEqual(inherited["messages"][:len(original["messages"])], original["messages"])
+            self.assertEqual(inherited["generate_signature"], original["generate_signature"])
+
+    async def test_image_packaging_does_not_change_video_frames(self):
+        from tests.test_video_preparation import tensor_video
+        from services.video_config import DEFAULT_SETTINGS as VIDEO_DEFAULTS
+        config = {"image_config": dict(IMAGE_DEFAULTS.as_dict(), max_resolution=10, image_labels=False),
+                  "video_config": dict(VIDEO_DEFAULTS.as_dict(), sampling="all_frames", max_resolution=0)}
+        with patch.object(client, "reliable_context", return_value=50000):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="mixed", image=self.batch, video=tensor_video(),
+                model_config=config)
+        parts = [p for p in self.requests[-1]["messages"][-1]["content"] if p["type"] == "image_url"]
+        self.assertEqual(len(parts), 7)
+        for part in parts[:3]:
+            self.assertTrue(part["image_url"]["url"].startswith("data:image/png;base64,"))
+            self.assertEqual(context.image_dimensions(part["image_url"]), (10, 5))
+        for part in parts[3:]:
+            self.assertTrue(part["image_url"]["url"].startswith("data:image/png;base64,"))
+            self.assertEqual(context.image_dimensions(part["image_url"]), (12, 8))
+        self.assertEqual(config["image_config"]["max_resolution"], 10)
+        text = [p["text"] for p in self.requests[-1]["messages"][-1]["content"] if p["type"] == "text"]
+        self.assertFalse(any(item.startswith("Image ") for item in text))
+        self.assertEqual([item for item in text if item.startswith("Video frame at ")],
+                         ["Video frame at {} seconds".format(t) for t in ("0", "0.5", "1", "1.5")])
 
     async def test_chat_three_images_files_memory_reopen(self):
         with tempfile.TemporaryDirectory() as directory, \
@@ -188,7 +240,8 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             payload = {"model": "m", "messages": [{"role": "user", "content": content}]}
             try:
                 client._native_instances[key] = {"profile": "llamacpp", "expires": time.monotonic() + 30,
-                                                 "generation": "fixture", "models": ["m"]}
+                                                 "generation": "fixture", "models": ["m"],
+                                                 "multimodal_count_verified": True}
                 result = await client.count_chat(session, base, "", payload)
                 self.assertEqual(result["tokens"], 1234)
                 self.assertTrue(result["equivalent"])

@@ -1979,9 +1979,7 @@ return { register };
 
 // modules/generate-layout.mjs
 const __llmModule12 = (() => {
-const { setVisible } = __llmModule0;
 const { hookNode, reorderWidgets } = __llmModule1;
-
 
 // Measure the actual wrapped text at the editor's logical (unzoomed) width.
 // A detached measurement copy avoids changing the live draft, selection or scroll.
@@ -2131,7 +2129,7 @@ function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTimeout) {
 
 function register({ app, registerFeature = extension => app.registerExtension(extension), getWidget, setTimeout = globalThis.setTimeout }) {
     const order = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
-        "image_labels", "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+        "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
     registerFeature({
         name: "LLMClient.GenerateLayout",
         nodeCreated(node) {
@@ -2145,30 +2143,11 @@ function register({ app, registerFeature = extension => app.registerExtension(ex
                     Object.assign(field.options ||= {}, { on: "ON", off: "OFF" });
                 }
             }
-            const labels = getWidget(node, "image_labels");
-            const labelType = labels?.type, labelSize = labels?.computeSize;
-            const refreshLabels = (changed, connected) => {
-                if (!labels || labels.type?.startsWith("converted-widget")) return;
-                const visible = (changed === "image" ? connected : node.inputs?.some(i => i.name === "image" && i.link != null))
-                    && !node.inputs?.some(i => (i.widget?.name || i.name) === "image_labels" && i.link != null);
-                const before = labels.type;
-                setVisible({ widget: labels, type: labelType, size: labelSize }, !!visible);
-                if (changed !== undefined && before !== labels.type && node.size && node.setSize) {
-                    const height = (labelSize?.call(labels, node.size[0])?.[1] ?? 20) + 4;
-                    node.setSize([node.size[0], node.size[1] + (visible ? height : -height)]);
-                }
-                node.setDirtyCanvas?.(true, true);
-            };
-            hookNode(node, "onConnectionsChange", { after(type, slot, linked) {
-                if (type === 1) refreshLabels(node.inputs?.[slot]?.name, linked);
-            } });
             hookNode(node, "onConfigure", { after() {
                 arrange();
-                refreshLabels();
                 node._llmRefreshConnectedText?.();
                 node._llmRefreshJsonControls?.();
             } });
-            refreshLabels();
             attachPromptAutoGrow(node, getWidget, setTimeout);
         },
     });
@@ -2919,15 +2898,12 @@ const { hookNode, reorderWidgets } = __llmModule1;
 const { captureVisibility, setVisible, linkedWidget } = __llmModule0;
 
 
-const names = ["mode", "sampling", "sample_fps", "interval_seconds", "target_frames",
-    "minimum_fps", "maximum_fps", "scene_sensitivity", "motion_sensitivity", "remove_duplicates",
-    "context_overflow", "max_resolution", "min_resolution", "start_time", "end_time", "frame_timestamps"];
-const contentAware = ["scene_detection", "adaptive_motion", "smart_adaptive"];
+const names = ["mode", "sampling", "sampling_unit", "sample_fps", "interval_seconds", "target_frames", "remove_duplicates",
+    "context_overflow", "max_resolution", "min_resolution", "start_time", "end_time", "frame_timestamps",
+    "calibrate_frame_tokens"];
 const matrix = {
-    sample_fps: ["fixed_fps"], interval_seconds: ["fixed_interval"], target_frames: ["uniform_count"],
-    minimum_fps: contentAware, maximum_fps: contentAware,
-    scene_sensitivity: ["scene_detection", "smart_adaptive"],
-    motion_sensitivity: ["adaptive_motion", "smart_adaptive"],
+    sampling_unit: ["fixed_fps"], sample_fps: ["fixed_fps"],
+    interval_seconds: ["fixed_fps"], target_frames: ["uniform_count"],
 };
 
 function register(context) {
@@ -2935,8 +2911,6 @@ function register(context) {
         name: "LLMClient.VideoConfig",
         nodeCreated(node) {
             const get = name => context.getWidget(node, name);
-            let lastSampling = get("sampling")?.value;
-            let duplicates = { [lastSampling]: get("remove_duplicates")?.value };
             const fields = [...Object.keys(matrix), "remove_duplicates", "min_resolution"]
                 .map(get).filter(Boolean).map(captureVisibility);
             const arrange = () => reorderWidgets(node, names);
@@ -2947,7 +2921,10 @@ function register(context) {
                     const name = field.widget.name;
                     let visible = name in matrix ? linkedWidget(node, "sampling") || matrix[name].includes(sampling)
                         : name === "remove_duplicates" ? linkedWidget(node, "sampling") || sampling !== "all_frames"
-                        : linkedWidget(node, "context_overflow") || ["reduce_resolution", "balanced"].includes(policy);
+                         : linkedWidget(node, "context_overflow") || ["reduce_resolution", "balanced"].includes(policy);
+                    if (["sample_fps", "interval_seconds"].includes(name) && !linkedWidget(node, "sampling_unit")) {
+                        visible &&= get("sampling_unit")?.value === (name === "sample_fps" ? "fps" : "interval_seconds");
+                    }
                     visible &&= !linkedWidget(node, name);
                     if (setVisible(field, visible)) delta += (visible ? 1 : -1) * ((field.size?.call(field.widget, node.size?.[0])?.[1] ?? 20) + 4);
                 }
@@ -2958,35 +2935,23 @@ function register(context) {
                 }
                 node.setDirtyCanvas?.(true, true);
             };
-            for (const name of ["sampling", "context_overflow"]) {
+            for (const name of ["sampling", "sampling_unit", "context_overflow"]) {
                 const widget = get(name);
                 if (!widget) continue;
                 const callback = widget.callback;
                 widget.callback = function (...args) {
                     const result = callback?.apply(this, args);
-                    if (name === "sampling") {
-                        const sampling = get("sampling")?.value;
-                        if (sampling !== lastSampling && get("remove_duplicates")) {
-                            duplicates[lastSampling] = get("remove_duplicates").value;
-                            get("remove_duplicates").value = duplicates[sampling] ?? contentAware.includes(sampling);
-                        }
-                        lastSampling = sampling;
-                    }
                     refresh();
                     return result;
                 };
             }
             hookNode(node, "onConnectionsChange", { after: refresh });
             hookNode(node, "onConfigure", { after(info) {
-                lastSampling = get("sampling")?.value;
-                duplicates = { ...info?.properties?.llmclient_video_duplicates, [lastSampling]: get("remove_duplicates")?.value };
                 arrange();
                 refresh();
             } });
             hookNode(node, "onSerialize", { after(info) {
                 info.widgets_values_named = Object.fromEntries(names.flatMap(name => get(name) ? [[name, get(name).value]] : []));
-                info.properties ||= {};
-                info.properties.llmclient_video_duplicates = { ...duplicates, [get("sampling")?.value]: get("remove_duplicates")?.value };
             } });
             arrange();
             refresh();
@@ -2997,8 +2962,26 @@ function register(context) {
 return { register };
 })();
 
-// nodes/layouts.mjs
+// modules/image-config.mjs
 const __llmModule15 = (() => {
+const { hookNode, reorderWidgets } = __llmModule1;
+
+function register(context) {
+    context.registerFeature({
+        name: "LLMClient.ImageConfig",
+        nodeCreated(node) {
+            const arrange = () => reorderWidgets(node, ["max_resolution", "image_labels"]);
+            hookNode(node, "onConfigure", { after: arrange });
+            arrange();
+        },
+    });
+}
+
+return { register };
+})();
+
+// nodes/layouts.mjs
+const __llmModule16 = (() => {
 const { captureConfiguration, installCurrentValues } = __llmModule1;
 
 // Node-specific layout ownership. Order is intentional: the native hook is
@@ -3012,6 +2995,7 @@ const NODE_FEATURES = Object.freeze(Object.fromEntries(Object.entries({
     LLMContextManagement: [connected, config],
     LLMDebugConfig: [connected, config],
     LLMVideoConfig: [connected, "VideoConfig"],
+    LLMImageConfig: [connected, "ImageConfig"],
     LLMAgentConfig: [connected, "AgentWebAccess"],
     LLMLoadDocuments: [connected, "LoadDocuments"],
     LLMRagConfig: [connected, "RagConfig"],
@@ -3082,7 +3066,7 @@ return { NODE_FEATURES, registerNodeLayouts };
 })();
 
 // register.mjs
-const __llmModule16 = (() => {
+const __llmModule17 = (() => {
 const { register: registerConnectedText } = __llmModule2;
 const { register: registerConfigLayout } = __llmModule3;
 const { register: registerAgentLayout } = __llmModule4;
@@ -3096,7 +3080,9 @@ const { register: registerTextPreview } = __llmModule11;
 const { register: registerGenerateLayout } = __llmModule12;
 const { register: registerExecutionStatus } = __llmModule13;
 const { register: registerVideoConfig } = __llmModule14;
-const { registerNodeLayouts } = __llmModule15;
+const { register: registerImageConfig } = __llmModule15;
+const { registerNodeLayouts } = __llmModule16;
+
 
 
 
@@ -3114,7 +3100,7 @@ const { registerNodeLayouts } = __llmModule15;
 function featureCatalog(context) {
     const features = [];
     const featureContext = { ...context, registerFeature: feature => features.push(feature) };
-    for (const register of [registerConnectedText, registerConfigLayout, registerAgentLayout, registerProviderVault, registerReasoning, registerModelLayout, registerSessions, registerDocuments, registerMisc, registerTextPreview, registerGenerateLayout, registerExecutionStatus, registerVideoConfig]) {
+    for (const register of [registerConnectedText, registerConfigLayout, registerAgentLayout, registerProviderVault, registerReasoning, registerModelLayout, registerSessions, registerDocuments, registerMisc, registerTextPreview, registerGenerateLayout, registerExecutionStatus, registerVideoConfig, registerImageConfig]) {
         try { register(featureContext); }
         catch (error) {
             if (!context.report) throw error;
@@ -3140,7 +3126,7 @@ function registerFrontend(context) {
 return { featureCatalog, registerFrontend };
 })();
 
-const diagnostics = { revision: "c45d4069fe2b084c", initialized: false, errors: [] };
+const diagnostics = { revision: "4f4f28aa68bd5185", initialized: false, errors: [] };
 globalThis.__LLMClientFrontend = diagnostics;
 function report(message, error) {
     diagnostics.errors.push({ message, error: error?.message || String(error ?? "") });
@@ -3152,7 +3138,7 @@ function setButtonLabel(button, text) {
     if (button.options) button.options.content = text;
 }
 try {
-    __llmModule16.registerFrontend({ app, api, getWidget, setButtonLabel, report });
+    __llmModule17.registerFrontend({ app, api, getWidget, setButtonLabel, report });
     diagnostics.initialized = true;
     console.info("LLMClient frontend loaded", diagnostics.revision);
 } catch (error) { report("LLMClient frontend startup failed", error); }

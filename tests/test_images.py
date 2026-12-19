@@ -33,8 +33,10 @@ class ImageTests(unittest.TestCase):
     def test_single_image_legacy_shape_and_labels_off(self):
         content, _ = images.user_content("describe", self.batch(1), {}, "enabled", [], "m")
         self.assertEqual([p["type"] for p in content], ["text", "image_url"])
-        parts, _ = images.encode_batch(self.batch(), {"image_labels": False})
+        parts, _ = images.encode_batch(self.batch(), {"image_config": {"max_resolution": -1, "image_labels": False}})
         self.assertEqual(len(parts), 3)
+        # The retired Generate-level setting must not override the default.
+        self.assertEqual(len(images.encode_batch(self.batch(), {"image_labels": False})[0]), 6)
 
     def test_original_dimensions_and_channels(self):
         for channels in (1, 3, 4):
@@ -55,7 +57,7 @@ class ImageTests(unittest.TestCase):
     def test_count_payload_and_configuration_limits(self):
         self.assertEqual(len(images.encode_batch(self.batch(300))[1]), 300)
         with self.assertRaises(ValueError):
-            images.encode_batch(self.batch(), {"image_labels": "yes"})
+            images.encode_batch(self.batch(), {"image_config": {"max_resolution": -1, "image_labels": "yes"}})
         with patch("services.media_resources.available_memory", return_value=1):
             with self.assertRaisesRegex(ValueError, "resource exhaustion"):
                 images.encode_batch(self.batch())
