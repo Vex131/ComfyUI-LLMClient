@@ -1,0 +1,17 @@
+{
+  "evidence_status": "HISTORICAL; no current verification performed",
+  "historical_outcome": "PARTIAL; central acceptance FAIL; calibration ON gated at zero probes; saved reuse, restart persistence and calibrated full-film inference BLOCKED. Later reports may differ.",
+  "historical_checks_reported_originally": [
+    "python -m unittest discover -s tests -q: 1012 tests, one skipped, reported PASS",
+    "Frontend gate using an explicit test-file list: 123 tests reported PASS",
+    "workflow/example gate: 35 reported PASS"
+  ],
+  "provenance": {
+    "original_manifest": "artifacts/run-artifacts-originals/sintel-installed-calibration-verification/verification-manifest.json",
+    "archive_status": "Local ignored archive only; originals are not part of portable maintained evidence.",
+    "source_identity": "Not restated; no current/source hashes are asserted."
+  },
+  "maintained_files": {
+    "REPORT.md": "6dea09966b1393ae20e08140bff900414852eba091e01713b0385f1db67be477"
+  }
+}

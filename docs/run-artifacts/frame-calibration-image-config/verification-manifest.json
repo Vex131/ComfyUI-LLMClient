@@ -1,0 +1,18 @@
+{
+  "evidence_status": "HISTORICAL; no current verification performed",
+  "historical_outcome": "PARTIAL; Strata calibration UNVERIFIED; actual probes 0 of budget up to 6; native full multimodal count unresolved; review changes_required.",
+  "historical_checks_reported_originally": [
+    "python -m unittest discover -s tests -q: 1010 tests, one skipped, reported PASS",
+    "node --test [historical frontend subset]: 124 reported PASS",
+    "python -m unittest [workflow/example subset]: 34 reported PASS",
+    "compileall, frontend syntax/bundle, git diff --check: reported PASS"
+  ],
+  "provenance": {
+    "original_manifest": "artifacts/run-artifacts-originals/frame-calibration-image-config/verification-manifest.json",
+    "archive_status": "Local ignored archive only; originals are not part of portable maintained evidence.",
+    "source_identity": "Not restated; no current/source hashes are asserted."
+  },
+  "maintained_files": {
+    "REPORT.md": "952da4de4288bb78650ef98878a888be8c8732525cd48f9a9afcdf21c5600e48"
+  }
+}

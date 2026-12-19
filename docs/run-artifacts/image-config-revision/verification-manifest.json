@@ -1,0 +1,18 @@
+{
+  "evidence_status": "HISTORICAL; no current verification performed",
+  "historical_outcome": "COMPLETE implementation/offline verification; two Image Config controls; lossless PNG; max_resolution=-1 means unlimited. Installed-editor/live-provider NOT RUN; old positional-workflow migration untested.",
+  "historical_checks_reported_originally": [
+    "python -m unittest discover -s tests -q: 1012 tests, one skipped, reported PASS",
+    "node --test tests/*.cjs: 123 reported PASS",
+    "focused frontend rerun: 21 reported PASS",
+    "isolated Chrome module harness, bundle freshness, compilation and whitespace reported PASS"
+  ],
+  "provenance": {
+    "original_manifest": "artifacts/run-artifacts-originals/image-config-revision/verification-manifest.json",
+    "archive_status": "Local ignored archive only; originals are not part of portable maintained evidence.",
+    "source_identity": "Not restated; no current/source hashes are asserted."
+  },
+  "maintained_files": {
+    "REPORT.md": "123afdaed425a4038bb91e85b36fb83c77ddb6a83e5e7e3adb5b5d45f3f3b67a"
+  }
+}

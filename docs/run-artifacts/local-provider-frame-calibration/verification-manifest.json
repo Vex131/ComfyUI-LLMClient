@@ -1,0 +1,17 @@
+{
+  "evidence_status": "HISTORICAL; no current verification performed",
+  "historical_outcome": "PASS empirical qualification for tested configuration; six probes; estimated 321 tokens/frame; compatible ON/OFF reuse and fresh-process disk load reported. Authoritative multimodal counting NOT AVAILABLE; shared editor then PENDING.",
+  "historical_checks_reported_originally": [
+    "python -m unittest discover -s tests -q: 1022 tests, one skipped, reported PASS",
+    "Frontend gate using an explicit test-file list: 123 tests reported PASS",
+    "workflow/example gate: 35 reported PASS"
+  ],
+  "provenance": {
+    "original_manifest": "artifacts/run-artifacts-originals/local-provider-frame-calibration/verification-manifest.json",
+    "archive_status": "Local ignored archive only; originals are not part of portable maintained evidence.",
+    "source_identity": "Not restated; no current/source hashes are asserted."
+  },
+  "maintained_files": {
+    "REPORT.md": "b5bb60880081d558b2aef83aed0d1f6f63d59f012d9ea29c4be5618bd2ee4d9d"
+  }
+}

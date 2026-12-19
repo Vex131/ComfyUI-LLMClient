@@ -1,0 +1,18 @@
+{
+  "evidence_status": "HISTORICAL; no current verification performed",
+  "historical_outcome": "PASS only for tested provider configuration; six probes then zero-probe compatible reuse; OFF zero probes; downstream no-VIDEO inheritance had zero preparation/probes. Authoritative multimodal counting NOT AVAILABLE.",
+  "historical_checks_reported_originally": [
+    "python -m unittest [focused]: 52 reported PASS",
+    "node --test [focused frontend]: 6 reported PASS",
+    "frontend bundle consistency and whitespace checks reported PASS",
+    "prior full gate 1022 Python (one skipped), 123 frontend, 35 workflows was already historical at this run"
+  ],
+  "provenance": {
+    "original_manifest": "artifacts/run-artifacts-originals/shared-editor-calibration-acceptance/verification-manifest.json",
+    "archive_status": "Local ignored archive only; originals are not part of portable maintained evidence.",
+    "source_identity": "Not restated; no current/source hashes are asserted."
+  },
+  "maintained_files": {
+    "REPORT.md": "b24a9ccbc3055e618eca3447871adc055d46f254b5bd9a29c87cf9daf9b71daa"
+  }
+}
