@@ -302,13 +302,20 @@ by both Generate paths. Provider streaming remains in `providers/client.py`; con
 selection lives in `providers/capabilities.py`. Native formatting is an optional request
 capability, not a claim that an arbitrary compatible server enforces decoding.
 Image normalization/encoding is shared through `services/images.py` and does
-not import generation-node orchestration. See [Structured output](../structured-output.md)
+not import generation-node orchestration. `services/image_config.py` owns the
+explicit IMAGE settings: `max_resolution=-1` preserves dimensions, positive
+integers cap the longest transmitted edge without upscaling, and
+`image_labels=true` labels only multi-image explicit batches. Generate has no
+duplicate labels setting. Wire encoding is internal lossless PNG with alpha;
+source-file formats are not properties of IMAGE tensors. Video timestamps and
+inherited media are independent of these settings. See [Structured output](../structured-output.md)
 and [Multiple images](../multiple-images.md).
 
 Supported native request paths are deliberately narrow:
 
-* **llama.cpp** counts `/v1/chat/completions/input_tokens` using the shared
-  generation encoder and same payload, including media. The older
+* **llama.cpp** has a candidate `/v1/chat/completions/input_tokens` path using the
+  same payload, including media. Multimodal authority requires an explicitly
+  verified capability for the current instance; its name alone is insufficient. The older
   `/apply-template` plus `/tokenize` route is not forced; special-token behavior
   is a caveat.
 * **Strata** counts `/v1/messages/count_tokens` only for its validated text,
@@ -323,6 +330,46 @@ Supported native request paths are deliberately narrow:
   counters are not cross-API substitutes for this Chat client. NInfer's installed
   Messages/Responses parsers have no verified Chat mapping, so they fall back.
   No generic speculative counting endpoint is used.
+
+Shared visual planning uses `providers/accounting.py` through the existing context
+estimator and video `token_estimator` callback, not a second video tokenizer.
+Complete equivalent native counts take precedence over conservative empirical
+profiles and generic fallback. Exact transmitted dimensions and default inline-PNG
+preprocessing isolate compatible evidence; different encodings or explicit
+incompatible detail settings retain generic accounting.
+
+`calibrate_frame_tokens` authorizes bounded production probes only while attaching
+new VIDEO. Probes contain fixed minimal text and representative actual frames,
+never conversation history, tools or the user's instructions. They do not enter
+sessions or final-request usage statistics. Matched controls, repetition and image
+count scaling validate observations, but do not themselves prove context occupancy.
+The supported service's documented usage semantics are also required; unqualified
+adapters remain **UNVERIFIED** with a debug/status reason, not silently trusted from
+a model name. Automatic provider qualification remains **PARTIAL**.
+
+Completed-input capabilities live in provider adapters, separately from native
+count eligibility. The inspected Strata Qwen4 0.1.77 API is selected from matching
+health/props/status model, engine/build, enabled vision and template metadata.
+It reports occupied expanded input inclusive of cached positions; cached usage
+is a subset, not additional context. Raw totals and cache aliases are reconciled
+before calibration normalization. A text-only counter is not a visual contract.
+Unknown engines/families remain generic. The legacy benchmark trust grant is not
+consulted by production probe or persistent-estimate eligibility.
+
+Validated numeric estimates use a bounded transactional SQLite cache alongside
+the existing application provider cache. Identity covers endpoint, model,
+available revision information, exact dimensions, preprocessing and accounting
+version. Metadata refresh and application restart do not themselves invalidate
+compatible profiles. Unknown revisions have a shorter lifetime; an undetectable
+same-name model or processor replacement can temporarily leave an estimate stale.
+The Strata serving identity includes engine/accounting-contract version and the
+template digest, not discovery generation. Unknown/partial revisions expire in
+three days, fully known model and processor revisions in 30 days. A negative
+cache lookup is not retained across calibration, so separately created estimators
+use a new profile in the same request. Isolated probes store the maximum complete
+single-frame input plus 20%, retaining wrapper/text uncertainty per frame.
+No prompts, credentials, media or sessions enter this runtime cache. Empirical
+values retain a margin and never become exact tokenizer formulas.
 
 The transcript is append-oriented; compaction changes its request view via a
 checkpoint rather than destructively replacing saved history. Direct attachments
@@ -489,11 +536,11 @@ the provider saw the same request.
 ## Sampled-frame video subsystem
 
 `nodes/video_config.py` produces the optional `LLM_VIDEO_CONFIG` connection;
-`services/video_config.py` validates the current sixteen-field contract, while
+`services/video_config.py` validates the current thirteen-field contract, while
 `services/{video_sampling,video_analysis,video_content,video}.py` own temporal
-grids, CPU visual signals, selection, decoding and projection. `web/modules/video-config.mjs`
-owns method/policy-linked controls and current named widget serialization. V2 defaults to
-`smart_adaptive`, has no configured 32-frame cap, supports original resolution
+grids, visual primitives, selection, decoding and projection. `web/modules/video-config.mjs`
+owns method/unit/policy-linked controls and current named widget serialization. Sampling defaults to
+`fixed_fps`, has no configured frame cap, supports original resolution
 with `max_resolution=0`, and applies explicit overflow policies. Old video configuration shapes are rejected.
 
 Shared generation preparation resolves serving capacity and plans the full
@@ -502,8 +549,9 @@ video decode. When compaction is enabled, eligible history is compacted first.
 Preparation runs in an async worker; equivalent provider counting can inspect a
 complete prepared candidate before conservative fitting. Counter fallback or
 authoritative overflow can require bounded policy-permitted re-preparation;
-completed tool effects are never replayed. Media fitting uses a conservative
-generic visual estimate, not a universal tokenizer. An authoritative equivalent
+completed tool effects are never replayed. Media fitting uses shared conservative
+visual accounting, including compatible qualified calibration or generic fallback,
+not a universal tokenizer. An authoritative equivalent
 complete-request count takes precedence over a larger estimate, and the final
 transformed provider request remains a separate gate. Text-only counters are not
 promoted to authoritative multimodal counters. Prepared sampled frames contain immutable PNG
@@ -520,10 +568,16 @@ Invariants that regressions protect:
 * Budget resolution is ordered and fail-closed: resolve available capacity and
   baseline context before decoding; encode references once; count projected
   history; apply applicable current-turn and provider image limits; apply the
-  selected V2 overflow policy; reserve wire bytes; and retain final complete-
-  request gates. V2 sampling methods are all-frames, fixed FPS, fixed interval,
-  uniform count, scene detection, adaptive motion and smart adaptive. They select
+    selected overflow policy; reserve wire bytes; and retain final complete-
+  request gates. Current sampling methods are All Frames, fixed temporal
+  (`fixed_fps` with FPS/interval units) and Uniform Count. They select
   existing source frames and never interpolate.
+  Unqualified content-aware modes and their sensitivity controls are removed;
+  no runtime aliases or workflow conversions are provided. Reusable classical
+  analysis primitives are not evidence of a supported intelligent sampler.
+  Video preparation uses the optimized CPU media stack; no dedicated GPU
+  processor, decoder selector, device admission or video VRAM reservation remains.
+  Provider GPU inference is independent of media preparation.
 * The decoder transfers and deletes each packet list and frame in `finally`;
   intermediate state is id-to-plane-bytes scalars, never frame references.
 * The projected-image policy applies to outgoing request projections, not the

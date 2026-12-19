@@ -24,5 +24,8 @@ node_modules/
 # Repo packing (auto-added by generate-repo-zip.bat)
 generate-repo-zip.bat
 ComfyUI-LLMClient.zip
+# Maintained, sanitized review evidence is intentionally trackable.
+!docs/run-artifacts/
+!docs/run-artifacts/**
 # Knowledge graph output (graphify)
 graphify-out/

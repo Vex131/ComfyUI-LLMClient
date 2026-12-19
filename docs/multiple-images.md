@@ -11,7 +11,26 @@ batch, or retries a rejected batch with fewer images.
 
 ## Settings
 
-**LLM Generate** exposes `image_labels` (true by default) when its IMAGE input is connected. Labels are inserted only for multi-image batches. Images are sent at their supplied resolution; resize upstream with ComfyUI image nodes when necessary. Images are PNG-encoded deterministically using the existing float-to-uint8 convention. Encoding does not mutate the input; only the current image is transferred to CPU.
+Connect **LLM Image Config → LLM Model Config → LLM Generate** to control
+submission packaging. These settings apply only to newly connected explicit
+IMAGE inputs, never sampled VIDEO frames or inherited session media.
+When Image Config is disconnected, defaults apply. Its `image_labels` setting
+controls labeling for multiple explicit IMAGE inputs; video timestamps and
+inherited media behavior are unchanged.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `max_resolution` | `-1` | Preserves input dimensions; any positive integer entered freely caps the transmitted longest edge in pixels. Preserves aspect ratio and never upscales; `0` and values below `-1` are rejected. |
+| `image_labels` | true | Retains labels for multiple explicit images, in original batch order. |
+
+The shared image service always encodes lossless PNG and preserves alpha from
+IMAGE tensors, regardless of source format. It does not add image formats or
+encoding/quality/background/detail controls. Encoding uses the existing
+float-to-uint8 truncation convention and does not mutate the input; only the
+current image is transferred to CPU. A positive size limit uses a single aspect-preserving scale factor,
+rounds each dimension to the nearest pixel (half up, minimum one pixel), and
+uses the shared fixed high-quality downsampling path. Use upstream ComfyUI nodes for cropping, tiling, fit/fill transforms,
+stretching, enhancement or other image editing.
 
 The input contract is nonempty `[batch, height, width, channels]` floating-point
 data with finite values in `[0,1]`. Supported channel counts are 1, 3 and 4.
@@ -31,7 +50,9 @@ decode, context, payload and serialization limits. Video transmitted-edge/source
 limits are separate from ordinary IMAGE encoding; see
 [Sampled-frame video](video-support.md).
 
-Ordinary IMAGE inputs retain their original dimensions; resize them upstream if desired. There is no fixed pixel-dimension or megapixel ceiling. The aggregate encoded
+Ordinary IMAGE inputs retain their original dimensions by default; use the
+optional submission-size limit or resize upstream if desired. There is no fixed
+pixel-dimension or megapixel ceiling. The aggregate encoded
 image data is checked against the outbound request byte budget before sending;
 the full serialized request (including history) is checked separately. The
 provider determines visual token consumption and supported image dimensions.
@@ -54,12 +75,16 @@ truncates the history or current batch. Without reliable metadata, the
 provider's global multi-image limit remains unknown. Select a compatible
 model/provider if the server rejects multiple images.
 
-The existing context estimator accumulates a visual allowance for **each**
-image using transmitted PNG dimensions, without treating base64 as text.
-This allowance is advisory and is not a universal model vision-token formula.
-Native counting is used only when the adapter can represent the actual
-multimodal request. Text-only native counters are unavailable for these
-requests; a successful text count must not be presented as an exact image count.
+The shared context estimator accumulates a visual allowance for **each**
+actual request occurrence using transmitted dimensions, without treating base64
+as text. Ordinary images and sampled video use the same compatible calibration
+profiles. Verified complete native accounting takes precedence; otherwise,
+compatible saved empirical evidence can improve estimates conservatively.
+IMAGE-only requests do not issue calibration probes; Video Config's opt-in
+calibration applies only while preparing actual new video frames. Unsupported
+identities, encodings, detail settings or dimensions retain generic fallback. Text-only counters
+may help separate text costs but are never presented as exact image counts.
+See [shared accounting and isolation](context-and-memory.md#measured-usage-and-request-planning).
 
 Provider usage remains aggregate: per-image token consumption is not invented.
 Statistics show the current attachment count, original/transmitted dimensions,
@@ -76,7 +101,7 @@ context. Transport bytes and visual context tokens are different resources.
 Encoded image URLs are deduplicated into immutable content-addressed sidecars,
 scoped to each persisted session. Legacy inline session JSON remains readable.
 Loading reconstructs the exact image URL, ordering and content before provider
-projection. Base64 adds roughly one third over compressed PNG size; sessions
+projection. Base64 adds roughly one third over compressed image size; sessions
 can still consume substantial disk and request memory. Resource failures preserve
 the existing committed file and never silently delete historical images.
 The sessions menu's existing deletion action removes the session file and
@@ -88,7 +113,8 @@ rewritten on each execution. Remote providers receive images and any relevant
 image history, subject to their retention policies. Ordinary statistics do not
 include raw image contents.
 
-Image/configuration changes legitimately change ComfyUI execution inputs and
-the provider request prefix. Stable encoding is structural prefix stability,
+Changes to settings for future attachments do not invalidate an otherwise
+reusable inherited prefix. Newly attached images use current settings; existing
+images retain their exact bytes, labels and order. Stable encoding is structural prefix stability,
 **not measured provider KV-cache improvement**. Node-output caching and
 provider KV caching remain separate mechanisms.

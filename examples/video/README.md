@@ -10,7 +10,7 @@ Before queueing:
    a provider certification or automatic server launcher.
 2. Upload/select a video in Load Video, and an image where used.
 3. Review every node and prompt. These workflows contain no diffusion models.
-4. V2 Video Config defaults to `smart_adaptive`. Set the segment to fit your
+4. Video Config defaults to fixed temporal sampling (`fixed_fps`). Set the segment to fit your
    source and review the active strategy controls. Video context planning
    requires reliable serving capacity or an explicit Context Management target.
 
@@ -33,22 +33,23 @@ provider acceptance or model quality.
 
 | Workflow | Video Config choice |
 | --- | --- |
-| `v2/smart-adaptive.json` | Default content-aware scene and motion sampling |
 | `v2/all-frames.json` | Every eligible frame; original resolution (`max_resolution=0`) |
-| `v2/sparse-interval.json` | Fixed interval with frame reduction policy |
+| `v2/sparse-interval.json` | Fixed temporal sampling in seconds-between-frames units |
 | `v2/fixed-fps.json` | Requested FPS with fail-on-overflow policy |
 | `v2/uniform-count.json` | Requested frame quantity across the logical segment |
-| `v2/scene-detection.json` | Scene-aware selection |
-| `v2/motion-adaptive.json` | Motion-aware selection |
 | `v2/resolution-reduction.json` | Reduce frame resolution to fit context |
 | `v2/balanced-overflow.json` | Balance modest resolution and frame-count reductions |
 
-Regenerate these nine graphs and the public V2 template after changing their
+Regenerate these six graphs, maintained video examples and the public template after changing their
 shared graph structure with:
 
 ```text
 python examples/video/build_v2_examples.py
 ```
+
+Scene Detection, Adaptive Motion and Smart Adaptive are removed; their baseline
+evidence did not establish sufficient repeatable equal-budget advantages.
+There is no automatic conversion of obsolete workflows.
 
 For `review-refine.json`, Load Video intentionally replaces an expensive video
 generator. To use your own generator later, replace that source with its VIDEO

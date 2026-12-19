@@ -82,7 +82,9 @@ and are deliberately not template-browser entries.
 | Credential-store selection and masked handling | `tests/test_credstore.py` |
 | Workflow/API/node serialized compatibility | `tests/test_file_host_compat.py`, `tests/test_workflow_frontend.py`, `tests/test_file_examples.py` |
 | Restricted JSON Schema parsing, local validation and native format selection | `tests/test_structured_output.py`, installed HTTP feature fixture |
-| Image batch validation, encoding and multimodal request behavior | `tests/test_images.py`, `tests/test_image_integration.py` |
+| Image Config schema/defaults, free numeric longest-edge cap, lossless PNG/alpha, batch labels, video/inheritance isolation and frontend persistence | `tests/test_image_config.py`, `tests/test_images.py`, `tests/test_image_integration.py`, `tests/test_image_config_ui.cjs` |
+| Shared visual calibration, trusted usage capability, raw cache reconciliation, dimensional/identity isolation, expiry/concurrency and Direct/Agent completion hooks | `tests/test_visual_calibration.py`, `tests/test_native_count.py`, `tests/test_video_accounting_prefix.py` |
+| Production bounded probes, Strata version/family applicability, inclusive raw usage, persistent reuse and immediate cross-estimator visibility | `tests/test_production_calibration.py`, `tests/test_strata_calibration.py` |
 | Sampled-frame video configuration, sampling, preparation, generation, sessions and export | `tests/test_video_config.py`, `tests/test_video_sampling.py`, `tests/test_video_preparation.py`, `tests/test_video_generation.py`, `tests/test_video_sessions.py`, `tests/test_video_session_continuity.py`, `tests/test_video_review_export.py` |
 | Execution events, monitoring options and retry diagnostics | `tests/test_execution_events.py`, `tests/test_monitoring_options.py`, `tests/test_retry_diagnostics.py` |
 
@@ -219,6 +221,39 @@ a real request unless separately authorized and available.
 
 ## Video support checks
 
+### Shared multimodal accounting qualification
+
+Run focused accounting tests with the host interpreter:
+
+```text
+host-python -m unittest tests.test_visual_calibration tests.test_native_count tests.test_video_accounting_prefix tests.test_context_boundary tests.test_image_integration tests.test_stats -q
+```
+
+Fixtures distinguish verified complete native counts, text-only counters,
+conservative empirical estimation, missing/unreliable usage and isolated
+endpoint/model identities. They are capability-contract tests, not actual
+provider certification. `tests/test_production_calibration.py` covers the normal
+opt-in path and persistent runtime cache. Include restart reuse, corrupted-cache
+fallback, concurrent bounded updates, revision/dimension isolation, raw cached-token
+contradictions, cancellation and provider errors. OFF must issue zero probe
+inference requests; inherited and IMAGE-only requests must not trigger probes.
+
+Live qualification must use actual normal execution with an isolated runtime cache,
+not manually injected trust or benchmark-only qualification hooks. Record probe
+counts, reasons, actual transmitted dimensions, resulting frame allowance and
+reported inclusive input occupancy. Verify a second execution reuses compatible
+saved evidence and an inherited follow-up does not prepare media again. A missing
+supported usage contract remains **UNVERIFIED**, even when plausible deltas exist.
+Automatic qualification remains **PARTIAL** and must not require OS/process/binary
+inspection. Calibration is authorized only by the video toggle on actual VIDEO
+preparation; never repeat a full successful video task for calibration.
+
+Compare cold generic planning, repeated accepted/rejected observations, calibrated
+planning and actual inclusive prompt usage. Record exact transmitted dimensions,
+output reserve, uncertainty, sampled process memory, preparation/inference time,
+and inherited media/prefix/cache evidence. Keep pre-remediation runs distinct
+from final-source qualification.
+
 Video coverage that needs the host media stack runs on the installed ComfyUI
 interpreter (it supplies PyAV and torch); `host-python` denotes that
 interpreter, not a command installed by the extension:
@@ -246,9 +281,9 @@ bloat. Their original evidence now lives in the external development archive.
 No current suite depends on that tree: the regular `tests/test_*.py` suites
 (including `tests/test_video_review_export.py`, which builds synthetic
 fixtures in temporary directories) are the ongoing, maintained checks. Any
-reusable qualification procedure must direct new generated evidence into
-ignored locations such as `artifacts/` or an external workspace, never into
-tracked repository paths.
+reusable qualification procedure must keep disposable intermediate output in
+ignored locations and retain focused sanitized review evidence under
+`docs/run-artifacts/<descriptive-run-name>/`.
 
 ## Opt-in installed-host fixtures
 
@@ -475,7 +510,7 @@ methods against timestamp-based temporal baselines at equal submitted budgets
 and resolution; contact sheets and timelines are required alongside metrics.
 Native video remains **DEFERRED**, independently of sampled-video acceptance.
 
-The generated sampling qualification is offline and CPU-side. Use the installed
+The generated temporal fixture qualification is offline and CPU-side. Use the installed
 host interpreter, with `COMFYUI_ROOT` set if ComfyUI is not under the current
 user's home directory:
 
@@ -483,6 +518,8 @@ user's home directory:
 host-python -m unittest tests.test_video_corrections_sampling tests.test_video_resource_v2 tests.test_video_v2_integration tests.test_video_reporting_corrections -q
 host-python tests/qualify_video_sampling_corrections.py
 host-python tests/qualify_video_sampling_matrix.py
+host-python tests/qualify_video_movement_study.py
+host-python tests/qualify_video_performance.py --source <video-file> --annotations <frozen-annotations.json> --output artifacts/video-performance/equal-budget
 ```
 
 The runners write contact sheets, labeled timelines and measurements under
@@ -492,13 +529,34 @@ the actual fixture scale, codec, selected PNG/timestamp equality and decoded
 work; do not extrapolate these results to all codecs or a two-hour source.
 Raw-frame retention measurements do not establish peak process RSS.
 
-Current offline regression gate (2026-12-17): **962 Python tests** with one
+Historical offline regression gate (2026-12-17): **962 Python tests** with one
 opt-in credential-store skip and zero failures or errors, **119 frontend tests**,
 and **34 workflow/example validation tests** passed. Python compilation, 18
 frontend module syntax checks and both tracked/staged whitespace checks passed.
 These are offline fixture results on a single Windows host with one Python and
 one Node version; they do not certify installed-host browser behavior, other
 operating systems or real-provider acceptance.
+
+The current catalog runners exercise All Frames, Fixed temporal and Uniform
+Count, not removed content-aware methods. The full-source runner records complete
+preparation time, decoded work, exact selected timestamps and frozen annotation
+opportunities at equal budgets. Annotation hits are not semantic recall or model
+understanding. Its representative-window contact sheets require visual
+adjudication; no automated action-progression score is claimed. Keep historical
+measurements intact and distinguish CPU from genuinely executed hardware decode.
+
+Installed-provider continuity qualification must record both exact outbound
+message/configuration-prefix agreement and provider-reported cache usage. An
+unchanged local session alone is not physical KV-reuse evidence. An installed
+Strata count endpoint was observed to omit image expansion; do not use that
+text-only count to justify an 800-frame request or infer a universal vision cost.
+Historical larger-context qualification was **BLOCKED** by conservative generic
+accounting. The former dedicated video GPU subsystem and its GPU-only runners
+are intentionally removed. Historical hardware measurements remain in the video
+guide as historical evidence, not a supported execution path or a fresh speed
+claim. Current qualification must use CPU preparation, record candidate and
+duplicate-preview counts, and distinguish estimated input from actual provider
+usage. Do not restore hardware processing to reproduce a historical benchmark.
 
 Focused workflow and example validation uses the ComfyUI host interpreter
 (`C:\path\to\ComfyUI\venv\Scripts\python.exe` on Windows) because video fixtures
@@ -603,12 +661,15 @@ snapshot it was run against.
 
 ## Artifact and documentation policy
 
-Generated evidence (browser captures, replay artifacts, review bundles) belongs
-in ignored local locations such as `artifacts/` or in an external workspace,
-never as permanent repository files; review ZIPs are generated outside the
-repository. Required regression fixtures and user-facing examples remain
-permanent. See [AGENTS.md](../../AGENTS.md) for the permanent development
-policy.
+Maintained review evidence belongs in `docs/run-artifacts/<descriptive-run-name>/`
+and is intended to be tracked. Keep one concise report, a verification manifest
+and necessary sanitized supporting evidence per run. Keep disposable intermediates
+in ignored `artifacts/`, `.tmp/` or an external workspace. Downloads, laptop
+delivery and SSH transfer are not default gates, and their absence is not a
+BLOCKED result. Exclude credentials, source videos, weights, raw base64 and private
+conversations; do not create recursive archives or duplicate repository exports.
+Required regression fixtures and examples remain permanent. See
+[AGENTS.md](../../AGENTS.md).
 
 ### Current-only schema cleanup
 

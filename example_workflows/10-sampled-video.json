@@ -215,15 +215,6 @@
           "link": null
         },
         {
-          "localized_name": "image_labels",
-          "name": "image_labels",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "image_labels"
-          },
-          "link": null
-        },
-        {
           "localized_name": "output_format",
           "name": "output_format",
           "type": "COMBO",
@@ -327,7 +318,6 @@
         "default",
         -1,
         "randomize",
-        true,
         "text",
         "",
         "auto",
@@ -342,7 +332,6 @@
         "reasoning_effort": "default",
         "seed": -1,
         "control_after_generate": "randomize",
-        "image_labels": true,
         "output_format": "text",
         "json_schema": "",
         "json_enforcement": "auto",
@@ -443,6 +432,15 @@
           "link": null
         },
         {
+          "localized_name": "sampling_unit",
+          "name": "sampling_unit",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampling_unit"
+          },
+          "link": null
+        },
+        {
           "localized_name": "sample_fps",
           "name": "sample_fps",
           "type": "FLOAT",
@@ -466,42 +464,6 @@
           "type": "INT",
           "widget": {
             "name": "target_frames"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "minimum_fps",
-          "name": "minimum_fps",
-          "type": "FLOAT",
-          "widget": {
-            "name": "minimum_fps"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "maximum_fps",
-          "name": "maximum_fps",
-          "type": "FLOAT",
-          "widget": {
-            "name": "maximum_fps"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "scene_sensitivity",
-          "name": "scene_sensitivity",
-          "type": "FLOAT",
-          "widget": {
-            "name": "scene_sensitivity"
-          },
-          "link": null
-        },
-        {
-          "localized_name": "motion_sensitivity",
-          "name": "motion_sensitivity",
-          "type": "FLOAT",
-          "widget": {
-            "name": "motion_sensitivity"
           },
           "link": null
         },
@@ -567,6 +529,15 @@
             "name": "frame_timestamps"
           },
           "link": null
+        },
+        {
+          "localized_name": "calibrate_frame_tokens",
+          "name": "calibrate_frame_tokens",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "calibrate_frame_tokens"
+          },
+          "link": null
         }
       ],
       "outputs": [
@@ -586,39 +557,35 @@
       },
       "widgets_values": [
         "auto",
-        "smart_adaptive",
+        "fixed_fps",
+        "fps",
         2.0,
         5.0,
         128,
-        0.1,
-        2.0,
-        0.5,
-        0.5,
-        true,
+        false,
         "reduce_frames",
         768,
         256,
         0.0,
         -1.0,
-        true
+        true,
+        false
       ],
       "widgets_values_named": {
         "mode": "auto",
-        "sampling": "smart_adaptive",
+        "sampling": "fixed_fps",
+        "sampling_unit": "fps",
         "sample_fps": 2.0,
         "interval_seconds": 5.0,
         "target_frames": 128,
-        "minimum_fps": 0.1,
-        "maximum_fps": 2.0,
-        "scene_sensitivity": 0.5,
-        "motion_sensitivity": 0.5,
-        "remove_duplicates": true,
+        "remove_duplicates": false,
         "context_overflow": "reduce_frames",
         "max_resolution": 768,
         "min_resolution": 256,
         "start_time": 0.0,
         "end_time": -1.0,
-        "frame_timestamps": true
+        "frame_timestamps": true,
+        "calibrate_frame_tokens": false
       }
     },
     {
@@ -636,6 +603,12 @@
       "order": 5,
       "mode": 0,
       "inputs": [
+        {
+          "localized_name": "image_config",
+          "name": "image_config",
+          "type": "LLM_IMAGE_CONFIG",
+          "link": null
+        },
         {
           "localized_name": "video_config",
           "name": "video_config",
@@ -781,7 +754,7 @@
       5,
       0,
       6,
-      0,
+      1,
       "LLM_VIDEO_CONFIG"
     ],
     [
@@ -805,7 +778,7 @@
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.60,
+      "scale": 0.6,
       "offset": [
         140,
         200

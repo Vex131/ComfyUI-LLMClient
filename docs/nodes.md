@@ -1,6 +1,6 @@
 # Node reference
 
-The registry in `nodes/registry.py` exposes fourteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
+The registry in `nodes/registry.py` exposes fifteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
 
 ## Provider and generation
 
@@ -12,9 +12,23 @@ ID: `LLMProvider`. Inputs: `base_url` (default `http://127.0.0.1:8080/v1`; `/v1`
 
 ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `temperature=-1`, `top_p=-1`, `top_k=-1`, `max_output_tokens=-1`, `timeout_seconds=300`. Temperature/top-p/top-k and output-token values of -1 leave provider defaults in effect. There are no public `max_context` or `max_tokens` inputs.
 
-The appended optional `video_config` (`LLM_VIDEO_CONFIG`) socket accepts LLM Video
-Config. Existing workflows without this connection retain the same configuration
-output. Video preparation settings are not provider sampling parameters.
+Optional `image_config` (`LLM_IMAGE_CONFIG`) sits immediately above `video_config`
+(`LLM_VIDEO_CONFIG`). They accept LLM Image Config and LLM Video Config respectively.
+These extension submission settings are not provider sampling parameters and
+do not add configuration sockets to Generate.
+
+### LLM Image Config
+
+ID: `LLMImageConfig`; display name **LLM Image Config**; category **LLM Client**;
+output `image_config` (`LLM_IMAGE_CONFIG`). Controls only packaging of explicit
+IMAGE inputs through Model Config. Its controls are `max_resolution=-1`
+(preserve input dimensions; a freely entered positive integer caps the transmitted longest edge in pixels), and
+`image_labels=true` (include labels for multiple explicit images). Dimensions
+are aspect-preserving and images are never upscaled; `0` and values below `-1`
+are invalid. Images are always transmitted as lossless PNG, preserving alpha
+from IMAGE tensors regardless of source format. There are no encoding, quality,
+WebP, background-color, or provider image-detail controls. Use upstream image
+nodes for editing; see [Multiple images](multiple-images.md).
 
 ### LLM Video Config
 
@@ -27,26 +41,28 @@ frames to image-capable models; no native video or audio transport is supported.
 | Setting | Default | Range / meaning |
 | --- | --- | --- |
 | `mode` | `auto` | `auto` or `sampled_frames`; both use sampled images. Explicit legacy `native` fails. |
-| `sampling` | `smart_adaptive` | `all_frames`, `fixed_fps`, `fixed_interval`, `uniform_count`, `scene_detection`, `adaptive_motion`, or `smart_adaptive`. |
+| `sampling` | `fixed_fps` | `all_frames`, `fixed_fps` (fixed temporal), or `uniform_count`. |
+| `sampling_unit` | `fps` | `fps` or `interval_seconds`; fixed temporal sampling only. |
 | `sample_fps` | 2.0 | Any positive finite requested FPS for `fixed_fps`; frames are selected, not interpolated. |
-| `interval_seconds` | 5.0 | Positive spacing for `fixed_interval`. |
+| `interval_seconds` | 5.0 | Positive spacing for fixed temporal sampling with interval units. |
 | `target_frames` | 128 | Positive target count for `uniform_count`. |
-| `minimum_fps` / `maximum_fps` | 0.1 / 2.0 | Positive density bounds for adaptive strategies; minimum must not exceed maximum. |
-| `scene_sensitivity` / `motion_sensitivity` | 0.5 / 0.5 | Active detector sensitivity from 0 to 1. |
-| `remove_duplicates` | true | Remove visually similar selected frames; ignored for `all_frames`. |
+| `remove_duplicates` | false | Optional near-duplicate removal for static footage; may lose subtle movement; ignored for `all_frames`. |
 | `context_overflow` | `reduce_frames` | `error`, `reduce_frames`, `reduce_resolution`, or `balanced`. |
 | `max_resolution` | 768 | Any nonnegative maximum transmitted longest edge; 0 means original resolution; no upscaling. |
 | `min_resolution` | 256 | Positive minimum longest edge used by resolution-reduction policies; it must not exceed a nonzero maximum. |
 | `start_time` / `end_time` | 0 / -1 | Inclusive/exclusive logical segment; -1 means video end. |
 | `frame_timestamps` | true | Include logical timestamp labels; internal timing remains available. |
+| `calibrate_frame_tokens` | false | Authorize bounded sample-frame probes while preparing new VIDEO input; may consume inference time or credits. Compatible saved estimates can be reused even when off. |
 
 The controls displayed depend on the selected strategy; hidden, linked, and
 inactive saved values are preserved. `all_frames` is bounded by independent
 decode, attachment, context, payload, and serialization limits. V2 requires
 reliable serving capacity or an explicit Context Management target. Context
 planning is approximate and does not replace the final provider count gate.
-The current node has sixteen settings, with no version, old frame allowance,
-or upgrade control. Old saved settings should be reviewed before executing. See the
+The current node has fourteen settings, with no device, version, old frame allowance,
+or upgrade control. Fixed Interval is consolidated through units; unqualified
+intelligent methods and their sensitivities are removed. Obsolete nodes require
+manual correction or recreation, not automatic migration. See the
 [sampled-frame video guide](video-support.md) and
 [`examples/video/`](../examples/video/README.md).
 
@@ -74,13 +90,17 @@ Generate can run direct mode or, when Agent Config is connected, the existing ag
 Connect Load Video or Create Video directly to `video`; IMAGE and VIDEO may be
 connected together. Optional LLM Video Config connects only through Model Config.
 Without it, video uses automatic sampled-frame defaults. Reference images and
-sampled frames share the 32-current-attachment limit; provider limits can also
-include historical images. Frames are selected visual observations, not
+sampled frames share applicable provider and resource limits, including
+historical images. There is no universal attachment-count ceiling. Frames are selected visual observations, not
 continuous motion or audio understanding. See [Sampled-frame video](video-support.md).
 
 The session controls provide create/select/list/filter/delete operations. New sessions receive generated timestamp labels; rename is not supported. Memory defaults off, sessions are selected through the session control. Seed defaults to -1 (random/omitted) and supports -1 through 2147483647; `control_after_generate` retains its normal behavior.
 
-Generate owns `reasoning_effort` (default `default`, which omits the request override) and `image_labels` (true, shown when an image is connected, before memory). Raw API callers must supply `image_labels` explicitly. Advertised reasoning modes and custom values use one control.
+Generate owns `reasoning_effort` (default `default`, which omits the request
+override). Image labeling is owned by optional Image Config and defaults to
+true when disconnected. It applies only to multiple explicit IMAGE inputs;
+sampled video frames and inherited media retain their existing behavior.
+Advertised reasoning modes and custom values use one control.
 
 The automatic [live execution footer](execution-status.md) shows stages, total
 elapsed time, request/iteration information and generated usage. Provider-reported

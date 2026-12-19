@@ -34,7 +34,6 @@
         "json_retries": 1,
         "memory": false,
         "sessions": "",
-        "image_labels": true,
         "live_stats": true
       }
     },
@@ -53,7 +52,6 @@
         "json_retries": 1,
         "memory": false,
         "sessions": "",
-        "image_labels": true,
         "live_stats": true
       }
     },

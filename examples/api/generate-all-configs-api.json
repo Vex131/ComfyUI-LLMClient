@@ -68,8 +68,7 @@
         "seed": 7,
         "memory": false,
         "sessions": "",
-        "reasoning_effort": "medium",
-        "image_labels": true
+        "reasoning_effort": "medium"
       }
     },
     "7": {

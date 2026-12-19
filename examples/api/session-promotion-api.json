@@ -1,8 +1,8 @@
 {
   "prompt": {
     "1": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "REPLACE_WITH_YOUR_LLM_ID"}},
-    "2": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "system_prompt": "Write a concise story idea.", "prompt": "A lighthouse in a storm.", "reasoning_effort": "default", "image_labels": true, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
-    "3": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "session": ["2", 2], "system_prompt": "Develop the earlier idea.", "prompt": "Add a surprising ending.", "reasoning_effort": "default", "image_labels": true, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": true, "sessions": "33333333333333333333333333333333:44444444444444444444444444444444"}},
+    "2": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "system_prompt": "Write a concise story idea.", "prompt": "A lighthouse in a storm.", "reasoning_effort": "default", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+    "3": {"class_type": "LLMGenerate", "inputs": {"model": ["1", 0], "session": ["2", 2], "system_prompt": "Develop the earlier idea.", "prompt": "Add a surprising ending.", "reasoning_effort": "default", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": true, "sessions": "33333333333333333333333333333333:44444444444444444444444444444444"}},
     "4": {"class_type": "LLMTextPreview", "inputs": {"text": ["3", 0]}}
   }
 }

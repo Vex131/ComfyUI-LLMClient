@@ -38,7 +38,8 @@
         "temperature": -1,
         "top_p": -1,
         "top_k": -1,
-        "timeout_seconds": 300
+        "timeout_seconds": 300,
+        "image_config": ["8", 0]
       }
     },
     "6": {
@@ -65,8 +66,7 @@
           "3",
           0
         ],
-        "reasoning_effort": "medium",
-        "image_labels": true
+        "reasoning_effort": "medium"
       }
     },
     "7": {
@@ -79,6 +79,13 @@
         ],
         "mode": "json",
         "patterns": "positive : STRING =\nsteps : INT =\ncfg : FLOAT =\nenabled : BOOLEAN ="
+      }
+    },
+    "8": {
+      "class_type": "LLMImageConfig",
+      "inputs": {
+        "max_resolution": -1,
+        "image_labels": true
       }
     },
     "10": {

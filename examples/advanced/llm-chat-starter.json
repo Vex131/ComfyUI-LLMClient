@@ -226,14 +226,6 @@
           "link": null
         },
         {
-          "name": "image_labels",
-          "type": "BOOLEAN",
-          "widget": {
-            "name": "image_labels"
-          },
-          "link": null
-        },
-        {
           "name": "output_format",
           "type": "COMBO",
           "widget": {
@@ -317,7 +309,6 @@
         "medium",
         -1,
         "randomize",
-        true,
         "text",
         "",
         "auto",
@@ -331,7 +322,6 @@
         "reasoning_effort": "medium",
         "seed": -1,
         "control_after_generate": "randomize",
-        "image_labels": true,
         "output_format": "text",
         "json_schema": "",
         "json_enforcement": "auto",

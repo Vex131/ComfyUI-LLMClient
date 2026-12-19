@@ -55,16 +55,71 @@ supported aliases. Provider-specific behavior matters:
   breakdowns are missing, streamed text/reasoning can be estimated for display,
   marked approximate. Such display estimates do not become measured prompt usage.
 
-The fallback estimate is intentionally inexpensive: roughly four visible
+The fallback text estimate is intentionally inexpensive: roughly four visible
 characters per token plus representation/message/tool overhead. Image base64
-transport is not counted as ordinary text. For general image planning, a bounded
-header probe estimates dimensions using a generic 256-token base plus 256 per
-512-pixel tile, capped at a 2048-pixel longest edge; unknown dimensions and
-remote URLs use 1024 tokens. V2 video planning uses a separate conservative
-visual estimate of 256 base tokens plus 256 per 512-pixel tile **without** the
-2048-pixel cap, so original-resolution frames are accounted at their transmitted
-dimensions. No remote URL is fetched. Neither estimate is a model-specific or
-exact multimodal count.
+transport is not counted as ordinary text. Shared visual planning uses the actual
+transmitted dimensions for both ordinary images and sampled video frames. No
+remote URL is fetched to estimate it.
+
+Accounting precedence is a verified equivalent complete-request native count,
+verified deterministic metadata when available, a compatible conservative
+calibrated estimate, then generic estimation. A counter's name or an identified
+provider alone does not establish visual expansion. Useful text-only counting
+remains separate from complete multimodal accounting.
+
+**Calibrate Frame Tokens** on Video Config defaults OFF. OFF never issues
+calibration inference requests, but retains verified native counting and compatible
+saved estimates. ON authorizes a fixed small probe budget while preparing an actual
+new VIDEO, before final context reduction. It is not a sampling mode, does not
+increase a requested frame count, and does not calibrate IMAGE-only or inherited
+media.
+
+Production calibration uses at most six short requests: a matched text-only
+control, repeated single-frame observations, and a two-frame scaling check.
+The fixed prompt is “Reply OK.” with a minimal output allowance. Probes use actual representative
+frames, not the user's conversation, instructions or tools. Matched text-only
+controls, repeat observations and image-count scaling are combined with supported
+provider usage semantics. Plausible deltas alone do not qualify visual occupancy.
+The documented official OpenAI Chat usage contract is supported; compatible
+proxies, Strata, llama.cpp and vLLM empirical usage remain **UNVERIFIED** unless
+stronger supported semantics establish them. This is distinct from an adapter's
+verified complete native counting capability.
+
+Automatic verification of complete native multimodal counting is currently
+**UNVERIFIED**: the llama.cpp scalar counter can count image placeholders, and
+the OpenAI Responses counter is not proven equivalent to this Chat request
+format. The complete-count safety gate remains intact; no production discovery
+currently certifies that capability. Text-only native counts remain useful.
+
+The empirical allowance conservatively includes uncertain wrappers and nonvisual
+overhead, with a 20% margin plus applicable request-planning headroom. Raw usage
+and cache breakdowns are checked before normalization. Calibration requests never
+enter session history or final-request statistics. Authentication/configuration
+errors and cancellation propagate; unreliable usage stops probing and uses
+conservative estimation.
+
+Cached input remains included in occupied context, never subtracted.
+Calibrated values remain estimates, not a visual tokenizer. Unfamiliar dimensions,
+incompatible identity, unsupported preprocessing overrides, insufficient evidence,
+stale or inconsistent observations return to conservative planning. No universal
+per-image or per-frame cost is inferred.
+
+Numeric calibration evidence is stored in a bounded transactional runtime cache
+at `providers.json.visual.sqlite3` alongside `providers.json`, not in tracked
+run evidence. The cache retains at most 128 entries. It contains no prompts,
+media, credentials or sessions. Endpoint, model/revision, exact transmitted frame
+dimensions, preprocessing and accounting contract isolate entries. Compatible
+results survive ordinary discovery refresh and application restart; corruption
+falls back safely. Fully known model and processor revisions expire after 30
+days; either unknown component limits reuse to three days. An unreported
+same-name model/vision-processor replacement cannot be detected perfectly.
+Uncalibrated resized dimensions use verified counting or generic fallback, not
+resolution extrapolation. Calibration never re-encodes inherited media or alters
+a previously submitted representation. File-backed video can require a bounded
+sample inspection to establish its actual frame dimensions before saved reuse;
+tensor-backed video can establish compatible dimensions without this extra decode.
+Different image/video settings for future
+attachments do not invalidate an otherwise reusable inherited prefix.
 
 The normal statistics display contains `Context`, `Steps`, `Input`, `Output`,
 `Reasoning`, `Cache Read`, `Cache Rate`, `Total`, a blank line,
@@ -143,7 +198,19 @@ retain fallback safeguards. Eligible history can be compacted before decoding
 when management is enabled. Preparation runs in an async worker; bounded
 policy-permitted re-preparation may be needed after count overflow or fallback.
 Final transformed requests are revalidated before dispatch. Completed Agent tool
-effects are never repeated to fit media.
+effects are never repeated to fit media. Compatible provider-measured prior
+prefixes can inform the baseline while changed suffix content remains estimated;
+cached input is not subtracted from occupied context. This measured-prefix
+baseline is distinct from visual calibration and does not extrapolate per-image
+measurements to a new model.
+
+Equivalent complete-request video fitting brackets overflow, then performs at
+most four refinement counts after finding a fitting representation. It retains
+an already counted fitting candidate if refinement cannot improve it. When the
+provider-default output limit is unknown, this path retains a 15% context
+headroom allowance (or a larger configured management margin), explicitly
+distinct from a known output reservation. Later exactly counted Agent tool-result
+or repair requests retain the same unknown-output headroom before dispatch.
 
 Outside the explicit conservative V2 media-planning safeguard, an approximate
 count—whether fully estimated or measured-prefix-plus-estimated suffix—must never

@@ -7,26 +7,20 @@ These rules keep the repository clean and maintainable for public release.
    `testing.md`; user guides live under `docs/`.
 2. Development documentation describes the current implementation, not the
    chronology of how it was built.
-3. Historical implementation reports, phase handovers and qualification
-   snapshots belong in the external development archive or Git history, not as
-   permanent repository files.
-4. Write generated evidence (browser captures, replay artifacts, transcripts)
-   to ignored locations such as `artifacts/` or to an external workspace.
-5. Deliver all review artifacts directly to `C:\Users\Naavil\Downloads\` on the
-   operator's local laptop. For remote development through SSH, transfer artifacts
-   using the established SSH/SCP connection. Do not use remote Documents, AppData,
-   Temp or repository directories as final delivery destinations. Do not create
-   additional local destination subdirectories. Verify transferred artifact
-   integrity and report exact local upload-ready paths. Preserve review artifacts
-   until the operator authorizes cleanup. Never claim successful local delivery
-   without verification. If transfer is unavailable, provide an exact retrieval
-   command. Ordinary repository exports are not substitutes for focused review
-   packages.
-6. Browser screenshots and test transcripts are not permanent repository files
-   unless they are intentionally maintained product assets or required test
-   fixtures.
-7. Agent implementation summaries are delivered in the final response, not as
-   repository reports.
+3. Store maintained review evidence in `docs/run-artifacts/<descriptive-run-name>/`
+   inside this project. These folders are intended to be tracked by Git.
+4. Keep one concise report, one verification manifest and only necessary
+   supporting evidence per run. Keep disposable intermediate files outside the
+   maintained evidence folder, for example in ignored `artifacts/` or `.tmp/`.
+5. Downloads, SSH transfer and laptop delivery are not default requirements.
+   Never classify a run as BLOCKED because laptop delivery was not performed.
+6. Do not include credentials, full source videos, model weights, raw base64
+   payloads or private conversations in maintained evidence. Do not create
+   recursive archives, repeated repository exports or duplicate copies of all
+   evidence.
+7. Deliver implementation summaries in the final response; the concise
+   per-run review report is the maintained evidence exception. Ordinary user
+   and development documentation stays focused on current behavior.
 8. Regression tests and their required fixtures remain permanent; none are
    removed merely to reduce repository size.
 9. Known limitations, deferred capabilities and unresolved defects stay

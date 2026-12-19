@@ -8,44 +8,58 @@ BASE = json.loads((ROOT / "custom-sampling.json").read_text(encoding="utf-8"))
 CONFIG = next(node for node in BASE["nodes"] if node["type"] == "LLMVideoConfig")
 FIELDS = (
     ("mode", "COMBO", "auto"),
-    ("sampling", "COMBO", "smart_adaptive"),
+    ("sampling", "COMBO", "fixed_fps"),
+    ("sampling_unit", "COMBO", "fps"),
     ("sample_fps", "FLOAT", 2.0),
     ("interval_seconds", "FLOAT", 5.0),
     ("target_frames", "INT", 128),
-    ("minimum_fps", "FLOAT", 0.1),
-    ("maximum_fps", "FLOAT", 2.0),
-    ("scene_sensitivity", "FLOAT", 0.5),
-    ("motion_sensitivity", "FLOAT", 0.5),
-    ("remove_duplicates", "BOOLEAN", True),
+    ("remove_duplicates", "BOOLEAN", False),
     ("context_overflow", "COMBO", "reduce_frames"),
     ("max_resolution", "INT", 768),
     ("min_resolution", "INT", 256),
     ("start_time", "FLOAT", 0.0),
     ("end_time", "FLOAT", -1.0),
     ("frame_timestamps", "BOOLEAN", True),
+    ("calibrate_frame_tokens", "BOOLEAN", False),
 )
 SCENARIOS = {
-    "smart-adaptive": ("smart_adaptive", "reduce_frames"),
     "all-frames": ("all_frames", "error"),
-    "sparse-interval": ("fixed_interval", "reduce_frames"),
+    "sparse-interval": ("fixed_fps", "reduce_frames"),
     "fixed-fps": ("fixed_fps", "error"),
     "uniform-count": ("uniform_count", "reduce_frames"),
-    "scene-detection": ("scene_detection", "reduce_frames"),
-    "motion-adaptive": ("adaptive_motion", "reduce_frames"),
     "resolution-reduction": ("all_frames", "reduce_resolution"),
-    "balanced-overflow": ("smart_adaptive", "balanced"),
+    "balanced-overflow": ("fixed_fps", "balanced"),
 }
 
 
 def main():
     OUTPUT.mkdir(exist_ok=True)
+    # Regenerate maintained examples, not user workflows or runtime migrations.
+    for path in sorted(ROOT.glob("*.json")):
+        graph = json.loads(path.read_text(encoding="utf-8"))
+        for node in graph["nodes"]:
+            if node["type"] != "LLMVideoConfig":
+                continue
+            old = node.get("widgets_values_named", {})
+            values = {name: old.get(name, default) for name, _, default in FIELDS}
+            values.update(sampling="fixed_fps", sampling_unit="fps", remove_duplicates=False)
+            node["inputs"] = [
+                {"localized_name": name, "name": name, "type": kind,
+                 "widget": {"name": name}, "link": None}
+                for name, kind, _ in FIELDS
+            ]
+            node["widgets_values_named"] = values
+            node["widgets_values"] = [values[name] for name, _, _ in FIELDS]
+            node.get("properties", {}).pop("llmclient_video_duplicates", None)
+        path.write_text(json.dumps(graph, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     for filename, (sampling, overflow) in SCENARIOS.items():
         graph = json.loads(json.dumps(BASE))
         node = next(n for n in graph["nodes"] if n["type"] == "LLMVideoConfig")
         values = {name: default for name, _, default in FIELDS}
         values.update(sampling=sampling, context_overflow=overflow,
                       max_resolution=0 if filename == "all-frames" else 768,
-                      remove_duplicates=sampling in ("scene_detection", "adaptive_motion", "smart_adaptive"))
+                       sampling_unit="interval_seconds" if filename == "sparse-interval" else "fps",
+                       remove_duplicates=False)
         node["inputs"] = [
             {"localized_name": name, "name": name, "type": kind,
              "widget": {"name": name}, "link": None}
