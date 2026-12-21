@@ -34,7 +34,7 @@ DEFAULT_AGENT_CONFIG = {
 
 async def run(model, prompt, agent_config, model_config, reasoning_effort,
                    seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
-                   session_output=False, video=None):
+                   session_output=False, video=None, video_reuse=None):
     cfg = dict(DEFAULT_AGENT_CONFIG)
     if agent_config:
         cfg.update(agent_config)
@@ -144,6 +144,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                       else entry.get("context_checkpoint"))
     projected_history = context.checkpoint_view(prepared_run.history_view, checkpoint)
     messages.append({"role": "user", "content": content})
+    current_user = messages[-1]
 
     sampling = prepared_run.sampling
     mandatory = messages[:1] + messages[current_turn_start:]
@@ -268,6 +269,9 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                 preflight_react()
                 react_preflight_done = True
             prepared = await ordinary_prepare(full_messages, tools) if ordinary_prepare else full_messages
+            if video_reuse:
+                video_reuse.apply(prepared, current_user)
+                preparation.validate_reused_video_limit(model, prepared)
             preparation.validate_projected_images(model, vision, prepared)
             return prepared
 
@@ -279,6 +283,9 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                     prepared = context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
                 else:
                     prepared = await ordinary_prepare(full_messages, tools, force=True)
+                if video_reuse:
+                    video_reuse.apply(prepared, current_user)
+                    preparation.validate_reused_video_limit(model, prepared)
                 preparation.validate_projected_images(model, vision, prepared)
                 return prepared
             options["recover_messages"] = recover_messages

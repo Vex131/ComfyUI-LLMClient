@@ -18,7 +18,8 @@ from . import preparation
 async def run(model, system_prompt, prompt, image, model_config, vision,
                    reasoning_effort, seed, entry, context_management=None, run_stats=None,
                    workflow_context="disabled", target_model="", files=None, schema=None,
-                   json_enforcement="auto", json_retries=1, hidden=None, session_output=False, video=None):
+                   json_enforcement="auto", json_retries=1, hidden=None, session_output=False, video=None,
+                   video_reuse=None):
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
                                            entry, run_stats, hidden, workflow_context, direct=True, video=video)
@@ -134,6 +135,9 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
             messages[-1] = {"role": "user", "content": content}
             payload["messages"][-1] = messages[-1]
         async def validate_payload():
+            if video_reuse:
+                video_reuse.apply(payload["messages"], messages[-1])
+                preparation.validate_reused_video_limit(model, payload["messages"])
             execution_events.stage("counting")
             preparation.validate_projected_images(model, vision, payload["messages"])
             count = await client.count_chat(session, base_url, api_key, payload)
@@ -211,6 +215,8 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                     execution_events.stage("repairing", repair_attempt=attempt + 1, repair_limit=json_retries)
                     text, reasoning = await generate()
     comfy.model_management.throw_exception_if_processing_interrupted()
+    if video_reuse:
+        content = messages[-1]["content"]
     execution_events.stage("finalizing")
     if entry is not None:
         if session_output:
