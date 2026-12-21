@@ -14,10 +14,10 @@ class ComfyFreeModels(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 io.MatchType.Input("anything", template=data_type,
-                                   tooltip="Data to pass through after releasing ComfyUI models."),
+                                   tooltip="Connect any upstream result to run cleanup after it finishes. The same data is passed through unchanged; this node manages local ComfyUI models, not remote LLM servers."),
                 io.Combo.Input("mode", options=["free_vram", "free_vram_and_ram"],
                                default="free_vram",
-                               tooltip="RAM cleanup collects unused objects; active workflow references can keep model weights in RAM."),
+                               tooltip="free_vram unloads ComfyUI models from graphics memory. free_vram_and_ram also collects unused objects to free system memory. Active workflow references may keep model weights in RAM."),
             ],
             outputs=[
                 io.MatchType.Output(template=data_type, display_name="anything",

@@ -62,8 +62,11 @@ test("API key manager handles providers, storage status and optional search", as
         comfyClass: "LLMProvider", widgets,
         addWidget: (type, name, value, callback) => { const widget = { name, value, callback }; widgets.push(widget); return widget; },
     });
+    assert.match(widgets.find(w => w.name === "test_connection").tooltip, /available models/);
+    assert.match(widgets.find(w => w.name === "api_keys").tooltip, /server.*not in workflows/);
     widgets.find((widget) => widget.name === "api_keys").callback();
     const dialog = document.body.children[0];
+    assert.match(dialog.children[1].title, /Close/);
     dialog.listeners.click({ target: dialog, clientX: 50, clientY: 50 });
     assert.notEqual(dialog.closed, true);
     dialog.listeners.click({ target: dialog, clientX: 5, clientY: 50 });
@@ -76,6 +79,9 @@ test("API key manager handles providers, storage status and optional search", as
     const find = (text) => all(root).find((element) => element.textContent === text);
     const inputs = all(root).filter((element) => element.tag === "input");
     await new Promise(setImmediate);
+    for (const control of all(root).filter(element => ["input", "button", "summary"].includes(element.tag)))
+        assert.ok(control.title?.length > 20, control.textContent || control.attributes["aria-label"]);
+    assert.match(inputs[2].title, /server.*not in the workflow/);
     assert.ok(find("API key storage: encrypted Windows file"));
     assert.ok(find("Preferred storage unavailable: win-credential-manager: CredWriteW failed: 1312") === undefined);
     assert.ok(all(root).some((element) => element.textContent.includes("CredWriteW failed")));
@@ -87,6 +93,8 @@ test("API key manager handles providers, storage status and optional search", as
     await find("Save provider API key").onclick();
     assert.equal(inputs[2].value, "");
     assert.ok(find("First provider"));
+    assert.match(find("Replace").title, /replacement key/);
+    assert.match(find("Remove").title, /server/);
     assert.equal(find("API key saved"), undefined);
     inputs[0].value = "";
     inputs[1].value = "https://two.example/v1";

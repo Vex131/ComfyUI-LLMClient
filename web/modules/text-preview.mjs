@@ -35,9 +35,12 @@ export function register(context) {
                 "background:var(--comfy-input-bg,#222);color:var(--input-text,#ddd);border:1px solid var(--border-color,#555);";
             textarea.spellcheck = false;
             textarea.readOnly = true;
+            textarea.title = "Read-only preview of the latest delivered text. Large text may be shortened in this display.";
             textarea.setAttribute("aria-label", "Text preview");
             copy.textContent = "Copy";
             clear.textContent = "Clear";
+            copy.title = "Copy all available delivered text, including text not shown in the shortened display.";
+            clear.title = "Clear this preview only; it does not change the source text.";
             copy.type = clear.type = "button";
             copy.style.cssText = clear.style.cssText = "padding:1px 6px;margin:0;font-size:10px;line-height:12px;min-height:0;" +
                 "background:var(--comfy-input-bg,#222);color:var(--input-text,#ddd);border:1px solid var(--border-color,#555);border-radius:3px;";

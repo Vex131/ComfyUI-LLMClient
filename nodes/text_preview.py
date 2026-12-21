@@ -39,8 +39,9 @@ class LLMTextPreview(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="LLMTextPreview", display_name="LLM Text Preview",
-            category="LLM Client", inputs=[io.String.Input("text", force_input=True)],
-            outputs=[io.String.Output("text")], is_output_node=True,
+            category="LLM Client", inputs=[io.String.Input("text", force_input=True,
+                                                          tooltip="Text to display in this node for reading or copying. The preview does not send it to an LLM provider.")],
+            outputs=[io.String.Output("text", tooltip="The complete input text, unchanged, even if the visible preview is shortened.")], is_output_node=True,
         )
 
     @classmethod

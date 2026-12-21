@@ -63,9 +63,11 @@ registerFeature({
         const test = node.addWidget("button", "test_connection", "Test Connection", () =>
             testConnection(node, test, "Test Connection")
         );
-        node.addWidget("button", "api_keys", "Manage API Keys", () =>
+        test.tooltip = "Check the provider URL and load its available models into the model menu.";
+        const keys = node.addWidget("button", "api_keys", "Manage API Keys", () =>
             openApiKeys(getWidget(node, "base_url")?.value ?? "")
         );
+        keys.tooltip = "Open the API key manager. Keys are stored on the ComfyUI server, not in workflows.";
         for (const name of ["base_url", "model"]) {
             const widget = getWidget(node, name);
             if (!widget) continue;
@@ -151,6 +153,7 @@ function renderApiKeys(baseUrl = "") {
     const storage = element("div", "Checking API key storage...", muted);
     const diagnostics = element("details", "", muted);
     const diagnosticsTitle = element("summary", "Storage details");
+    diagnosticsTitle.title = "Show the server's key storage backend and any fallback reason.";
     const diagnosticsBody = element("div", "", "white-space:pre-wrap;overflow-wrap:anywhere;");
     diagnostics.append(diagnosticsTitle, diagnosticsBody);
     const notices = element("div", "", "font-size:12px;color:#fbbf24;white-space:pre-wrap;");
@@ -161,27 +164,35 @@ function renderApiKeys(baseUrl = "") {
     const providerTitle = element("h3", "Model provider API keys", "margin:0;font-size:16px;");
     const list = element("div", "", "display:flex;flex-direction:column;gap:8px;");
     const nameInput = input("text", "Provider name (optional)", "Provider name (optional)");
+    nameInput.title = "Optional label to help identify this provider in the key manager.";
     nameInput.maxLength = 100;
     const urlInput = input("text", "https://api.example.com/v1", "Provider base URL");
+    urlInput.title = "Base URL used to match this key to a provider node.";
     urlInput.value = baseUrl;
     const providerFields = element("div", "", "display:flex;flex-wrap:wrap;gap:8px;");
     nameInput.style.cssText += "flex:1 1 180px;min-width:0;";
     urlInput.style.cssText += "flex:1 1 180px;min-width:0;";
     providerFields.append(nameInput, urlInput);
     const keyInput = input("password", "Enter provider API key", "Provider API key");
+    keyInput.title = "API key for this provider URL. It is stored on the server, not in the workflow.";
     const save = button("Save provider API key");
+    save.title = "Save or replace the key associated with this provider URL on the server.";
     const formActions = element("div");
     formActions.append(save);
     providers.append(providerTitle, list, providerFields, keyInput, formActions);
 
     const search = element("details", "", "border:1px solid var(--border-color,#444);border-radius:10px;padding:16px;");
     const searchTitle = element("summary", "Web search providers", "cursor:pointer;font-weight:600;font-size:16px;");
+    searchTitle.title = "Configure optional web search providers on the server.";
     const fallbackHelp = element("p", "Web search works without an API key using a fallback provider.", muted);
     const searchHelp = element("p", "Add a Tavily API key to use Tavily for web search.", muted);
     const searchStatus = element("div", "", muted);
     const searchInput = input("password", "Enter Tavily API key", "Tavily API key");
+    searchInput.title = "API key used for Tavily web searches; stored on the server, not in the workflow.";
     const searchSave = button("Save Tavily API key");
     const searchDelete = button("Remove Tavily API key");
+    searchSave.title = "Save or replace the server's Tavily API key.";
+    searchDelete.title = "Remove the server's saved Tavily API key.";
     searchDelete.hidden = true;
     searchStatus.setAttribute("aria-live", "polite");
     const searchActions = element("div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;");
@@ -190,8 +201,11 @@ function renderApiKeys(baseUrl = "") {
     const searxHelp = element("p", "Enter the URL of a SearXNG server with JSON search enabled.", muted);
     const searxStatus = element("div", "", muted);
     const searxInput = input("url", "http://127.0.0.1:8888", "SearXNG server URL");
+    searxInput.title = "URL of a SearXNG server reachable from ComfyUI with JSON search enabled.";
     const searxSave = button("Save SearXNG URL");
     const searxDelete = button("Remove SearXNG URL");
+    searxSave.title = "Save or update the SearXNG server URL used for web search.";
+    searxDelete.title = "Remove the saved SearXNG URL; an environment-configured URL may still apply.";
     searxDelete.hidden = true;
     searxStatus.setAttribute("aria-live", "polite");
     const searxActions = element("div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;");
@@ -243,9 +257,11 @@ function renderApiKeys(baseUrl = "") {
                 identity.append(element("div", entry.base_url, "font-size:13px;overflow-wrap:anywhere;"));
                 const actions = element("div", "", "display:flex;gap:8px;");
                 const replace = button("Replace");
+                replace.title = "Fill the provider fields so you can enter and save a replacement key.";
                 replace.setAttribute("aria-label", "Replace API key for " + entry.base_url);
                 replace.onclick = () => { nameInput.value = entry.name || ""; urlInput.value = entry.base_url; keyInput.focus(); };
                 const remove = button("Remove");
+                remove.title = "Remove the saved API key for this provider URL from the server.";
                 remove.setAttribute("aria-label", "Remove API key for " + entry.base_url);
                 remove.onclick = async () => {
                     error.textContent = "";
@@ -329,6 +345,7 @@ function openApiKeys(baseUrl) {
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Close";
+    close.title = "Close the API key manager.";
     close.style.cssText = "margin:0 20px 20px;padding:7px 14px;border-radius:6px;cursor:pointer;";
     close.onclick = () => dialog.close();
     dialog.append(renderApiKeys(baseUrl), close);

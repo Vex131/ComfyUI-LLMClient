@@ -285,6 +285,7 @@ registerFeature({
             refresh();
             node.setDirtyCanvas(true, true);
         }, { values: [], serialize: false });
+        selector.tooltip = "Choose a saved conversation or start a new session when memory is enabled. Connected sessions may be read-only.";
         const selectorVisibility = { ...captureVisibility(selector), type: "combo", size: () => [0, 20] };
         setVisible(selectorVisibility, !!memory.value);
         selector.serialize = false;
@@ -354,6 +355,7 @@ registerFeature({
             const filter = document.createElement("input");
             filter.type = "search";
             filter.placeholder = "Filter sessions";
+            filter.title = "Filter the saved session list by its displayed date and time.";
             filter.setAttribute("aria-label", "Filter sessions");
             Object.assign(filter.style, { width: "100%", boxSizing: "border-box", marginBottom: "4px",
                                            background: "var(--comfy-input-bg, #222)", color: "inherit" });
@@ -374,6 +376,7 @@ registerFeature({
                 const choose = document.createElement("button");
                 choose.type = "button";
                 choose.textContent = text;
+                choose.title = entry ? "Use this saved conversation session." : "Start a new conversation session.";
                 Object.assign(choose.style, { flex: "1", textAlign: "left", background: "transparent",
                                                color: "inherit", border: "0", cursor: "pointer" });
                 choose.onclick = () => { close(); callback(); };
@@ -382,7 +385,7 @@ registerFeature({
                     const remove = document.createElement("button");
                     remove.type = "button";
                     remove.textContent = "×";
-                    remove.title = "Delete session";
+                    remove.title = "Permanently delete this saved session after confirmation.";
                     remove.setAttribute("aria-label", `Delete session ${text}`);
                     Object.assign(remove.style, { background: "transparent", color: "inherit",
                                                    border: "0", cursor: "pointer", fontSize: "18px" });

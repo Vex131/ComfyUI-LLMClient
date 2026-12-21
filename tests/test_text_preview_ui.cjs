@@ -49,6 +49,9 @@ test("execution replaces, isolates, bounds and never serializes payload", async 
     assert.equal(a.n.previous.llm_text_preview, undefined);
     assert.equal(b.textarea.value, "");
     assert.equal(a.textarea.readOnly, true);
+    assert.match(a.textarea.title, /Read-only.*shortened/);
+    assert.match(a.copy.title, /all available.*not shown/);
+    assert.match(a.clear.title, /preview only.*source/);
     assert.deepEqual(a.n.size, [300, 200]);
     assert.ok(Buffer.byteLength(a.textarea.value) <= 65536);
     assert.match(a.counts.textContent, /display truncated/);

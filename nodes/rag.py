@@ -16,9 +16,10 @@ class LoadDocuments(io.ComfyNode):
             display_name="Load Files",
             category="LLM Client",
             inputs=[
-                io.String.Input("file_path", default="", optional=True, tooltip="File or folder on the ComfyUI server; use upload buttons for local files. Generate sends full extracted text and source IDs to the provider unless configured for RAG, which sends retrieved passages and source IDs."),
+                io.String.Input("file_path", default="", optional=True,
+                                tooltip="Path to a file or folder on the ComfyUI server. Use the upload buttons for files on your own computer. Generate sends extracted text and source IDs to the provider; Agent Config with RAG sends searched passages instead."),
             ],
-            outputs=[LLMDocumentsType.Output("files", tooltip="Connect to LLM Generate.")],
+            outputs=[LLMDocumentsType.Output("files", tooltip="Connect to Generate's files input to read these documents directly or search them with an attached RAG configuration.")],
         )
 
     @classmethod
@@ -37,7 +38,7 @@ class LLMRagConfig(io.ComfyNode):
     def define_schema(cls):
         options = [io.DynamicCombo.Option(rag.DIRECT_MODEL, [
             io.String.Input("embedding_model_path", default="",
-                            tooltip="Directory containing a local Sentence Transformers model."),
+                            tooltip="Folder on the ComfyUI server containing an existing Sentence Transformers embedding model. Used when the custom/local model option is selected; this is not the generation model."),
         ])]
         options.extend(io.DynamicCombo.Option(name, []) for name in rag.model_options()
                        if name != rag.DIRECT_MODEL)
@@ -47,11 +48,11 @@ class LLMRagConfig(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 io.DynamicCombo.Input("embedding_model", options=options,
-                                      tooltip="Preset sizes are approximate download sizes."),
+                                      tooltip="Local model used to turn document passages and search queries into embeddings for matching. Choose a preset and use the download button if needed, or supply a local model folder. Listed sizes are approximate download sizes."),
                 io.Int.Input("top_k", default=5, min=1, max=20,
-                             tooltip="Maximum document passages returned for each search."),
+                             tooltip="Maximum matching document passages returned for each search, not the number of files. Higher values give the agent more context but send more text to the generation provider."),
                 io.Combo.Input("device", options=["GPU", "CPU"], default="GPU",
-                               tooltip="Device used to compute document and query embeddings."),
+                               tooltip="Where the local embedding model runs: GPU uses graphics memory and CPU uses system memory. This setting does not change where your generation model runs."),
             ],
             outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config to search files. Retrieved passages and source IDs are sent to the generation provider.")],
         )

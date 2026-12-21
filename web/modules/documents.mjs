@@ -70,6 +70,9 @@ registerFeature({
             node.addWidget("button", "upload_document", "Choose file to upload", () => input.click()),
             node.addWidget("button", "upload_folder", "Choose folder to upload", () => folderInput.click()),
         ]) {
+            button.tooltip = button.name === "upload_document"
+                ? "Choose supported files to upload to the ComfyUI server and set the document path. Up to 500 files, 20 MB each."
+                : "Choose a folder of supported files to upload to the ComfyUI server and set the document path. Up to 500 files, 20 MB each.";
             button.serialize = false;
             (button.options ||= {}).serialize = false;
         }
@@ -142,6 +145,7 @@ registerFeature({
                 node.setDirtyCanvas(true, true);
             }
         });
+        button.tooltip = "Download the selected preset embedding model to the ComfyUI server's models/llm_embeddings folder.";
     },
 });
 

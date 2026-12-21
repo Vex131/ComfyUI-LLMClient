@@ -50,9 +50,9 @@ class CurrentSettingsTests(unittest.TestCase):
             self.assertEqual(registration.default, "dynamic")
             self.assertTrue(registration.optional)
             self.assertTrue(registration.advanced)
-            self.assertIn("Current execution permissions are enforced separately", registration.tooltip)
-            self.assertIn("additional model calls", registration.tooltip)
-            self.assertIn("No guaranteed KV reuse", registration.tooltip)
+            self.assertIn("disabled tools still cannot run", registration.tooltip)
+            self.assertIn("possibly adding model calls", registration.tooltip)
+            self.assertIn("No mode guarantees provider cache reuse", registration.tooltip)
             self.assertEqual(node.execute()[0]["tool_registration"], "dynamic")
             config = node.execute()[0]
             self.assertFalse({"json_hint", "schema_enforcement", "schema_retries"} & config.keys())

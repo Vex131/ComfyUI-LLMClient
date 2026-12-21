@@ -42,8 +42,9 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(fields[name + "_input"].optional)
         self.assertTrue(fields["session"].force_input)
         self.assertTrue(fields["session"].optional)
-        self.assertEqual(fields["session"].tooltip,
-                         "Inherit conversation history and session identity from another LLM Generate node.")
+        self.assertIn("session output to continue its conversation", fields["session"].tooltip)
+        self.assertIn("including prior media", fields["session"].tooltip)
+        self.assertIn("Memory controls whether this turn is also saved", fields["session"].tooltip)
         self.assertFalse({"max_context", "max_tokens"} & config)
         management = {f.name for f in self.nodes["context"].LLMContextManagement.define_schema().inputs}
         self.assertEqual(management, {"max_context", "auto_compaction", "buffer",

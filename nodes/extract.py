@@ -24,17 +24,13 @@ class LLMPatternExtract(io.ComfyNode):
                     "mode",
                     options=["json", "regex"],
                     default="json",
-                    tooltip="json: key paths into a JSON object output. regex: one match per pattern.",
+                    tooltip="How to find values: json reads fields from a JSON object using paths such as sampler.name; regex finds the first match for each regular expression. Outputs are text in both modes.",
                 ),
                 io.String.Input(
                     "patterns",
                     multiline=True,
                     default="positive_prompt =\nnegative_prompt =",
-                    tooltip="One 'label = pattern' per line; socket labels update as you type. "
-                            "json mode: pattern = key path (empty = label; use dots for nesting, e.g. "
-                            "sampler.name). regex mode: pattern = regex; named group (?P<value>...) or "
-                            "group 1 is extracted; prefix (?s) for multiline matches. Lines starting with "
-                            "# are ignored.",
+                    tooltip="One output per line, written as label = pattern; for example, name = sampler.name in json mode. An empty JSON path uses the label as the key. In regex mode, extracts the named value group, otherwise group 1 or the full match; add (?s) to match across lines. Up to 12 outputs; lines starting with # are comments.",
                 ),
                 io.Combo.Input(
                     "on_missing",
@@ -45,7 +41,7 @@ class LLMPatternExtract(io.ComfyNode):
                             "nodes if any configured value is missing or empty.",
                 ),
             ],
-            outputs=[io.String.Output("field_{}".format(i + 1), tooltip="Extracted value for pattern {}.".format(i + 1))
+            outputs=[io.String.Output("field_{}".format(i + 1), tooltip="Text extracted by configured pattern {}. Blank lines and comments do not count; the socket label follows the pattern's label.".format(i + 1))
                      for i in range(MAX_FIELDS)],
         )
 
@@ -92,23 +88,17 @@ class LLMTypedPatternExtract(io.ComfyNode):
                 io.String.Input(
                     "patterns", multiline=True,
                     default="text : STRING = text\ncount : INT = count\nvalue : FLOAT = value\nflag : BOOLEAN = flag",
-                    tooltip="Declare only needed fields: 'label : TYPE = path', up to three per type. "
-                            "Slots 0-3 remain STRING, INT, FLOAT, BOOLEAN; slots 4-7 and 8-11 repeat those types. "
-                            "Each type's declarations fill its slots in line order. Unconfigured outputs block connected branches. "
-                            "JSON paths use dots and array indexes, e.g. generation.items[0].name; empty path uses label. "
-                            "Complete JSON object only; input <= 1048576 UTF-8 bytes, patterns <= 8192 bytes. "
-                            "Missing, null and wrong types fail. INT accepts exactly integral JSON numbers "
-                            "within +/-9007199254740991; FLOAT must be finite.",
+                    tooltip="Declare each output as label : TYPE = JSON path; for example, count : INT = result.count. Types are STRING, INT, FLOAT and BOOLEAN, with up to three outputs per type, filled in declaration order. Paths support dots and array indexes; an empty path uses the label. Values must exist, be non-null and match the declared type. Unconfigured outputs block their connected branches.",
                 ),
             ],
             outputs=[
-                io.String.Output("string", tooltip="STRING declaration value."),
-                io.Int.Output("int", tooltip="INT declaration value."),
-                io.Float.Output("float", tooltip="FLOAT declaration value."),
-                io.Boolean.Output("boolean", tooltip="BOOLEAN declaration value."),
+                io.String.Output("string", tooltip="Value from the first STRING declaration, as text. Blocks its connected branch if not configured."),
+                io.Int.Output("int", tooltip="Value from the first INT declaration, as a whole number. Blocks its connected branch if not configured."),
+                io.Float.Output("float", tooltip="Value from the first FLOAT declaration, as a finite number. Blocks its connected branch if not configured."),
+                io.Boolean.Output("boolean", tooltip="Value from the first BOOLEAN declaration, as true or false. Blocks its connected branch if not configured."),
             ] + [
                 output("{}_{}".format(kind.lower(), slot + 1),
-                       tooltip="{} declaration {} (unconfigured: blocks downstream).".format(kind, slot + 1))
+                       tooltip="Value from {} declaration {}, in declaration order for this type. Blocks its connected branch if not configured.".format(kind, slot + 1))
                 for slot in range(1, extract.TYPED_SLOTS_PER_TYPE)
                 for kind, output in zip(extract.TYPED_TYPES,
                                         (io.String.Output, io.Int.Output, io.Float.Output, io.Boolean.Output))

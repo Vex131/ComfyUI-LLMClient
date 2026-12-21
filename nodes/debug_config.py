@@ -45,18 +45,17 @@ class LLMDebugConfig(io.ComfyNode):
             node_id="LLMDebugConfig", display_name="LLM Debug Config", category="LLM Client",
             inputs=[
                 io.Boolean.Input("console_logs", default=True,
-                                 tooltip="Master switch: OFF disables all optional diagnostics and routine logs."),
+                                  tooltip="Write routine execution messages to the ComfyUI console. OFF also disables the diagnostic switches below, but does not turn off Generate's Live Stats or final stats output."),
                 io.Combo.Input("log_level", options=["INFO", "DEBUG"], default="INFO",
-                               tooltip="Execution-local verbosity; DEBUG progress is rate limited."),
+                               tooltip="Amount of console detail for this execution: INFO shows normal lifecycle messages; DEBUG adds more progress detail with rate limiting. Used only when console_logs is ON."),
                 io.Boolean.Input("request_diagnostics", default=False,
-                                 tooltip="Log bounded request metadata, never request bodies."),
+                                  tooltip="Log a limited summary of request settings and retry information for troubleshooting. Does not log request bodies. Requires console_logs to be ON."),
                 io.Boolean.Input("cache_diagnostics", default=False,
-                                 tooltip="Explain structural compatibility and provider-reported cache measurements."),
+                                  tooltip="Log why conversation reuse is structurally compatible and show available provider cache measurements. Compatibility does not prove a cache hit. Requires console_logs to be ON."),
                 io.Boolean.Input("performance_profiling", default=False,
-                                 tooltip="Collect bounded client timing aggregates; adds measurement overhead."),
+                                  tooltip="Measure time spent in client preparation and processing steps and print a summary. Adds some measurement overhead; requires console_logs to be ON."),
                 io.Boolean.Input("effective_prompt_trace", default=False,
-                                 tooltip="Sensitive: logs outbound system instructions locally, with redaction. "
-                                         "Enable deliberately; console logs must be ON."),
+                                  tooltip="Sensitive: print the system instructions actually sent to the provider in the local console, with limited redaction and truncation. Can expose confidential instructions; enable deliberately. Requires console_logs to be ON."),
                 io.Float.Input("live_stats_interval", default=DEFAULT_LIVE_STATS_INTERVAL,
                                min=MIN_LIVE_STATS_INTERVAL, max=MAX_LIVE_STATS_INTERVAL, step=0.1,
                                optional=True,
@@ -65,7 +64,8 @@ class LLMDebugConfig(io.ComfyNode):
                                        "overhead. Important execution state changes update immediately. "
                                        "Applies only when Live stats is enabled on Generate."),
             ],
-            outputs=[LLMDebugConfigType.Output("debug")],
+            outputs=[LLMDebugConfigType.Output("debug",
+                                               tooltip="Connect to LLM Generate to apply these console diagnostics and live-update settings.")],
         )
 
     @classmethod

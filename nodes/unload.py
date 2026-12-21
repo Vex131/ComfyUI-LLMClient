@@ -20,7 +20,7 @@ class LLMUnload(io.ComfyNode):
                     "mode",
                     options=["release_all", "offload_vram_to_ram"],
                     default="release_all",
-                    tooltip="Release model resources; VRAM-to-RAM offload is vLLM only.",
+                    tooltip="release_all asks the LLM server to release model resources. offload_vram_to_ram keeps weights in system memory where supported by vLLM. Available operations depend on the connected server; this does not unload ComfyUI diffusion models.",
                 ),
                 io.String.Input("text", force_input=True, optional=True,
                                 tooltip="Optional text to pass through after the unload operation."),

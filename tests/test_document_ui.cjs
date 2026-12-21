@@ -92,6 +92,8 @@ test("folder upload and advertised reasoning controls", async () => {
     }
     const loader = makeNode("LLMLoadDocuments", [{ name: "file_path", value: "" }]);
     extensions.find(e => e.name === "LLMClient.LoadDocuments").nodeCreated(loader);
+    assert.match(loader.widgets.find(w => w.name === "upload_document").tooltip, /server.*500 files/);
+    assert.match(loader.widgets.find(w => w.name === "upload_folder").tooltip, /folder.*server/);
     loader.widgets.find(w => w.name === "upload_folder").callback();
     assert.equal(pickers[1].webkitdirectory, true);
     assert.equal(pickers[1].clicked, true);
@@ -130,6 +132,7 @@ test("installed preset status refreshes the current menu entry", async () => {
         },
     };
     extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
+    assert.match(node.widgets.find(w => w.name === "download_embedding").tooltip, /server.*llm_embeddings/);
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(model.value, newValue);
 });
@@ -262,6 +265,7 @@ test("sessions are generated per node and the menu hides when memory is off", as
     assert.match(first.widgets[1].value, /^[0-9a-f]{32}:[0-9a-f]{32}$/);
     assert.equal(requests.at(-1).body.kind, "generate");
     const menu = first.widgets.find(w => w.name === "session_menu");
+    assert.match(menu.tooltip, /saved conversation.*read-only/);
     const spacer = first.widgets.find(w => w.name === "session_layout_space");
     assert.equal(menu.type, "combo");
     assert.equal(menu.computeSize()[1], 20);
@@ -462,6 +466,10 @@ test("session menu confirms deletion and replaces only the active session", asyn
     await pointer.onClick();
     let menu = document.body.children[0];
     assert.equal(menu.children[0].placeholder, "Filter sessions");
+    assert.match(menu.children[0].title, /Filter/);
+    assert.match(menu.children[1].children[0].title, /new conversation/);
+    assert.match(menu.children[2].children[0].title, /saved conversation/);
+    assert.match(menu.children[2].children[1].title, /Permanently delete/);
     assert.equal(menu.children[1].children[0].textContent, "New Session");
     assert.equal(menu.children[2].children[0].textContent, "2023-11-14T22:13:20.000Z");
     menu.children[0].value = "22:13:19";
