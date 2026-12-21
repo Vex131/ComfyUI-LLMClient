@@ -99,22 +99,45 @@ and serialization. See the implementation report for measured coverage and limit
 
 ## Stages
 
-Actual work can report preparation, image processing, document preparation,
-context counting, context compaction, provider waiting, reasoning generation,
-response generation, native tool-call generation, authorized tool execution,
-document retrieval, finalization, JSON validation and bounded JSON repair.
+Visible states follow actual work, not inferred provider progress:
+
+| State | Display | Evidence/boundary |
+| --- | --- | --- |
+| `preparing` | Preparing request | Local construction, discovery, accounting checks and continuation hashing |
+| `loading_session` | Opening session | Acquiring and loading selected persistent memory |
+| `saving_session` | Saving session | Writing the successful turn to persistent memory |
+| `images` / `video` / `documents` | Processing images / Preparing video / Preparing documents | Actual attachment preparation |
+| `compacting` | Compacting context | Preparing an eligible history-summary request |
+| `waiting` | Waiting for provider | Outbound dispatch boundary, before provider progress or generated content |
+| `prefill` | Processing input | Valid provider progress proving input processing |
+| `reasoning` / `response` / `tool_call` | Generating reasoning / Generating response / Generating tool call | Actual nonempty streamed fragments |
+| `tool` / `retrieving` | Running registered tool / Retrieving documents | Authorized handler execution |
+| `finalizing` | Finalizing response | Final-answer request preparation or local result finalization |
+| `validating` / `repairing` | Validating JSON / Repairing JSON | Local schema validation or a bounded repair attempt |
+| `completed` / `cancelled` / `failed` | Completed / Cancelled / Execution failed | Terminal outcome; no later transition is accepted |
+
 Agent execution also displays the iteration/limit. Generation request numbers
 remain internal event metadata, not canvas labels. Only registered tool names
 are exposed, never arguments or results.
 Fast operations can finish before their intermediate status is rendered.
 
-“Waiting / reading prompt” starts at each generation request, before generated
-content. Queueing, model loading, network latency and prefill cannot generally
+“Waiting for provider” starts at the outbound dispatch boundary, after local
+request construction and continuation hashing. Queueing, model loading, network latency and prefill cannot generally
 be distinguished. HTTP headers, keepalives and role-only chunks do not prove
-prefill or generation. “Reading prompt” is reserved for reliable provider-confirmed
+prefill or generation. “Processing input” is reserved for reliable provider-confirmed
 live prefill; compatibility with an OpenAI API alone does not establish it.
-Preparation and context counting remain separate stages. Actual reasoning,
+Internal counting checks remain preparation work, not a visible “Counting context”
+phase. Older `counting` and `waiting_prompt` events map to the corresponding
+preparation/waiting labels. Actual reasoning,
 response or tool-function content starts generation immediately.
+
+The reporter accepts only known states and phase-appropriate metadata. Tool names,
+video progress and repair fields are cleared when no longer applicable; internal
+video-budget summaries are not live-event fields. Request input/context fields
+are populated only by equivalent native counts or provider measurements, never
+by heuristic request estimates. With only input measured, estimated generated
+suffixes do not turn into context occupancy. A retained measurement from an older
+request is explicitly labeled last known.
 
 This applies to every agent request, including requests after tools, compaction,
 native finalization and JSON repair. Request purpose and iteration remain event
@@ -128,7 +151,12 @@ monitoring connections are used.
   all requests, and is interpolated locally while running.
 - **Input tokens** during prompt reading belong to the current request, not
   cumulative execution output. Existing native counts or provider prompt usage
-  are reported; existing context estimates carry `≈`. Missing counts show `—`.
+  are reported. Heuristic input/context estimates are neither published in live
+  event count fields nor displayed: missing
+  measurements show `—` with no utilization percentage or filled context bar.
+  When only input is measured, the panel shows that input rather than adding an
+  estimated output suffix. Generated-output and speed estimates keep their
+  existing `≈` markers.
   Total input tokens are not “processed tokens”: prefix caching can reduce
   actual prefill work substantially. No uncached-token count is inferred.
 - **PP speed** is independent of decode speed. Valid provider prompt throughput
@@ -476,9 +504,15 @@ Current prepared media append short blocks after the unchanged execution
 statistics: **Images**, grouped **Resolution**, **Payload**; and separately
 **Video Frames**, **Sampling**, grouped **Resolution**, **Payload**. The video
 summary names the method (including V2 methods), reports observed effective
-frames/second, and where available reports budget reduction, removed duplicate
-selections, estimated visual tokens, video token budget, and overflow
-adjustments. These are preparation summaries, not provider usage or proof of
+frames/second, and where available reports removed duplicate selections and
+overflow adjustments. Visual-token estimates and video-token budgets are not
+displayed. The submitted frame count appears once; source/analyzed/selected
+counts appear only when they add a distinct count. Identical source/effective
+rates and single-resolution frame totals are not repeated. Calibration displays
+`calibrated`, `saved`, `provider count`, or `unverified`; probe counts appear only
+when probes actually ran. Enabling calibration authorizes probes but does not
+bypass the provider-usage qualification required to interpret their results.
+These are preparation summaries, not provider usage or proof of
 acceptance; content-aware methods are frame-selection heuristics, not semantic
 scene recognition. Requested targets are not guarantees of transmitted frames.
 Identical transformations are counted once; unchanged sizes omit an arrow.

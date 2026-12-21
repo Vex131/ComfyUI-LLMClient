@@ -67,7 +67,7 @@ calibrated estimate, then generic estimation. A counter's name or an identified
 provider alone does not establish visual expansion. Useful text-only counting
 remains separate from complete multimodal accounting.
 
-**Calibrate Frame Tokens** on Video Config defaults OFF. OFF never issues
+`calibrate_frame_tokens` on Video Config defaults OFF. OFF never issues
 calibration inference requests, but retains verified native counting and compatible
 saved estimates. ON authorizes a fixed small probe budget while preparing an actual
 new VIDEO, before final context reduction. It is not a sampling mode, does not
@@ -194,7 +194,11 @@ conservative fallback. A trustworthy equivalent complete prepared multimodal
 count takes precedence over generic visual estimation, without that generic
 uncertainty reserve becoming an independent hard rejection. Text-only counting
 cannot establish authoritative visual usage. Unsupported complete-request shapes
-retain fallback safeguards. Eligible history can be compacted before decoding
+use token-budget enforcement only with compatible `calibrate_frame_tokens`
+results (including saved profiles). Generic estimates and passive visual
+observations remain advisory: they cannot reject video or reduce its frame count
+or resolution, even when the estimated baseline leaves no allowance.
+Eligible history can be compacted before decoding
 when management is enabled. Preparation runs in an async worker; bounded
 policy-permitted re-preparation may be needed after count overflow or fallback.
 Final transformed requests are revalidated before dispatch. Completed Agent tool
@@ -212,7 +216,7 @@ headroom allowance (or a larger configured management margin), explicitly
 distinct from a known output reservation. Later exactly counted Agent tool-result
 or repair requests retain the same unknown-output headroom before dispatch.
 
-Outside the explicit conservative V2 media-planning safeguard, an approximate
+Outside video planning backed by compatible `calibrate_frame_tokens` results, an approximate
 count—whether fully estimated or measured-prefix-plus-estimated suffix—must never
 prevent generation. This applies when Context Management is
 disconnected, disabled or enabled; to mandatory attachments, transformed Agent

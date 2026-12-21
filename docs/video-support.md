@@ -59,11 +59,19 @@ not fresh qualification of changed code.
 | `target_frames` | 128 | Positive requested count, active only with Uniform Count |
 | `remove_duplicates` | false | Optional visual near-duplicate removal; unavailable for All Frames |
 | `context_overflow` | `reduce_frames` | Error, Reduce Frames, Reduce Resolution or Balanced |
-| `max_resolution` | 768 | Maximum longest transmitted edge; 0 preserves original dimensions; never upscales |
-| `min_resolution` | 256 | Minimum automatic longest edge; visible only for spatial reduction policies |
+| `max_megapixels` | 0.5 | Maximum pixel area per transmitted frame, in millions of pixels; 0 preserves original dimensions; never upscales |
+| `min_megapixels` | 0.05 | Minimum automatic area limit; visible only for spatial reduction policies; naturally smaller frames are not upscaled |
 | `start_time` / `end_time` | 0 / -1 | Inclusive start and exclusive end in logical seconds; -1 means source end |
 | `frame_timestamps` | true | Includes timestamp text; internal timing remains when disabled |
-| `calibrate_frame_tokens` | false | **Calibrate Frame Tokens** authorizes a small number of isolated sample-frame requests; may consume inference time or API credits. Reuses compatible saved results. |
+| `calibrate_frame_tokens` | false | Calibrates token budgeting using frames from the connected video. Sends separate sample requests when needed; reuses compatible saved results. No video input means no calibration requests. Requests may consume inference time or API credits. |
+
+Megapixels mean pixel **area per frame**, not height, longest edge, or total
+pixels across the video. Both Image and Video Config use the same area fit,
+preserving aspect ratio and rounding dimensions down within the limit, without
+upscaling, padding or a multiple-of-32 requirement. A 1440 × 600 frame becomes
+1095 × 456 at 0.5 MP and remains unchanged at 1 MP. Megapixels do not specify an
+exact token budget. Positive limits must allow at least one pixel (0.000001 MP).
+Recreate old pixel-based config nodes; there is no compatibility sizing mode.
 
 Visual duplicate removal is off because similar frames can contain important slow
 movement. Optional removal protects beginning and ending observations but can
@@ -96,10 +104,19 @@ Authoritative equivalent complete multimodal request counts take precedence.
 Images and video share visual estimation and compatible saved calibration.
 Text-only counters are not exact
 visual accounting. Without stronger evidence, the generic allowance remains
-256 base tokens plus 256 per 512-pixel tile at transmitted dimensions. No universal
-261-token-per-frame formula is used. No model-family substring establishes an
+256 base tokens plus 256 per 512-pixel tile at transmitted dimensions.
+Generic estimates are advisory only: they cannot reject a video or reduce its
+frame count or resolution. Only compatible results from `calibrate_frame_tokens`
+(including saved results) may enforce estimated token budgets. Failed or
+unavailable calibration leaves estimates advisory. Confirmed provider-native
+complete request counts and provider frame/host byte limits remain enforced.
+Live input/context statistics show only provider counts or measurements, not
+heuristic visual estimates. The final video block omits visual-token estimates
+and token budgets, suppresses repeated frame counts and rates, and reports
+unavailable calibration simply as `unverified` without a zero-probe suffix.
+No universal 261-token-per-frame formula is used. No model-family substring establishes an
 exact vision tokenizer. Calibration is conservative, dimension- and
-identity-specific, and remains an estimate. **Calibrate Frame Tokens** defaults OFF
+identity-specific, and remains an estimate. `calibrate_frame_tokens` defaults OFF
 and authorizes extra inference only for actual newly prepared VIDEO. OFF sends no
 probes; verified native counting and saved compatible estimates remain available.
 ON prefers complete native counts, then saved evidence, then bounded isolated
@@ -143,7 +160,8 @@ Provider constraints, host memory limits and context capacity remain separate.
 
 No policy silently truncates the end of the selected segment or bypasses genuine
 provider/resource limits. Naturally sparse requests are not expanded to fill
-context. Generic estimates can still underutilize context on unfamiliar models.
+context. Uncalibrated requests may still exceed the provider's actual context;
+the provider can reject them.
 Neither calibration nor native counting guarantees a particular utilization.
 
 ## Resources, sources and sessions
@@ -171,6 +189,17 @@ instructions without re-encoding or reading the source video again. Persistent
 sessions use lossless content-addressed sidecars; they are unencrypted under
 `ComfyUI/user/llmclient/sessions`. Signed runtime session outputs do not survive a
 ComfyUI restart; saved sessions remain available through the selector.
+
+With memory enabled and no connected session input, Generate can reuse an
+unchanged connected tensor video already represented in the selected session.
+The new user turn is text-only while those frames remain in the projected
+request. If compaction removes them, their canonical parts are attached to the
+current turn instead. Reuse is process-local and bounded, and currently requires
+the same live CPU-contiguous component video and unchanged
+active video settings. Its tensor bytes are checked for changes; this adds a
+full tensor read. File, composed, GPU, noncontiguous and otherwise unverifiable
+sources are prepared again. Explicit session inputs and memory-off calls always
+retain their normal attachment behavior.
 
 ## Qualification
 

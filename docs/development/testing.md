@@ -82,11 +82,19 @@ and are deliberately not template-browser entries.
 | Credential-store selection and masked handling | `tests/test_credstore.py` |
 | Workflow/API/node serialized compatibility | `tests/test_file_host_compat.py`, `tests/test_workflow_frontend.py`, `tests/test_file_examples.py` |
 | Restricted JSON Schema parsing, local validation and native format selection | `tests/test_structured_output.py`, installed HTTP feature fixture |
-| Image Config schema/defaults, free numeric longest-edge cap, lossless PNG/alpha, batch labels, video/inheritance isolation and frontend persistence | `tests/test_image_config.py`, `tests/test_images.py`, `tests/test_image_integration.py`, `tests/test_image_config_ui.cjs` |
+| Image Config schema/defaults, shared megapixel-area sizing, lossless PNG/alpha, batch labels, video/inheritance isolation and frontend persistence | `tests/test_image_config.py`, `tests/test_images.py`, `tests/test_image_integration.py`, `tests/test_image_config_ui.cjs` |
 | Shared visual calibration, trusted usage capability, raw cache reconciliation, dimensional/identity isolation, expiry/concurrency and Direct/Agent completion hooks | `tests/test_visual_calibration.py`, `tests/test_native_count.py`, `tests/test_video_accounting_prefix.py` |
 | Production bounded probes, Strata version/family applicability, inclusive raw usage, persistent reuse and immediate cross-estimator visibility | `tests/test_production_calibration.py`, `tests/test_strata_calibration.py` |
-| Sampled-frame video configuration, sampling, preparation, generation, sessions and export | `tests/test_video_config.py`, `tests/test_video_sampling.py`, `tests/test_video_preparation.py`, `tests/test_video_generation.py`, `tests/test_video_sessions.py`, `tests/test_video_session_continuity.py`, `tests/test_video_review_export.py` |
+| Sampled-frame video configuration, sampling, preparation, generation, sessions, unchanged connected-video reuse and export | `tests/test_video_config.py`, `tests/test_video_sampling.py`, `tests/test_video_preparation.py`, `tests/test_video_generation.py`, `tests/test_video_sessions.py`, `tests/test_memory_video_reuse.py`, `tests/test_video_session_continuity.py`, `tests/test_video_review_export.py` |
 | Execution events, monitoring options and retry diagnostics | `tests/test_execution_events.py`, `tests/test_monitoring_options.py`, `tests/test_retry_diagnostics.py` |
+| Hover explanations for every public node input/output, including nested fields and generated sockets | `tests/test_tooltips.py` |
+
+Keep tooltip text purpose-first and understandable without reading implementation
+details. Explain units, special values, relevant costs and privacy implications
+where needed. Frontend-created controls also need hover descriptions; their UI
+tests cover them separately. Changes to frontend modules require rebuilding
+`web/llmclient.js` with `python tools/build_frontend.py` and checking it with
+`python tools/build_frontend.py --check`.
 
 Use fixtures/mocks for provider usage and genuine overflow response contracts.
 They prove classification/recovery behavior, not a live provider's precise

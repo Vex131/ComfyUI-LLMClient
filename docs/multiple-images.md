@@ -20,16 +20,22 @@ inherited media behavior are unchanged.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `max_resolution` | `-1` | Preserves input dimensions; any positive integer entered freely caps the transmitted longest edge in pixels. Preserves aspect ratio and never upscales; `0` and values below `-1` are rejected. |
+| `max_megapixels` | `0` | Maximum pixel area per transmitted image, in millions of pixels. Zero preserves original dimensions; positive values preserve aspect ratio without upscaling. |
 | `image_labels` | true | Retains labels for multiple explicit images, in original batch order. |
 
 The shared image service always encodes lossless PNG and preserves alpha from
 IMAGE tensors, regardless of source format. It does not add image formats or
 encoding/quality/background/detail controls. Encoding uses the existing
 float-to-uint8 truncation convention and does not mutate the input; only the
-current image is transferred to CPU. A positive size limit uses a single aspect-preserving scale factor,
-rounds each dimension to the nearest pixel (half up, minimum one pixel), and
-uses the shared fixed high-quality downsampling path. Use upstream ComfyUI nodes for cropping, tiling, fit/fill transforms,
+current image is transferred to CPU. Image and Video Config share the same
+megapixel sizing rule: `scale = min(1, sqrt(max_megapixels × 1,000,000 / (width × height)))`.
+Dimensions round down to whole pixels (minimum one), keeping the transmitted
+area within the limit. There is no padding or multiple-of-32 requirement.
+For example, a 1440 × 600 image at 0.5 MP becomes 1095 × 456; at 1 MP it stays
+1440 × 600. The limit applies independently to each image, not the whole batch,
+and is not a token budget. Positive limits must represent at least one pixel
+(0.000001 MP). Recreate old pixel-based config nodes; there is no legacy sizing mode.
+Resizing uses the shared fixed high-quality downsampling path. Use upstream ComfyUI nodes for cropping, tiling, fit/fill transforms,
 stretching, enhancement or other image editing.
 
 The input contract is nonempty `[batch, height, width, channels]` floating-point
@@ -46,7 +52,7 @@ These limits are checked separately from context capacity:
 When VIDEO is also connected, V2 computes frame allowance from applicable reliable provider complete-request image limits after reference images, including projected historical images.
 There is no universal 32-frame configuration cap: `all_frames` and other
 strategies are constrained by the effective per-request allowance and separate
-decode, context, payload and serialization limits. Video transmitted-edge/source/decode
+decode, context, payload and serialization limits. Video transmitted-area/source/decode
 limits are separate from ordinary IMAGE encoding; see
 [Sampled-frame video](video-support.md).
 

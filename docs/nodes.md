@@ -21,8 +21,8 @@ do not add configuration sockets to Generate.
 
 ID: `LLMImageConfig`; display name **LLM Image Config**; category **LLM Client**;
 output `image_config` (`LLM_IMAGE_CONFIG`). Controls only packaging of explicit
-IMAGE inputs through Model Config. Its controls are `max_resolution=-1`
-(preserve input dimensions; a freely entered positive integer caps the transmitted longest edge in pixels), and
+IMAGE inputs through Model Config. Its controls are `max_megapixels=0`
+(preserve input dimensions; positive values cap each transmitted image's pixel area in millions of pixels), and
 `image_labels=true` (include labels for multiple explicit images). Dimensions
 are aspect-preserving and images are never upscaled; `0` and values below `-1`
 are invalid. Images are always transmitted as lossless PNG, preserving alpha
@@ -48,8 +48,8 @@ frames to image-capable models; no native video or audio transport is supported.
 | `target_frames` | 128 | Positive target count for `uniform_count`. |
 | `remove_duplicates` | false | Optional near-duplicate removal for static footage; may lose subtle movement; ignored for `all_frames`. |
 | `context_overflow` | `reduce_frames` | `error`, `reduce_frames`, `reduce_resolution`, or `balanced`. |
-| `max_resolution` | 768 | Any nonnegative maximum transmitted longest edge; 0 means original resolution; no upscaling. |
-| `min_resolution` | 256 | Positive minimum longest edge used by resolution-reduction policies; it must not exceed a nonzero maximum. |
+| `max_megapixels` | 0.5 | Maximum pixel area per transmitted frame, in millions of pixels; 0 means original dimensions; no upscaling. |
+| `min_megapixels` | 0.05 | Positive minimum area limit used by resolution-reduction policies; it must not exceed a nonzero maximum. Naturally smaller frames are not upscaled. |
 | `start_time` / `end_time` | 0 / -1 | Inclusive/exclusive logical segment; -1 means video end. |
 | `frame_timestamps` | true | Include logical timestamp labels; internal timing remains available. |
 | `calibrate_frame_tokens` | false | Authorize bounded sample-frame probes while preparing new VIDEO input; may consume inference time or credits. Compatible saved estimates can be reused even when off. |

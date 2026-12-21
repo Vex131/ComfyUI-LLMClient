@@ -303,12 +303,16 @@ selection lives in `providers/capabilities.py`. Native formatting is an optional
 capability, not a claim that an arbitrary compatible server enforces decoding.
 Image normalization/encoding is shared through `services/images.py` and does
 not import generation-node orchestration. `services/image_config.py` owns the
-explicit IMAGE settings: `max_resolution=-1` preserves dimensions, positive
-integers cap the longest transmitted edge without upscaling, and
+explicit IMAGE settings: `max_megapixels=0` preserves dimensions, positive
+values cap each image's pixel area in millions of pixels without upscaling, and
 `image_labels=true` labels only multi-image explicit batches. Generate has no
 duplicate labels setting. Wire encoding is internal lossless PNG with alpha;
 source-file formats are not properties of IMAGE tensors. Video timestamps and
-inherited media are independent of these settings. See [Structured output](../structured-output.md)
+inherited media are independent of these settings. `services/media_resize.py`
+provides the shared aspect-preserving area fit for IMAGE and VIDEO planning,
+calibration and encoding. It floors dimensions within the pixel budget, never
+upscales, and adds no padding or alignment requirement. Old pixel-based
+configuration shapes are rejected, not translated. See [Structured output](../structured-output.md)
 and [Multiple images](../multiple-images.md).
 
 Supported native request paths are deliberately narrow:
@@ -337,6 +341,12 @@ Complete equivalent native counts take precedence over conservative empirical
 profiles and generic fallback. Exact transmitted dimensions and default inline-PNG
 preprocessing isolate compatible evidence; different encodings or explicit
 incompatible detail settings retain generic accounting.
+Generic and passive-observation estimates are advisory only. Video fitting
+charges token costs only for dimensions with compatible saved production probe
+bounds and a baseline without uncalibrated visual inputs, without extrapolating
+to uncalibrated dimensions. Whole-request estimates
+remain advisory even when the current video has calibrated costs.
+Authoritative complete native counts and frame/byte resource gates remain enforced.
 
 `calibrate_frame_tokens` authorizes bounded production probes only while attaching
 new VIDEO. Probes contain fixed minimal text and representative actual frames,
@@ -536,12 +546,15 @@ the provider saw the same request.
 ## Sampled-frame video subsystem
 
 `nodes/video_config.py` produces the optional `LLM_VIDEO_CONFIG` connection;
-`services/video_config.py` validates the current thirteen-field contract, while
+`services/video_config.py` validates the current configuration contract, while
 `services/{video_sampling,video_analysis,video_content,video}.py` own temporal
 grids, visual primitives, selection, decoding and projection. `web/modules/video-config.mjs`
 owns method/unit/policy-linked controls and current named widget serialization. Sampling defaults to
 `fixed_fps`, has no configured frame cap, supports original resolution
-with `max_resolution=0`, and applies explicit overflow policies. Old video configuration shapes are rejected.
+with `max_megapixels=0`, defaults to a 0.5 MP per-frame ceiling, and applies
+explicit overflow policies. Spatial reduction uses `min_megapixels` as its area
+floor; planning, qualified calibration probes and encoding use identical fitted
+dimensions. Old video configuration shapes are rejected.
 
 Shared generation preparation resolves serving capacity and plans the full
 baseline request plus output reserve and uncertainty/management margin before
