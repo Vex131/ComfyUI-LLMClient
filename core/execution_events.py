@@ -144,6 +144,18 @@ def _owner():
     return None
 
 
+STAGES = frozenset((
+    "preparing", "loading_session", "saving_session", "images", "video", "documents",
+    "compacting", "waiting", "prefill", "reasoning", "response", "tool_call", "tool",
+    "retrieving", "finalizing", "validating", "repairing", "completed", "cancelled", "failed",
+))
+_STAGE_ALIASES = {"counting": "preparing", "waiting_prompt": "waiting"}
+_STAGE_FIELDS = frozenset((
+    "iteration", "max_iterations", "tool_name", "repair_attempt", "repair_limit",
+    "video_progress", "video_submitted_frames",
+))
+
+
 class Reporter:
     def __init__(self, server, sid, prompt_id, node_id, live_stats=True, console_logs=True):
         self.live_stats, self.console_logs = live_stats, console_logs
@@ -401,16 +413,31 @@ class Reporter:
         try:
             if self.terminal:
                 return
+            name = _STAGE_ALIASES.get(name, name)
+            if name not in STAGES:
+                return
             if name in ("compacting", "repairing", "finalizing"):
                 self.next_kind = {"compacting": "compaction", "repairing": "repair",
                                   "finalizing": "finalization"}[name]
             updated = dict(stage=name, tool_name=None)
-            updated.update(fields)
+            if name != "video":
+                updated.update(video_progress=None, video_submitted_frames=None)
+            if (name in ("completed", "cancelled", "failed") or
+                    (name not in ("validating", "repairing", "finalizing") and not (
+                        self.active and self.active["kind"] == "repair"))):
+                updated.update(repair_attempt=None, repair_limit=None)
+            applicable = {key: value for key, value in fields.items() if key in _STAGE_FIELDS}
+            if name not in ("tool", "retrieving"):
+                applicable.pop("tool_name", None)
+            if name != "video":
+                applicable.pop("video_progress", None)
+                applicable.pop("video_submitted_frames", None)
+            updated.update(applicable)
             changed = any(self.data.get(key) != value for key, value in updated.items())
             if self.console_logs and name == "compacting" and not self.log_compacting:
                 self.log_compacting = True
                 self.log(logging.INFO, "Context compaction started")
-            if self.console_logs and name in ("waiting_prompt", "prefill") and not self.log_processing:
+            if self.console_logs and name == "prefill" and not self.log_processing:
                 self.log_processing = True
                 self.log(logging.INFO, "Input context processing")
             if (self.console_logs and name in ("reasoning", "response", "tool_call") and not self.log_first
@@ -471,7 +498,7 @@ class Reporter:
         if not request or request["kind"] == "compaction":
             return
         count = self.data["input_tokens"]
-        if count is None:
+        if count is None or self.data["input_token_source"] != "reported":
             if self.data["context_tokens"] is not None:
                 self.data["context_label"] = "last_known"
             return
@@ -486,14 +513,11 @@ class Reporter:
         # of the streamed material was reasoning.
         exact_output = (output_source == "reported" and request["zero_reasoning"]
                         and not request["reasoning_seen"])
-        # Fresh usage replaces the provisional count even when it is lower;
-        # subsequent fragments add an estimated suffix until the next report.
-        self.data.update(context_tokens=count + (output or 0),
-                         context_count_source=("reported" if exact_output
-                                               and self.data["input_token_source"] == "reported" else
-                                               "estimated" if output is not None else
-                                               self.data["input_token_source"]),
-                         context_label="context" if output is not None else "input")
+        # Never publish a heuristic input or generated suffix as occupied context.
+        # Until the complete context is measured, retain the provider's input only.
+        self.data.update(context_tokens=count + (output if exact_output else 0),
+                         context_count_source="reported",
+                         context_label="context" if exact_output else "input")
 
     def _display_speed(self, now):
         request = self.active
@@ -519,6 +543,8 @@ class Reporter:
                                 and 0 < capacity <= 10**12) else None
         source = ("reported" if getattr(count, "provenance", None) in
                   ("provider-native", "provider-measured") else "estimated")
+        if source != "reported":
+            return
         self.data.update(context_tokens=int(count), context_count_source=source,
                          context_capacity=capacity, context_label="input")
         self.emit()
@@ -684,7 +710,7 @@ class Reporter:
                 self.data.update(input_tokens=None, input_token_source=None, generated_tokens=None,
                                  token_count_source="characters")
                 self.next_kind = None
-                self.stage("waiting_prompt")
+                self.stage("preparing")
                 return
             self.request_end()
             self.data.update(generation_speed=None, speed_source=None, cached_input_tokens=None,
@@ -709,18 +735,17 @@ class Reporter:
                     and native.get("equivalent") is True and isinstance(count, int)
                     and not isinstance(count, bool) and 0 <= count <= 10**12):
                 self.data.update(input_tokens=count, input_token_source="reported")
-            elif isinstance(estimate, int) and not isinstance(estimate, bool) and estimate >= 0:
-                self.data.update(input_tokens=int(estimate), input_token_source="estimated")
             else:
                 self.data.update(input_tokens=None, input_token_source=None)
             if self.active["kind"] != "compaction":
-                if self.data["input_tokens"] is not None:
+                if (isinstance(capacity, int) and not isinstance(capacity, bool) and capacity > 0
+                        and (self.data["input_tokens"] is not None or self.data["context_tokens"] is None)):
                     self.data["context_capacity"] = capacity
                 self._context()
             self.next_kind = None
             self._metrics()
             sequence = self.data["sequence"]
-            self.stage("waiting_prompt")
+            self.stage("preparing")
             if self.data["sequence"] == sequence:
                 self.emit(True)
         except Exception:
@@ -730,6 +755,8 @@ class Reporter:
         """Mark the outbound boundary after local continuation hashing/logging."""
         if self.live_stats and not self.terminal and self.active and self.active["first"] is None:
             self.active["started"] = time.monotonic()
+        if not self.terminal and self.active:
+            self.stage("waiting")
 
     def request_end(self):
         try:

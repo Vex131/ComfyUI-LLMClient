@@ -1,10 +1,11 @@
 import { hookNode } from "../shared/lifecycle.mjs";
 
 const labels = {
-    preparing: "Preparing request", images: "Processing images", video: "Preparing video",
+    preparing: "Preparing request", loading_session: "Opening session", saving_session: "Saving session",
+    images: "Processing images", video: "Preparing video",
     documents: "Preparing documents",
-    counting: "Counting context", compacting: "Compacting context", waiting: "Waiting for provider",
-    waiting_prompt: "Waiting / reading prompt", prefill: "Reading prompt",
+    counting: "Preparing request", compacting: "Compacting context", waiting: "Waiting for provider",
+    waiting_prompt: "Waiting for provider", prefill: "Processing input",
     reasoning: "Generating reasoning", response: "Generating response", tool_call: "Generating tool call",
     tool: "Running tool", retrieving: "Retrieving documents", finalizing: "Finalizing response",
     validating: "Validating JSON", repairing: "Repairing JSON", completed: "Completed",
@@ -65,6 +66,18 @@ function cacheMetrics(e) {
         { cached, fresh, percent: total > 0 ? 100 * cached / total : null, invalid: false };
 }
 
+function contextMetrics(e) {
+    const valid = value => Number.isSafeInteger(value) && value >= 0;
+    if (e.context_count_source === "reported" && valid(e.context_tokens) &&
+        ["context", "input", "last_known"].includes(e.context_label))
+        return { tokens: e.context_tokens, label: e.context_label };
+    // A generic visual estimate or estimated generated suffix is not a context
+    // measurement. Keep only the actual provider input when it is available.
+    if (e.input_token_source === "reported" && valid(e.input_tokens))
+        return { tokens: e.input_tokens, label: "input" };
+    return { tokens: null, label: e.context_label ?? "context" };
+}
+
 // Snapshots use null for unavailable measurements. Preserve only measurements
 // belonging to the same execution; cache evidence is an atomic request group.
 function projectEvent(event, previous) {
@@ -110,14 +123,12 @@ export function statusLayout(state, width, now = state?.received ?? 0) {
     const visible = !!state && state.event.live_stats !== false;
     const left = 14, right = Math.max(left, width - 14), available = right - left;
     if (!visible) return { height: 0, left, right, available };
-    const e = state.event, cache = cacheMetrics(e);
-    const hasContext = Number.isFinite(e.context_tokens) && e.context_tokens >= 0 &&
-        ["reported", "estimated"].includes(e.context_count_source) &&
-        ["context", "input", "last_known"].includes(e.context_label);
+    const e = state.event, cache = cacheMetrics(e), measuredContext = contextMetrics(e);
+    const hasContext = measuredContext.tokens != null;
     const hasCapacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0;
     const [,,, count, speed] = statusText(state, now);
     const prefill = prefillText(e);
-    const contextValue = hasContext ? `${e.context_count_source === "estimated" ? "≈" : ""}${integers.format(e.context_tokens)}` : "";
+    const contextValue = hasContext ? integers.format(measuredContext.tokens) : "";
     const capacityText = hasCapacity ? `/ ${integers.format(e.context_capacity)} tokens` : "";
     const budgetCapacity = "/ 262,144 tokens";
     // Ordinary snapshots reserve the same geometry before metrics arrive and
@@ -291,19 +302,19 @@ export function drawStatus(ctx, state, width, y, now) {
         rows.forEach((row, i) => (alignRight ? rightText : text)(row, x, baseline + i * 18, limit, font, fill));
         return rows.length;
     };
-    const contextName = e.context_label === "input" ? "Input usage" :
-        e.context_label === "last_known" ? "Last known context" : "Context usage";
+    const measuredContext = contextMetrics(e);
+    const contextName = measuredContext.label === "input" ? "Input usage" :
+        measuredContext.label === "last_known" ? "Last known context" : "Context usage";
     const capacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0 ? e.context_capacity : null;
-    const ratio = context && capacity ? e.context_tokens / capacity : null;
+    const ratio = context && capacity ? measuredContext.tokens / capacity : null;
     const percent = ratio > 0 && ratio * 100 < 0.05 ? "<0.1" : decimals.format(ratio * 100);
-    const percentText = ratio == null ? "—" :
-        `${e.context_count_source === "estimated" ? "≈" : ""}${percent}%`;
+    const percentText = ratio == null ? "—" : `${percent}%`;
     ctx.font = unitFont;
     const percentWidth = ctx.measureText(percentText).width;
     {
         const top = layout.context.top;
         text(contextName, left, top + 12, available - (percentText ? percentWidth + 8 : 0));
-        const contextValue = context ? `${e.context_count_source === "estimated" ? "≈" : ""}${integers.format(e.context_tokens)}` : "—";
+        const contextValue = context ? integers.format(measuredContext.tokens) : "—";
         wrapped(contextValue, left, top + 34, available, valueFont, context ? foreground : muted);
         ctx.font = valueFont;
         const valueWidth = ctx.measureText(contextValue).width;

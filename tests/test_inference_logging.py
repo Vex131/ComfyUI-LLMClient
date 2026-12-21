@@ -25,6 +25,7 @@ class InferenceLoggingTests(unittest.IsolatedAsyncioTestCase):
                 stats = RunStats()
                 request = stats.start({"messages": []})
                 reporter.request_start(estimate=100)
+                reporter.request_sent()
                 for _ in range(3):
                     stats.chunk(request, {"choices": [{"delta": {
                         "content": "private user response", "reasoning_content": "private reasoning"}}]})
@@ -41,8 +42,9 @@ class InferenceLoggingTests(unittest.IsolatedAsyncioTestCase):
             for private in ("secret", "password", "private", "reasoning_content"):
                 self.assertNotIn(private, text)
             for phrase in ("Generation started", "First token received", "Completed |",
-                           "Input context processing", "Persistent memory commit completed"):
+                           "Persistent memory commit completed"):
                 self.assertEqual(text.count(phrase), 1)
+            self.assertNotIn("Input context processing", text)
             self.assertIn("Cached: 90 (90.0%) | New: 10", text)
             self.assertIn("Output: 15 | Reasoning: 5", text)
             self.assertIn("#57 " + reporter.data["execution_id"][:8], text)

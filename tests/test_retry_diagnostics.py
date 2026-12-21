@@ -123,7 +123,10 @@ class SchedulingTests(unittest.TestCase):
             reporter._cancel_metric()
             self.assertTrue(loop.timers[0].cancelled)
             self.assertEqual(reporter.pending["generated_characters"], 8)
-            self.assertEqual(reporter.pending["context_tokens"], 12)
+            self.assertEqual(reporter.pending["generated_tokens"], 2)
+            self.assertIsNone(reporter.pending["input_tokens"])
+            self.assertIsNone(reporter.pending["context_tokens"])
+            self.assertIsNone(reporter.pending["context_count_source"])
             self.assertIsNone(reporter.active)
 
 

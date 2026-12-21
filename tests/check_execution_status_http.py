@@ -109,7 +109,7 @@ async def check(base, artifact):
                 encoded = json.dumps([e["data"] for e in events])
                 assert "synthetic reasoning" not in encoded and "synthetic answer" not in encoded
                 if not cancel and case != "failure":
-                    assert "waiting_prompt" in stages and "reasoning" in stages and "response" in stages, stages
+                    assert "waiting" in stages and "reasoning" in stages and "response" in stages, stages
                     async with session.get(base + "/acceptance/status-provider") as response:
                         records = await response.json()
                     run_id = json.loads(prompt["1"]["inputs"]["prompt"][12:])["id"]

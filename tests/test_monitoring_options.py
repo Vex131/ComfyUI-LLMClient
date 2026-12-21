@@ -119,12 +119,13 @@ class MonitoringOptionsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(reporter, "stage", wraps=reporter.stage) as stage:
             for _ in range(2):
                 reporter.request_start()
+                reporter.request_sent()
                 for delta in ({"reasoning_content": "x"}, {"reasoning_content": "y"},
                               {"content": "z"}, {"tool_calls": [{"function": {"name": "t"}}]}):
                     reporter.chunk({"choices": [{"delta": delta}]}, None)
                 reporter.request_end()
         phases = [call.args[0] for call in stage.call_args_list]
-        self.assertEqual(phases, ["waiting_prompt", "reasoning", "response", "tool_call"] * 2)
+        self.assertEqual(phases, ["preparing", "waiting", "reasoning", "response", "tool_call"] * 2)
 
     async def test_logging_only_tracks_request_identity_without_stale_usage(self):
         reporter = events.Reporter(None, None, "p", "n", live_stats=False, console_logs=True)

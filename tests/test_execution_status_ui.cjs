@@ -2,6 +2,33 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { register, statusText, drawStatus, statusLayout } = require("../web/modules/execution-status.mjs");
 
+test("every live stage has an accurate label without exposing internal counting", () => {
+    const stages = {
+        preparing: "Preparing request", loading_session: "Opening session", saving_session: "Saving session",
+        images: "Processing images", video: "Preparing video", documents: "Preparing documents",
+        compacting: "Compacting context", waiting: "Waiting for provider", prefill: "Processing input",
+        reasoning: "Generating reasoning", response: "Generating response", tool_call: "Generating tool call",
+        tool: "Running safe_tool", retrieving: "Retrieving documents", finalizing: "Finalizing response",
+        validating: "Validating JSON", repairing: "Repairing JSON", completed: "Completed",
+        cancelled: "Cancelled", failed: "Execution failed",
+        counting: "Preparing request", waiting_prompt: "Waiting for provider",
+    };
+    for (const [stage, label] of Object.entries(stages)) {
+        const state = { received: 0, running: true, event: {
+            stage, elapsed_ms: 0, tool_name: "safe_tool", context_tokens: 500670,
+            context_capacity: 262144, context_count_source: "estimated", context_label: "input",
+            input_tokens: 500670, input_token_source: "estimated",
+        } };
+        assert.equal(statusText(state, 0)[0], label, stage);
+        for (const width of [180, 360]) {
+            const text = [], fills = [];
+            drawStatus(canvas(text, [], fills), state, width, 0, 0);
+            assert.ok(!text.some(t => /Counting context|500,670|191%|Waiting \/ reading/.test(t.text)), stage);
+            assert.equal(fills.length, 1, stage);
+        }
+    }
+});
+
 test("empty generation reserves stable geometry and iteration stays in the header", () => {
     const state = { received: 0, running: true, event: {
         stage: "waiting", elapsed_ms: 0, generated_tokens: null, generated_characters: 0,
@@ -860,13 +887,13 @@ test("prompt stages retain generated output and independent speed measurements",
         elapsed_ms: 24800, generated_tokens: 1284, token_count_source: "reported",
         generation_speed: 78.2, iteration: 2, max_iterations: 6 } };
     assert.deepEqual(statusText(state, 0),
-        ["Waiting / reading prompt", "24.8s", "Iteration 2/6", "1,284 tokens", "78.2 tok/s"]);
+        ["Waiting for provider", "24.8s", "Iteration 2/6", "1,284 tokens", "78.2 tok/s"]);
     state.event.input_tokens = 103521;
     state.event.input_token_source = "estimated";
     assert.equal(statusText(state, 0)[3], "1,284 tokens");
     state.event.stage = "prefill";
     state.event.input_token_source = "reported";
-    assert.equal(statusText(state, 0)[0], "Reading prompt");
+    assert.equal(statusText(state, 0)[0], "Processing input");
     assert.equal(statusText(state, 0)[3], "1,284 tokens");
     assert.equal(statusText(state, 0)[4], "78.2 tok/s");
     state.event.prefill_speed = 2200;
@@ -877,7 +904,7 @@ test("prompt stages retain generated output and independent speed measurements",
     state.event.stage = "prefill";
     for (const kind of ["repair", "finalization", "compaction"]) {
         state.event.request_kind = kind;
-        assert.equal(statusText(state, 0)[0], "Reading prompt");
+        assert.equal(statusText(state, 0)[0], "Processing input");
     }
     state.event.request_kind = "generation";
     for (const stage of ["reasoning", "response", "tool_call"]) {
@@ -960,7 +987,7 @@ test("drawing uses current light and dark native theme colors with no background
 test("context display distinguishes provenance, capacity, thresholds and compact widths", () => {
     const state = { running: true, received: 0, event: { stage: "response", elapsed_ms: 0,
         generated_tokens: 1234, token_count_source: "reported", context_tokens: 750000,
-        context_count_source: "estimated", context_capacity: 1000000, context_label: "context" } };
+        context_count_source: "reported", context_capacity: 1000000, context_label: "context" } };
     const draw = (width = 460) => {
         const text = [], fills = [];
         drawStatus(canvas(text, [], fills), state, width, 0, 0);
@@ -968,8 +995,8 @@ test("context display distinguishes provenance, capacity, thresholds and compact
     };
     let result = draw();
     assert.ok(result.text.some(t => t.text === "Context usage"));
-    assert.ok(result.text.some(t => t.text === "≈750,000"));
-    assert.ok(result.text.some(t => t.text === "≈75%"));
+    assert.ok(result.text.some(t => t.text === "750,000"));
+    assert.ok(result.text.some(t => t.text === "75%"));
     assert.ok(result.text.some(t => t.text === "/ 1,000,000 tokens"));
     assert.equal(result.fills[1].color, "#d69a24");
     assert.equal(result.fills[1].w, result.fills[0].w * 0.75);
@@ -978,18 +1005,18 @@ test("context display distinguishes provenance, capacity, thresholds and compact
     state.event.stage = "waiting_prompt";
     result = draw();
     assert.ok(result.text.some(t => t.text === "1,234"));
-    assert.ok(result.text.some(t => t.text === "Waiting / reading prompt"));
+    assert.ok(result.text.some(t => t.text === "Waiting for provider"));
     state.event.stage = "response";
     state.event.context_tokens = 900000;
     assert.equal(draw().fills[1].color, "#d69a24");
     state.event.context_tokens = 1200000;
     result = draw();
-    assert.ok(result.text.some(t => t.text === "≈1,200,000"));
-    assert.ok(result.text.some(t => t.text === "≈120%"));
+    assert.ok(result.text.some(t => t.text === "1,200,000"));
+    assert.ok(result.text.some(t => t.text === "120%"));
     assert.equal(result.fills[1].color, "#e05b55");
     assert.equal(result.fills[1].w, result.fills[0].w);
     result = draw(240);
-    assert.ok(result.text.some(t => t.text === "≈1,200,000" || t.text === "≈1.2M"));
+    assert.ok(result.text.some(t => t.text === "1,200,000" || t.text === "1.2M"));
     state.event.context_tokens = 500000;
     state.event.context_count_source = "reported";
     state.event.context_label = "input";
@@ -1196,23 +1223,49 @@ test("layout reserves stable sections and preserves low context utilization exac
     }
 });
 
-test("estimated values always carry approximation marks without a footer", () => {
+test("context estimates are hidden while streamed output estimates retain approximation marks", () => {
     const state = { running: true, received: 0, event: { stage: "response", elapsed_ms: 0,
         context_tokens: 500, context_capacity: 1000, context_count_source: "estimated", context_label: "context",
         generated_tokens: 42, token_count_source: "estimated", generation_speed: 3, speed_source: "estimated" } };
     const render = () => { const text = []; drawStatus(canvas(text), state, 460, 0, 0); return text.map(t => t.text); };
     let text = render();
-    assert.ok(text.includes("≈500") && text.includes("≈42") && text.includes("≈3"));
+    assert.ok(!text.includes("≈500") && !text.includes("≈50%"));
+    assert.ok(text.includes("—") && text.includes("≈42") && text.includes("≈3"));
     assert.ok(!text.some(t => t.includes("estimated") || t.includes("~")));
     state.event.token_count_source = "reported";
     text = render();
     assert.ok(!text.includes("Live values are estimated"));
-    assert.ok(text.includes("≈500") && text.includes("42") && text.includes("≈3"));
+    assert.ok(!text.includes("≈500") && text.includes("42") && text.includes("≈3"));
     state.event.token_count_source = "estimated";
     state.event.cached_input_tokens = 10;
     text = render();
     assert.ok(!text.includes("Live values are estimated"));
-    assert.ok(text.includes("≈500") && text.includes("≈42"));
+    assert.ok(!text.includes("≈500") && text.includes("≈42"));
+});
+
+test("video heuristic never fills context bar and measured input replaces estimated context", () => {
+    const state = { running: true, received: 0, event: {
+        stage: "waiting_prompt", elapsed_ms: 0, context_tokens: 286295,
+        context_count_source: "estimated", context_capacity: 262144, context_label: "input",
+        input_tokens: 286295, input_token_source: "estimated" } };
+    for (const width of [180, 360, 460]) {
+        const text = [], fills = [];
+        drawStatus(canvas(text, [], fills), state, width, 0, 0);
+        assert.equal(statusLayout(state, width).hasContext, false);
+        assert.ok(!text.some(t => /286,295|109.2%/.test(t.text)));
+        assert.ok(text.some(t => t.text === "—"));
+        assert.equal(fills.length, 1);
+    }
+    Object.assign(state.event, { stage: "completed", context_tokens: 133747,
+        context_label: "context", input_tokens: 131439, input_token_source: "reported" });
+    const text = [], fills = [];
+    drawStatus(canvas(text, [], fills), state, 360, 0, 0);
+    assert.ok(text.some(t => t.text === "Input usage"));
+    assert.ok(text.some(t => t.text === "131,439"));
+    assert.ok(text.some(t => t.text === "50.1%"));
+    assert.ok(!text.some(t => /133,747|≈/.test(t.text)));
+    assert.equal(fills.length, 2);
+    assert.equal(fills[1].w, fills[0].w * 131439 / 262144);
 });
 
 test("narrow cache attribution and both generation values remain visible", () => {

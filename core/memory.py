@@ -118,6 +118,7 @@ def fingerprint(memory=False, seed=-1):
 
 @asynccontextmanager
 async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, expected_digest=None):
+    execution_events.stage("loading_session")
     path = _session_path(kind, identifier)
     path.parent.mkdir(parents=True, exist_ok=True)
     async with AsyncFileLock(str(path) + ".lock", timeout=300):
@@ -149,6 +150,7 @@ async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, e
         if expected_digest is not None and entry_digest(entry) != expected_digest:
             raise ValueError("This inherited session is stale. Re-run the upstream Generate node.")
         yield entry
+        execution_events.stage("saving_session")
         if "_session_media_format" in entry:
             raise ValueError("Reserved session media field.")
         stored, media = session_media.extract(entry)

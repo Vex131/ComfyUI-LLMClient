@@ -12,6 +12,113 @@ from core import execution_events as events
 
 
 class ReporterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_every_state_excludes_heuristic_input_and_context_fields(self):
+        from core.context import TokenCount
+        async def send(*args):
+            pass
+        server = SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send)
+        for stage in sorted(events.STAGES):
+            with self.subTest(stage=stage):
+                reporter = events.Reporter(server, "sid", "p", "n", console_logs=False)
+                reporter.context_input(TokenCount(500670, "generic estimate"), 262144)
+                reporter.request_start(estimate=500670, capacity=262144)
+                self.assertEqual(reporter.data["stage"], "preparing")
+                self.assertIsNone(reporter.active["started"])
+                reporter.stage(stage)
+                snapshot = reporter.pending
+                self.assertEqual(snapshot["stage"], stage)
+                self.assertIsNone(snapshot["input_tokens"])
+                self.assertIsNone(snapshot["input_token_source"])
+                self.assertIsNone(snapshot["context_tokens"])
+                self.assertIsNone(snapshot["context_count_source"])
+                self.assertEqual(snapshot["context_capacity"], 262144)
+                self.assertNotIn("500670", str(snapshot))
+                reporter._cancel_metric()
+
+    async def test_request_states_follow_real_dispatch_and_provider_evidence(self):
+        async def send(*args):
+            pass
+        reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
+                                   "sid", "p", "n")
+        reporter.stage("counting")
+        self.assertEqual(reporter.data["stage"], "preparing")
+        reporter.request_start(estimate=500670, capacity=262144)
+        self.assertEqual(reporter.data["stage"], "preparing")
+        reporter.request_sent()
+        self.assertEqual(reporter.data["stage"], "waiting")
+        reporter.chunk({"choices": [{"delta": {"role": "assistant"}}]}, None)
+        self.assertEqual(reporter.data["stage"], "waiting")
+        reporter.chunk({"prompt_progress": {
+            "total": 131439, "cache": 0, "processed": 100, "time_ms": 10}}, None)
+        self.assertEqual(reporter.data["stage"], "prefill")
+        self.assertEqual(reporter.data["context_tokens"], 131439)
+        reporter.chunk({"choices": [{"delta": {"reasoning_content": "thinking"}}]}, None)
+        self.assertEqual(reporter.data["stage"], "reasoning")
+        reporter.chunk({"choices": [{"delta": {"content": "answer"}}]}, None)
+        self.assertEqual(reporter.data["stage"], "response")
+        reporter.chunk({"choices": [{"delta": {"reasoning_content": "late"}}]}, None)
+        self.assertEqual(reporter.data["stage"], "response")
+        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_count_source"],
+                          reporter.data["context_label"]), (131439, "reported", "input"))
+        reporter.request_end()
+        reporter.stage("completed")
+
+    async def test_stage_specific_fields_do_not_leak_into_other_states(self):
+        async def send(*args):
+            pass
+        reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
+                                   "sid", "p", "n")
+        reporter.stage("video", video_progress={"analyzed_count": 362},
+                       video_submitted_frames=362, video_summary={"estimated_tokens": 500670})
+        self.assertEqual(reporter.data["video_submitted_frames"], 362)
+        self.assertNotIn("video_summary", reporter.data)
+        reporter.stage("retrieving", tool_name="search_documents")
+        self.assertEqual(reporter.data["tool_name"], "search_documents")
+        self.assertIsNone(reporter.data["video_progress"])
+        self.assertIsNone(reporter.data["video_submitted_frames"])
+        reporter.stage("validating", repair_attempt=1, repair_limit=2)
+        self.assertIsNone(reporter.data["tool_name"])
+        reporter.stage("preparing", tool_name="stale", video_submitted_frames=999,
+                       unknown_field="private")
+        self.assertIsNone(reporter.data["tool_name"])
+        self.assertIsNone(reporter.data["repair_attempt"])
+        self.assertIsNone(reporter.data["repair_limit"])
+        self.assertIsNone(reporter.data["video_submitted_frames"])
+        self.assertNotIn("unknown_field", reporter.data)
+        sequence = reporter.data["sequence"]
+        reporter.stage("not_a_real_state")
+        self.assertEqual(reporter.data["sequence"], sequence)
+
+    async def test_memory_states_match_successful_atomic_commit_boundaries(self):
+        import tempfile
+        from pathlib import Path
+        from core import memory
+        async def send(*args):
+            pass
+        reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
+                                   "sid", "p", "n")
+        token = events._current.set(reporter)
+        try:
+            with tempfile.TemporaryDirectory() as directory, \
+                    patch.object(memory, "session_directory", return_value=Path(directory)):
+                identifier = memory.new_session()
+                path = memory._session_path("generate", identifier)
+                async with memory.conversation("generate", identifier) as entry:
+                    self.assertEqual(reporter.data["stage"], "loading_session")
+                    self.assertFalse(path.exists())
+                    entry["messages"].append({"role": "user", "content": "synthetic"})
+                self.assertEqual(reporter.data["stage"], "saving_session")
+                saved = path.read_bytes()
+                with self.assertRaisesRegex(RuntimeError, "fixture failure"):
+                    async with memory.conversation("generate", identifier) as entry:
+                        self.assertEqual(reporter.data["stage"], "loading_session")
+                        entry["messages"].clear()
+                        raise RuntimeError("fixture failure")
+                self.assertEqual(reporter.data["stage"], "loading_session")
+                self.assertEqual(path.read_bytes(), saved)
+        finally:
+            events._current.reset(token)
+
     async def test_runstats_fresh_usage_reconciles_provisional_suffix(self):
         from core.stats import RunStats
         async def send(*args):
@@ -28,18 +135,18 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
                 stats.chunk(request, {"choices": [{"delta": {"content": "abcdefgh"}}]})
             reporter.emit(True)
             self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"],
-                              reporter.data["token_count_source"]), (8, 108, "estimated"))
+                              reporter.data["token_count_source"]), (8, None, "estimated"))
             stats.chunk(request, {"usage": {"prompt_tokens": 120}})
             reporter.emit(True)
-            self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"]), (8, 128))
+            self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"]), (8, 120))
             stats.chunk(request, {"usage": {"completion_tokens": 3}})
             stats.chunk(request, {"choices": [{"delta": {"content": "abcdefgh"}}]})
             reporter.emit(True)
-            self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"]), (5, 125))
+            self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"]), (5, 120))
             stats.chunk(request, {"usage": {"output_tokens": 4}})
             reporter.emit(True)
             self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"],
-                              reporter.data["token_count_source"]), (4, 124, "reported"))
+                              reporter.data["token_count_source"]), (4, 120, "reported"))
             reporter.request_end()
             reporter.request_start(estimate=200)
             second = stats.start({"messages": []})
@@ -47,7 +154,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
             stats.chunk(second, {"choices": [{"delta": {"content": "abcdefgh"}}]})
             reporter.emit(True)
             self.assertEqual((reporter.data["generated_tokens"], reporter.data["context_tokens"],
-                              reporter.data["token_count_source"]), (7, 203, "estimated"))
+                              reporter.data["token_count_source"]), (7, 120, "estimated"))
             reporter.request_end()
             self.assertEqual((reporter.data["generated_tokens"], reporter.data["token_count_source"]),
                              (7, "estimated"))
@@ -88,7 +195,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
             pass
         reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
                                    "sid", "p", "n")
-        reporter.request_start(estimate=100)
+        reporter.request_start({"status": "ok", "authoritative": True, "equivalent": True, "tokens": 100})
         reporter.chunk({"choices": [{"delta": {"content": "hello"}}]}, {"completion_tokens": 2})
         reporter.chunk({"choices": [{"delta": {"content": "文" * 16}}]}, None, False)
         reporter.emit(True)
@@ -140,7 +247,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         text_only = {"reasoning_tokens": 0, "audio_tokens": 0, "rejected_prediction_tokens": 0}
         reporter.request_start(native)
         reporter.chunk({"choices": [{"delta": {"content": "abcdefgh"}}]}, None)
-        self.assertEqual(reporter.data["context_tokens"], 102)
+        self.assertEqual(reporter.data["context_tokens"], 100)
         reporter.chunk({"choices": []}, {"completion_tokens": 7, "completion_tokens_details": text_only})
         reporter.emit(True)
         self.assertEqual((reporter.data["context_tokens"], reporter.data["context_count_source"]),
@@ -150,20 +257,22 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         reporter.chunk({"choices": []}, {"completion_tokens": 8, "completion_tokens_details": text_only})
         reporter.emit(True)
         self.assertEqual((reporter.data["context_tokens"], reporter.data["context_count_source"]),
-                         (28, "estimated"))
+                         (107, "reported"))
+        self.assertEqual(reporter.data["context_label"], "last_known")
+        self.assertIsNone(reporter.data["input_tokens"])
         reporter.request_start(native)
         reporter.chunk({"choices": [{"delta": {"reasoning_content": "abcdefgh"}}]}, None)
-        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_label"]), (102, "context"))
+        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_label"]), (100, "input"))
         reporter.chunk({"choices": []}, {"completion_tokens": 12, "completion_tokens_details": text_only})
         reporter.emit(True)
         self.assertEqual((reporter.data["context_tokens"], reporter.data["context_count_source"]),
-                         (112, "estimated"))
+                         (100, "reported"))
         reporter.request_start(native)
         reporter.chunk({"choices": [{"delta": {"content": "abcdefghijkl"}}]}, None)
         reporter.chunk({"choices": []}, {"completion_tokens": 1})
         reporter.emit(True)
         self.assertEqual((reporter.data["context_tokens"], reporter.data["context_count_source"]),
-                          (101, "estimated"))
+                           (100, "reported"))
 
     async def test_unsuitable_does_not_produce_estimated_speed_and_retry_clears_speed(self):
         async def send(*args):
@@ -172,7 +281,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(events, "time", SimpleNamespace(monotonic=lambda: clock.now)):
             reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
                                        "sid", "p", "n")
-            reporter.request_start(estimate=20)
+            reporter.request_start({"status": "ok", "authoritative": True, "equivalent": True, "tokens": 20})
             reporter.chunk({"choices": [{"delta": {"content": "abcdefgh"}}]}, None)
             clock.now += .3
             reporter.chunk({"choices": [{"delta": {"content": "abcdefgh"}}]}, None)
@@ -186,7 +295,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
             clock.now += .3
             reporter.chunk({"choices": [{"delta": {"content": "abcdefgh"}}]}, None)
             self.assertIsNone(reporter.data["generation_speed"])
-            reporter.data.update(stage="waiting_prompt", generation_speed=123, speed_source="estimated")
+            reporter.data.update(stage="waiting", generation_speed=123, speed_source="estimated")
             reporter.request_start(estimate=25)
             self.assertIsNone(reporter.data["generation_speed"])
             self.assertIsNone(reporter.data["speed_source"])
@@ -198,7 +307,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(events, "time", SimpleNamespace(monotonic=lambda: clock.now)):
             reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
                                        "sid", "p", "n")
-            reporter.request_start(estimate=20)
+            reporter.request_start({"status": "ok", "authoritative": True, "equivalent": True, "tokens": 20})
             reporter.chunk({"choices": [{"delta": {"content": "abcdefgh"}}]}, None)
             clock.now += .3
             reporter.chunk({"choices": [{"delta": {"content": "abcdefgh"}}]}, None)
@@ -225,20 +334,20 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
                          (100, "input", "reported", 1024))
         reporter.chunk({"choices": [{"delta": {"content": "abcdefgh",
                                                "reasoning_content": "secret thought"}}]}, None)
-        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_label"]), (106, "context"))
-        self.assertEqual(reporter.data["context_count_source"], "estimated")
+        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_label"]), (100, "input"))
+        self.assertEqual(reporter.data["context_count_source"], "reported")
         reporter.chunk({"choices": []}, {"prompt_tokens": 110, "completion_tokens": 50,
                                         "completion_tokens_details": {"reasoning_tokens": 40}})
         reporter.emit(True)
-        self.assertEqual(reporter.data["context_tokens"], 160)
+        self.assertEqual(reporter.data["context_tokens"], 110)
         self.assertEqual(reporter.data["generated_tokens"], 50)
         reporter.stage("compacting")
         reporter.request_start(estimate=500, capacity=2048)
         reporter.chunk({"choices": [{"delta": {"content": "compact"}}]}, {"completion_tokens": 3})
-        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_capacity"]), (160, 1024))
+        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_capacity"]), (110, 1024))
         reporter.stage("preparing")
         reporter.request_start()
-        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_label"]), (160, "last_known"))
+        self.assertEqual((reporter.data["context_tokens"], reporter.data["context_label"]), (110, "last_known"))
         reporter.chunk({"choices": [{"delta": {"content": "\ud800"}}]}, None)
         self.assertEqual(reporter.data["token_count_source"], "partial")
         self.assertIsNone(reporter.data["current_request_generated_tokens"])
@@ -439,9 +548,10 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
             stats = RunStats()
             request = stats.start({"messages": []})
             reporter.request_start()
+            reporter.request_sent()
             stats.chunk(request, {"choices": [{"delta": {"role": "assistant", "tool_calls": [
                 {"index": 0, "id": "call", "function": {"name": "", "arguments": ""}}]}}]})
-            self.assertEqual(reporter.data["stage"], "waiting_prompt")
+            self.assertEqual(reporter.data["stage"], "waiting")
             self.assertIsNone(request["first"])
             # Final-statistics presence detection is unchanged; timing and
             # live generation still require actual content.
@@ -459,15 +569,16 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
                                    "owner", "prompt", "node")
         reporter.request_start()
+        reporter.request_sent()
         def progress(**changes):
             data = {"total": 100, "cache": 40, "processed": 40, "time_ms": 12}
             data.update(changes)
             return {"prompt_progress": data, "timings": {"predicted_n": 0, "prompt_per_second": 500}}
         reporter.chunk(progress(), None)
-        self.assertEqual(reporter.data["stage"], "waiting_prompt")
+        self.assertEqual(reporter.data["stage"], "waiting")
         for changes in ({"processed": True}, {"processed": 101}, {"time_ms": -1}, {"cache": -1}):
             reporter.chunk(progress(**changes), None)
-            self.assertEqual(reporter.data["stage"], "waiting_prompt")
+            self.assertEqual(reporter.data["stage"], "waiting")
         reporter.chunk(progress(processed=50), None)
         self.assertEqual(reporter.data["stage"], "prefill")
         self.assertEqual((reporter.data["input_tokens"], reporter.data["input_token_source"]), (100, "reported"))
@@ -482,8 +593,9 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         reporter.chunk(progress(processed=100), None)
         self.assertEqual(reporter.data["stage"], "response")
         reporter.request_start()
+        reporter.request_sent()
         reporter.chunk({"timings": {"prompt_per_second": 999}}, None)
-        self.assertEqual(reporter.data["stage"], "waiting_prompt")
+        self.assertEqual(reporter.data["stage"], "waiting")
         # Provider throughput is useful independently of live stage telemetry.
         self.assertEqual(reporter.data["prefill_speed"], 999)
 
@@ -493,6 +605,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
         reporter = events.Reporter(SimpleNamespace(loop=asyncio.get_running_loop(), send_json=send),
                                    "owner", "prompt", "node")
         reporter.request_start(estimate=100)
+        reporter.request_sent()
         sequence = reporter.data["sequence"]
         with patch.object(events.time, "monotonic", return_value=reporter.last_emit + 1.1):
             reporter.chunk({"choices": [{"delta": {"role": "assistant"}}]}, None)
@@ -500,7 +613,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
             reporter.chunk({"choices": []}, {"prompt_tokens": 120})
             self.assertGreater(reporter.data["sequence"], sequence)
             self.assertEqual(reporter.pending["input_tokens"], 120)
-            self.assertEqual(reporter.pending["stage"], "waiting_prompt")
+            self.assertEqual(reporter.pending["stage"], "waiting")
 
     async def test_sparse_prompt_usage_flushes_within_throttle_and_cleans_up(self):
         sent = []
@@ -510,10 +623,11 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
                                    "owner", "prompt", "node")
         reporter.live_stats_interval = .1
         reporter.request_start(estimate=100)
+        reporter.request_sent()
         reporter.chunk({"usage": {"prompt_tokens": 120}}, {"prompt_tokens": 120})
         await asyncio.sleep(.15)
         self.assertEqual(sent[-1]["input_tokens"], 120)
-        self.assertEqual(sent[-1]["stage"], "waiting_prompt")
+        self.assertEqual(sent[-1]["stage"], "waiting")
         self.assertGreaterEqual(sent[-1]["elapsed_ms"] - sent[0]["elapsed_ms"], 90)
         reporter.chunk({"usage": {"prompt_tokens": 130}}, {"prompt_tokens": 130})
         reporter.stage("cancelled")
@@ -790,7 +904,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(reporter.data["token_count_source"], "reported")
                     self.assertEqual(reporter.data["generated_characters"], 3)
                     self.assertTrue(any(s["request_kind"] == "compaction" and s["request_index"] == 2
-                                        and s["stage"] in ("waiting_prompt", "response") for s in sent))
+                                         and s["stage"] in ("waiting", "response") for s in sent))
                     seen = []
                     await client.chat_stream(session, base, "", {"model": "m", "messages": []},
                                              seen.append, should_interrupt=lambda: bool(seen), stats=RunStats())
@@ -804,7 +918,6 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_waiting_input_counts_follow_actual_retry_payload(self):
         import aiohttp
-        from core.context import estimate_request
         from core.stats import RunStats
         from providers import client
         posts, waiting = [], []
@@ -851,14 +964,13 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
                                                  payload, lambda _: None, stats=RunStats(), context_target=1024)
                 self.assertEqual(len(posts), 2)
                 self.assertEqual([(s["stage"], s["request_kind"], s["iteration"]) for s in waiting],
-                                 [("waiting_prompt", "repair", 3)] * 2)
+                                 [("waiting", "repair", 3)] * 2)
                 self.assertEqual((waiting[0]["input_tokens"], waiting[0]["input_token_source"]),
                                  (81, "reported"))
                 self.assertEqual((waiting[0]["context_tokens"], waiting[0]["context_capacity"],
                                   waiting[0]["context_count_source"]), (81, 1024, "reported"))
                 self.assertEqual((waiting[1]["input_tokens"], waiting[1]["input_token_source"]),
-                                 (estimate_request(posts[1]["messages"], posts[1]["tools"],
-                                                   response_format=posts[1]["response_format"]), "estimated"))
+                                  (None, None))
                 self.assertNotIn("reasoning_content", posts[1]["messages"][0])
                 self.assertEqual((reporter.data["input_tokens"], reporter.data["input_token_source"]),
                                  (37, "reported"))
@@ -984,7 +1096,7 @@ class ReporterTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(reporter.data["generated_characters"], len("safe_tool{}done"))
                 self.assertTrue(any(s["stage"] == "tool" and s["tool_name"] == "safe_tool" for s in sent))
                 self.assertTrue(any(s["request_kind"] == "finalization" and s["request_index"] == 2
-                                    and s["stage"] in ("waiting_prompt", "response") for s in sent))
+                                     and s["stage"] in ("waiting", "response") for s in sent))
                 self.assertNotIn("private", str(sent))
             finally:
                 events._current.reset(token)
