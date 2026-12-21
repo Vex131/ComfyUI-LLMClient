@@ -8,7 +8,7 @@ function fixture() {
     registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api: {} });
     const values = { mode: "auto", sampling: "fixed_fps", sampling_unit: "fps", sample_fps: 2,
         interval_seconds: 5, target_frames: 128, remove_duplicates: false,
-        context_overflow: "reduce_frames", max_resolution: 768, min_resolution: 256,
+        context_overflow: "reduce_frames", max_megapixels: 0.5, min_megapixels: 0.05,
         start_time: 0, end_time: -1, frame_timestamps: true, calibrate_frame_tokens: false };
     const widgets = Object.entries(values).map(([name, value]) => ({
         name, value, type: "number", options: {}, computeSize: () => [100, 20],
@@ -54,7 +54,7 @@ test("video controls follow strategy and budget without losing values or width",
     get("sampling_unit").callback("fps");
     for (const policy of ["error", "reduce_frames", "reduce_resolution", "balanced"]) {
         get("context_overflow").callback(policy);
-        assert.equal(get("min_resolution").type !== "hidden", ["reduce_resolution", "balanced"].includes(policy));
+        assert.equal(get("min_megapixels").type !== "hidden", ["reduce_resolution", "balanced"].includes(policy));
     }
     node.inputs.push({ name: "sampling", link: 9 });
     node.inputs.push({ name: "sampling_unit", link: 10 });
@@ -65,7 +65,7 @@ test("video controls follow strategy and budget without losing values or width",
 
 test("current named video settings round trip without old fields", () => {
     const { node, get } = fixture();
-    const named = {sampling:"fixed_fps",sampling_unit:"interval_seconds",interval_seconds:13,remove_duplicates:false,max_resolution:512};
+    const named = {sampling:"fixed_fps",sampling_unit:"interval_seconds",interval_seconds:13,remove_duplicates:false,max_megapixels:0.3};
     node.configure({widgets_values_named:named});
     for(const [name,value] of Object.entries(named)) assert.equal(get(name).value,value);
     assert.equal(get("interval_seconds").type,"number");assert.equal(get("sample_fps").type,"hidden");
@@ -76,17 +76,19 @@ test("current named video settings round trip without old fields", () => {
     assert.equal(get("config_version"),undefined);assert.equal(get("max_frames"),undefined);
 });
 
-test("resolution remains beside overflow policy", () => {
+test("megapixels remain beside overflow policy without legacy sizing controls", () => {
     const { node, get } = fixture();
     const names = node.widgets.map(w => w.name);
-    assert.equal(names[names.indexOf("context_overflow") + 1], "max_resolution");
+    assert.equal(names[names.indexOf("context_overflow") + 1], "max_megapixels");
+    assert.equal(get("max_resolution"), undefined);
+    assert.equal(get("min_resolution"), undefined);
     assert.equal(names[names.indexOf("frame_timestamps") + 1], "calibrate_frame_tokens");
     assert.equal(get("device"), undefined);
     for (const method of ["all_frames", "fixed_fps", "uniform_count"]) {
         get("sampling").callback(method);
         for (const policy of ["error", "reduce_frames", "reduce_resolution", "balanced"]) {
             get("context_overflow").callback(policy);
-            assert.notEqual(get("max_resolution").type, "hidden");
+            assert.notEqual(get("max_megapixels").type, "hidden");
         }
     }
 });
