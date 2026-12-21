@@ -84,7 +84,7 @@
     "8": {
       "class_type": "LLMImageConfig",
       "inputs": {
-        "max_resolution": -1,
+        "max_megapixels": 0.0,
         "image_labels": true
       }
     },

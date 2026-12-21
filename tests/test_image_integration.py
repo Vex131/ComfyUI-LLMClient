@@ -102,9 +102,30 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[-1]["reasoning_effort"], "high")
         self.assertIn("Image 1", json.dumps(self.requests[-1]))
 
+    async def test_connected_image_config_defaults_and_megapixels_through_generate(self):
+        image_node = self.nodes["image_config"].LLMImageConfig
+        model_node = self.nodes["config"].LLMModelConfig
+        generate = self.nodes["generate"].LLMGenerate
+        batch = np.zeros((1, 600, 1440, 3), np.float32)
+        for agent in (None, {"assets_tool": False, "web_tool": False,
+                             "inspect_workflow_tool": False, "tool_mode": "native",
+                             "max_iterations": 2}):
+            for limit, expected in ((None, (1440, 600)), (0.5, (1095, 456)), (1.0, (1440, 600))):
+                with self.subTest(agent=agent is not None, megapixels=limit):
+                    image_config = image_node.execute(**({} if limit is None else {"max_megapixels": limit}))[0]
+                    model_config = model_node.execute(image_config=image_config)[0]
+                    await generate.execute(self.model, prompt="inspect", image=batch,
+                                           model_config=model_config, agent_config=agent)
+                    parts = self.requests[-1]["messages"][-1]["content"]
+                    attached = [p for p in parts if p["type"] == "image_url"]
+                    self.assertEqual(len(attached), 1)
+                    self.assertEqual(context.image_dimensions(attached[0]["image_url"]), expected)
+                    self.assertNotIn("max_megapixels", self.requests[-1])
+                    self.assertEqual(image_config["max_megapixels"], 0.0 if limit is None else limit)
+
     async def test_image_config_generate_propagation_and_exact_inheritance(self):
         node = self.nodes["generate"].LLMGenerate
-        image_cfg = dict(IMAGE_DEFAULTS.as_dict(), max_resolution=16, image_labels=False)
+        image_cfg = dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.000128, image_labels=False)
         for agent in (None, {"assets_tool": False, "web_tool": False,
                              "inspect_workflow_tool": False, "tool_mode": "native",
                              "max_iterations": 2}):
@@ -120,7 +141,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("image_config", self.requests[-1])
             self.assertNotIn("Image 1", json.dumps(sent))
             original, _ = session_transport.unpack(first[2])
-            future = dict(IMAGE_DEFAULTS.as_dict(), max_resolution=4)
+            future = dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.000008)
             with patch.object(images, "encode_batch", wraps=images.encode_batch) as encoder:
                 second = await node.execute(self.model, prompt="follow", session=first[2],
                                             model_config={"image_config": future}, agent_config=agent)
@@ -132,8 +153,8 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_image_packaging_does_not_change_video_frames(self):
         from tests.test_video_preparation import tensor_video
         from services.video_config import DEFAULT_SETTINGS as VIDEO_DEFAULTS
-        config = {"image_config": dict(IMAGE_DEFAULTS.as_dict(), max_resolution=10, image_labels=False),
-                  "video_config": dict(VIDEO_DEFAULTS.as_dict(), sampling="all_frames", max_resolution=0)}
+        config = {"image_config": dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.00005, image_labels=False),
+                  "video_config": dict(VIDEO_DEFAULTS.as_dict(), sampling="all_frames", max_megapixels=0)}
         with patch.object(client, "reliable_context", return_value=50000):
             await self.nodes["generate"].LLMGenerate.execute(
                 self.model, prompt="mixed", image=self.batch, video=tensor_video(),
@@ -146,7 +167,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         for part in parts[3:]:
             self.assertTrue(part["image_url"]["url"].startswith("data:image/png;base64,"))
             self.assertEqual(context.image_dimensions(part["image_url"]), (12, 8))
-        self.assertEqual(config["image_config"]["max_resolution"], 10)
+        self.assertEqual(config["image_config"]["max_megapixels"], 0.00005)
         text = [p["text"] for p in self.requests[-1]["messages"][-1]["content"] if p["type"] == "text"]
         self.assertFalse(any(item.startswith("Image ") for item in text))
         self.assertEqual([item for item in text if item.startswith("Video frame at ")],

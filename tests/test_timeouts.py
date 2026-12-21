@@ -80,6 +80,8 @@ def load_nodes():
     modules["timeout_test.services"].structured_output = structured_output
     modules["timeout_test.services.video_config"] = video_config
     modules["timeout_test.services.image_config"] = image_config
+    from services import media_resize
+    modules["timeout_test.services.media_resize"] = media_resize
     modules["timeout_test.config"].cached_models = lambda base: []
     modules["timeout_test.tools"] = tools
     modules["timeout_test.providers"].client = client

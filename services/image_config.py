@@ -1,10 +1,11 @@
 """Strict settings for explicit IMAGE preparation."""
 from dataclasses import asdict, dataclass
+import math
 
 
 @dataclass(frozen=True)
 class ImageSettings:
-    max_resolution: int = -1
+    max_megapixels: float = 0.0
     image_labels: bool = True
 
     def as_dict(self):
@@ -20,10 +21,17 @@ def resolve_image_config(value=None):
     if isinstance(value, ImageSettings):
         value = value.as_dict()
     if not isinstance(value, dict) or set(value) != set(DEFAULT_SETTINGS.as_dict()):
-        raise ValueError("Invalid LLM Image Config: unexpected or missing settings.")
+        raise ValueError("Invalid LLM Image Config: unexpected or missing settings. Recreate obsolete configuration nodes.")
     value = dict(value)
-    if type(value["max_resolution"]) is not int or value["max_resolution"] == 0 or value["max_resolution"] < -1:
-        raise ValueError("Image max_resolution must be -1 or a positive integer.")
+    limit = value["max_megapixels"]
+    try:
+        valid = (type(limit) in (int, float) and math.isfinite(limit)
+                 and (limit == 0 or limit >= 0.000001))
+    except OverflowError:
+        valid = False
+    if not valid:
+        raise ValueError("Image max_megapixels must be zero (original size) or a finite number of at least 0.000001.")
+    value["max_megapixels"] = float(limit)
     if type(value["image_labels"]) is not bool:
         raise ValueError("Image image_labels must be a boolean.")
     return ImageSettings(**value)

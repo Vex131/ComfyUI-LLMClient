@@ -352,7 +352,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         for config in (None, {}):
             target = self.nodes["chat"] if config is None else self.nodes["agent"]
             with patch.object(target, "run", new_callable=AsyncMock, return_value=("ok", "", "", "")) as run:
-                image_config = {"max_resolution": -1, "image_labels": False}
+                image_config = {"max_megapixels": 0, "image_labels": False}
                 await self.node.execute(self.model, agent_config=config, reasoning_effort="high",
                                         model_config={"image_config": image_config})
                 args = run.call_args.args

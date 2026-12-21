@@ -1,12 +1,12 @@
 """Bounded, deterministic ComfyUI BHWC image encoding used by Generate."""
 import base64
-import math
 from io import BytesIO
 
 import numpy as np
 from PIL import Image
 from .media_resources import check_allocation, check_payload
 from .image_config import resolve_image_config
+from .media_resize import fit_dimensions
 
 
 def encode_batch(image, settings=None, interrupt=None):
@@ -26,9 +26,7 @@ def encode_batch(image, settings=None, interrupt=None):
     if dtype is None or not (
             getattr(dtype, "is_floating_point", False) or getattr(dtype, "kind", None) == "f"):
         raise ValueError("IMAGE must use a floating-point dtype.")
-    longest = max(width, height)
-    scale = config.max_resolution / longest if 0 < config.max_resolution < longest else 1.0
-    target = (max(1, math.floor(width * scale + 0.5)), max(1, math.floor(height * scale + 0.5)))
+    target = fit_dimensions(width, height, config.max_megapixels)
     parts, metadata, total = [], [], 0
     for index in range(count):
         if interrupt:

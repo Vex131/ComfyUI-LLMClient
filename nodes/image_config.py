@@ -12,14 +12,15 @@ class LLMImageConfig(io.ComfyNode):
             node_id="LLMImageConfig", display_name="LLM Image Config", category="LLM Client",
             description="Submission packaging for explicit IMAGE inputs, not video frames. Use upstream image nodes for editing.",
             inputs=[
-                io.Int.Input("max_resolution", default=-1, min=-1, max=0x7FFFFFFFFFFFFFFF,
-                             tooltip="-1 preserves input dimensions. A positive integer limits the transmitted longest edge in pixels; 0 is invalid. Aspect ratio is preserved; images are never upscaled."),
+                io.Float.Input("max_megapixels", display_name="Max megapixels", default=0.0, min=0.0, step=0.01,
+                               tooltip="Maximum pixel area of each image, in megapixels (1 MP = 1,000,000 pixels). 0 preserves original dimensions; 0.5 limits each image to half a million pixels. Preserves aspect ratio without upscaling or padding; does not affect video frames."),
                 io.Boolean.Input("image_labels", default=True,
-                                 tooltip="Include useful Image 1, Image 2 labels for batches without changing image order."),
+                                 tooltip="Add Image 1, Image 2 and similar text labels when sending multiple images, so the model can refer to each one. Image order is unchanged; a single image needs no label."),
             ],
-            outputs=[LLMImageConfigType.Output("image_config")])
+            outputs=[LLMImageConfigType.Output("image_config",
+                                               tooltip="Connect to LLM Model Config to apply these settings to Generate's IMAGE input.")])
 
     @classmethod
-    def execute(cls, max_resolution=-1, image_labels=True):
-        value = dict(max_resolution=max_resolution, image_labels=image_labels)
+    def execute(cls, max_megapixels=0.0, image_labels=True):
+        value = dict(max_megapixels=max_megapixels, image_labels=image_labels)
         return io.NodeOutput(resolve_image_config(value).as_dict())
