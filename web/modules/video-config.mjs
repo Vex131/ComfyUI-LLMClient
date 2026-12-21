@@ -2,7 +2,7 @@ import { hookNode, reorderWidgets } from "../shared/lifecycle.mjs";
 import { captureVisibility, setVisible, linkedWidget } from "../shared/visibility.mjs";
 
 const names = ["mode", "sampling", "sampling_unit", "sample_fps", "interval_seconds", "target_frames", "remove_duplicates",
-    "context_overflow", "max_resolution", "min_resolution", "start_time", "end_time", "frame_timestamps",
+    "context_overflow", "max_megapixels", "min_megapixels", "start_time", "end_time", "frame_timestamps",
     "calibrate_frame_tokens"];
 const matrix = {
     sampling_unit: ["fixed_fps"], sample_fps: ["fixed_fps"],
@@ -14,7 +14,7 @@ export function register(context) {
         name: "LLMClient.VideoConfig",
         nodeCreated(node) {
             const get = name => context.getWidget(node, name);
-            const fields = [...Object.keys(matrix), "remove_duplicates", "min_resolution"]
+            const fields = [...Object.keys(matrix), "remove_duplicates", "min_megapixels"]
                 .map(get).filter(Boolean).map(captureVisibility);
             const arrange = () => reorderWidgets(node, names);
             const refresh = () => {

@@ -557,7 +557,7 @@ class VideoPreparationTests(unittest.TestCase):
 
     def test_resize_before_png_and_early_wire_failure(self):
         source = VideoFromFile(io.BytesIO(video_bytes(width=100, height=50)))
-        result = video.prepare_video(source, VideoSettings(max_resolution=64))
+        result = video.prepare_video(source, VideoSettings(max_megapixels=.002048))
         self.assertEqual(result.frames[0].original_dimensions, (100, 50))
         self.assertEqual(result.frames[0].transmitted_dimensions, (64, 32))
         self.assertEqual(result.frames[0].source_dimensions, (100, 50))

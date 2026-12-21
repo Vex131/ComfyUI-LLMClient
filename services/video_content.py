@@ -143,11 +143,8 @@ def known_tensor_dimensions(source, video_settings, interrupt=None):
         return None
     chunks = _inspect(source, (VideoFromFile, VideoFromComponents, VideoFromList), interrupt)
     width, height = chunks[0]["dimensions"]
-    edge = video_settings.max_resolution
-    if edge and max(width, height) > edge:
-        scale = edge / max(width, height)
-        width, height = max(1, round(width * scale)), max(1, round(height * scale))
-    return width, height
+    from .video import fit_dimensions
+    return fit_dimensions(width, height, video_settings.max_megapixels)
 
 
 def prepare(source, settings, prompt, reference_parts, projected_messages,

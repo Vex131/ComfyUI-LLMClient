@@ -30,7 +30,7 @@ def main():
         data[kind] = {}
         for row, method in enumerate(METHODS):
             settings = dict(DEFAULT_SETTINGS.as_dict(), sampling=method, target_frames=5,
-                            sample_fps=1/2.4, interval_seconds=2.4, max_resolution=128)
+                            sample_fps=1/2.4, interval_seconds=2.4, max_megapixels=.016384)
             started = perf_counter()
             result = video.prepare_video(source, settings, available_frames=5)
             elapsed = perf_counter() - started

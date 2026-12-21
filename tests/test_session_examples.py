@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 class SessionExampleTests(unittest.TestCase):
-    def test_all_examples_use_current_image_configuration(self):
+    def test_all_examples_use_current_media_configuration(self):
         root = Path(__file__).resolve().parents[1]
         for folder in ("examples", "example_workflows"):
             for path in (root / folder).rglob("*.json"):
@@ -15,10 +15,21 @@ class SessionExampleTests(unittest.TestCase):
                         if node.get("class_type") == "LLMGenerate":
                             self.assertNotIn("image_labels", node["inputs"])
                         elif node.get("class_type") == "LLMImageConfig":
-                            self.assertEqual(set(node["inputs"]), {"max_resolution", "image_labels"})
-                            self.assertNotEqual(node["inputs"]["max_resolution"], 0)
+                            self.assertEqual(set(node["inputs"]), {"max_megapixels", "image_labels"})
+                            self.assertGreaterEqual(node["inputs"]["max_megapixels"], 0)
+                        elif node.get("class_type") == "LLMVideoConfig":
+                            self.assertNotIn("max_resolution", node["inputs"])
+                            self.assertNotIn("min_resolution", node["inputs"])
+                            self.assertGreaterEqual(node["inputs"]["max_megapixels"], 0)
                     nodes = {node["id"]: node for node in graph.get("nodes", [])}
                     for node in nodes.values():
+                        if node["type"] in ("LLMImageConfig", "LLMVideoConfig"):
+                            named = node["widgets_values_named"]
+                            self.assertNotIn("max_resolution", named)
+                            self.assertNotIn("min_resolution", named)
+                            self.assertGreaterEqual(named["max_megapixels"], 0)
+                            area = next(i for i in node["inputs"] if i["name"] == "max_megapixels")
+                            self.assertEqual(area["type"], "FLOAT")
                         if node["type"] == "LLMGenerate":
                             self.assertNotIn("image_labels", node.get("widgets_values_named", {}))
                             self.assertNotIn("image_labels", [i["name"] for i in node["inputs"]])

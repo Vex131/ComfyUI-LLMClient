@@ -95,7 +95,7 @@ async def qualify():
                         return result
 
                     cfg = dict(DEFAULT_SETTINGS.as_dict(), sampling=sampling, sample_fps=2,
-                               target_frames=3, max_resolution=64, start_time=0.5,
+                               target_frames=3, max_megapixels=.003072, start_time=0.5,
                                end_time=2.0, frame_timestamps=labels)
                     with patch.object(video, "prepare_video", side_effect=observe):
                         result = await node.execute(

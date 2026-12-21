@@ -35,11 +35,18 @@ class VideoConfigTests(unittest.TestCase):
         fields = {field.name: field for field in schema.inputs}
         ordered = [field.name for field in schema.inputs]
         self.assertEqual(ordered[ordered.index("frame_timestamps") + 1], "calibrate_frame_tokens")
-        self.assertEqual(fields["calibrate_frame_tokens"].display_name, "Calibrate Frame Tokens")
+        calibration = fields["calibrate_frame_tokens"]
+        self.assertIsNone(getattr(calibration, "display_name", None))
+        for text in ("frames from the connected video", "separate sample requests when needed",
+                     "reuses compatible saved results", "No video input means no calibration requests"):
+            self.assertIn(text, calibration.tooltip)
         for name in ("sample_fps", "interval_seconds"):
             self.assertGreater(fields[name].min, 0.0)
             self.assertEqual(fields[name].min, float.fromhex("0x0.0000000000001p-1022"))
-        self.assertEqual(fields["max_resolution"].min, 0)
+        self.assertEqual(fields["max_megapixels"].min, 0)
+        self.assertEqual(fields["min_megapixels"].min, 1e-6)
+        self.assertEqual(fields["max_megapixels"].display_name, "Max megapixels")
+        self.assertEqual(fields["min_megapixels"].display_name, "Min megapixels")
         self.assertEqual([field.name for field in schema.outputs], ["video_config"])
         self.assertEqual(node.execute()[0], resolve_video_config().as_dict())
         self.assertFalse(resolve_video_config().remove_duplicates)
@@ -64,7 +71,7 @@ class VideoConfigTests(unittest.TestCase):
         defaults = dict(DEFAULT_SETTINGS.as_dict(), sampling="fixed_fps")
         for field, good in {
             "mode": ["auto", "native", "sampled_frames"],
-            "sample_fps": [0.001, 30, 60], "max_resolution": [0, 64, 4097],
+            "sample_fps": [0.001, 30, 60], "max_megapixels": [0, 1e-6, .5, 2],
             "start_time": [0, 100], "end_time": [-1, 0.001, 100],
             "frame_timestamps": [True, False],
         }.items():
@@ -75,7 +82,7 @@ class VideoConfigTests(unittest.TestCase):
             "mode": ["AUTO", "", None, 1, []],
             "sampling": ["uniform", "scene", "", None, 1, []],
             "sample_fps": [0, -1, "2", True, None, float("nan"), float("inf"), 10**1000],
-            "max_resolution": [-1, 64.1, 768.0, False, None],
+            "max_megapixels": [-1, 1e-7, False, None, float("inf"), float("nan")],
             "start_time": [-0.1, True, "0", None],
             "end_time": [-2, -0.5, 0, True, None],
             "frame_timestamps": [0, 1, "true", None],
@@ -92,6 +99,13 @@ class VideoConfigTests(unittest.TestCase):
                       dict(defaults, start_time=2, end_time=1)):
             with self.assertRaises(ValueError):
                 resolve_video_config(value)
+        for old in ("max_resolution", "min_resolution"):
+            with self.assertRaisesRegex(ValueError, "Recreate"):
+                resolve_video_config(dict(defaults, **{old: 64}))
+        for value in (0, 1e-7, True, float("nan"), .6):
+            with self.assertRaises(ValueError):
+                resolve_video_config(dict(defaults, context_overflow="balanced", min_megapixels=value))
+        self.assertEqual(resolve_video_config(dict(defaults, min_megapixels=False)).min_megapixels, .05)
         with self.assertRaises(FrozenInstanceError):
             resolve_video_config().mode = "native"
 
@@ -154,7 +168,7 @@ class VideoConfigTests(unittest.TestCase):
                                     sort_keys=True, ensure_ascii=True, default=str)
             self.assertEqual(before, hashlib.sha256(historical.encode()).hexdigest())
             alternatives = {"mode": "native", "sampling": "fixed_fps", "sample_fps": 10.0,
-                            "target_frames": 4, "max_resolution": 4096, "start_time": 1.0,
+                            "target_frames": 4, "max_megapixels": 16.777216, "start_time": 1.0,
                             "end_time": 3.0, "frame_timestamps": False}
             for name, value in alternatives.items():
                 settings = dict(base, video_config=dict(DEFAULT_SETTINGS.as_dict(), **{name: value}))
@@ -167,7 +181,7 @@ class VideoConfigTests(unittest.TestCase):
                 saved = copy.deepcopy(entry)
                 prep.invalidate_incompatible(entry, prep.signature(model, settings, *args))
                 self.assertEqual(entry, saved)
-            image_config = {"max_resolution": 1379, "image_labels": False}
+            image_config = {"max_megapixels": 1.9, "image_labels": False}
             self.assertEqual(prep.signature(model, dict(base, image_config=image_config), *args), before)
             self.assertNotEqual(prep.signature(model, dict(base, max_output_tokens=201), *args), before)
 
@@ -202,7 +216,7 @@ class VideoProviderSeparationTests(unittest.IsolatedAsyncioTestCase):
             result = await node.execute(model, system_prompt="system", prompt="first", seed=1)
             for name, value in {
                 "mode": "native", "sampling": "fixed_fps", "sample_fps": 10.0,
-                "target_frames": 4, "max_resolution": 4096, "start_time": 1.0,
+                "target_frames": 4, "max_megapixels": 16.777216, "start_time": 1.0,
                 "end_time": 3.0, "frame_timestamps": False,
             }.items():
                 settings = dict(DEFAULT_SETTINGS.as_dict(), **{name: value})

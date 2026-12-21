@@ -29,7 +29,7 @@ def expanded(count, width, height):
 class FinalVideoBoundaryTests(unittest.TestCase):
     def test_actual_frame_scan_ceiling_not_selected_count(self):
         settings = VideoSettings(sampling="uniform_count", target_frames=2, remove_duplicates=False,
-                                 max_resolution=64)
+                                 max_megapixels=.004096)
         accepted = prepare_video(expanded(MAX_DECODED_FRAMES + 1, 1, 1), settings)
         self.assertEqual(accepted.source_count, MAX_DECODED_FRAMES + 1)
         self.assertEqual(accepted.decoded_frames, 2)

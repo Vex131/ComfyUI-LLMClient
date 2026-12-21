@@ -18,6 +18,7 @@ import numpy as np
 from PIL import Image
 
 from .media_resources import check_allocation, check_payload
+from .media_resize import fit_dimensions
 from .video_config import resolve_video_config
 from .video_sampling import select_nearest, temporal_count, temporal_rate
 
@@ -544,7 +545,7 @@ def _tensor_array(value):
     return (array * 255).astype("uint8")
 
 
-def _encode(candidate, edge, interrupt):
+def _encode(candidate, max_megapixels, interrupt):
     chunk, frame = candidate
     try:
         _check(interrupt)
@@ -576,11 +577,10 @@ def _encode(candidate, edge, interrupt):
             rotation = int(round(frame.rotation // 90)) % 4 if frame.rotation else 0
             original = (frame.height, frame.width) if rotation % 2 else (frame.width, frame.height)
             fmt = "rgba" if has_alpha else "rgb24"
-            if edge and not rotation and chunk["crop"] is None and max(original) > edge:
-                scale = edge / max(original)
+            size = fit_dimensions(*original, max_megapixels)
+            if not rotation and chunk["crop"] is None and size != original:
                 _check(interrupt)
-                frame = frame.reformat(width=max(1, round(original[0] * scale)),
-                                       height=max(1, round(original[1] * scale)),
+                frame = frame.reformat(width=size[0], height=size[1],
                                        format=fmt, threads=1)
                 _check(interrupt)
             array = frame.to_ndarray(format=fmt)
@@ -595,9 +595,8 @@ def _encode(candidate, edge, interrupt):
             picture = Image.fromarray(array)
         if chunk["kind"] == "tensor" or rotation or chunk["crop"] is not None:
             original = picture.size
-        if edge and max(original) > edge:
-            scale = edge / max(original)
-            size = (max(1, round(original[0] * scale)), max(1, round(original[1] * scale)))
+        size = fit_dimensions(*original, max_megapixels)
+        if size != original:
             if picture.size != size:
                 _check(interrupt)
                 picture = picture.resize(size, Image.Resampling.LANCZOS)
@@ -873,13 +872,10 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                  start + (end - start) * i / (grid_count - 1))
                 if fps is None else start + Fraction(i, 1) / fps
                  for i in range(grid_count))
-    def frame_cost(dimensions, edge):
+    def frame_cost(dimensions, max_megapixels):
         if token_estimator is None:
             return None
-        width, height = dimensions
-        if edge and max(width, height) > edge:
-            scale = edge / max(width, height)
-            width, height = max(1, round(width * scale)), max(1, round(height * scale))
+        width, height = fit_dimensions(*dimensions, max_megapixels)
         cost = token_estimator(width, height)
         if type(cost) is not int or cost < 0:
             raise ValueError("Video token estimator must return a nonnegative integer")
@@ -888,21 +884,28 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
     def reject_overflow(n, tokens):
         if ((available_frames is not None and n > available_frames) or
                 (available_tokens is not None and tokens is not None and tokens > available_tokens)):
-            raise ValueError(f"Video requested at least {n} frames, estimated {tokens} tokens at resolution "
-                             f"{settings.max_resolution or 'original'}; available {available_tokens}, "
+            raise ValueError(f"Video requested at least {n} frames, estimated {tokens} tokens at megapixels "
+                             f"{settings.max_megapixels or 'original'}; available {available_tokens}, "
                               f"provider allowance is {available_frames}.")
 
     # A nonempty valid representation always needs at least one source frame.
-    # Detect a provably impossible budget before any source decoding, for every
-    # sampling method and compromise policy.
-    reject_overflow(1, frame_cost((1, 1), 0))
+    # A calibration for a synthetic 1x1 shape says nothing about actual frames.
+    # Only stable tensor shapes with policies retaining resolution supply an
+    # actual pre-decode lower bound. File shapes may change during decoding;
+    # spatial fitting may encounter advisory shapes.
+    minimum_cost = None
+    if (token_estimator is not None and settings.context_overflow in ("error", "reduce_frames")
+            and all(chunk["kind"] == "tensor" for chunk in chunks)):
+        minimum_cost = min(frame_cost(chunk["display_dimensions"] or chunk["dimensions"],
+                                      settings.max_megapixels) for chunk in chunks)
+    reject_overflow(1, minimum_cost)
     dimension_index = records
 
     tensor_index = (_TensorFrameIndex(chunks, start, end)
                     if all(c["kind"] == "tensor" for c in chunks) else None)
     if settings.context_overflow == "error" and method == "all_frames" and tensor_index is not None:
         costs = [((last - first), frame_cost(chunk["display_dimensions"] or chunk["dimensions"],
-                                              settings.max_resolution))
+                                              settings.max_megapixels))
                  for first, last, _, _, _, _, chunk in tensor_index.ranges]
         total = sum(n * cost for n, cost in costs) if token_estimator is not None else None
         reject_overflow(len(tensor_index), total)
@@ -930,7 +933,7 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                 records.append((timestamp, identity, scene, motion,
                                  None, quality))
                 if settings.context_overflow == "error" and method == "all_frames":
-                    cost = frame_cost(dimensions, settings.max_resolution)
+                    cost = frame_cost(dimensions, settings.max_megapixels)
                     if cost is not None:
                         observed_tokens += cost
                     reject_overflow(len(records), observed_tokens if cost is not None else None)
@@ -1041,7 +1044,7 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
         indices = unique
     selected_count = len(indices)
     adjustments = []
-    edge = settings.max_resolution
+    edge = settings.max_megapixels
 
     def reduce_indices(values, limit):
         if limit >= len(values):
@@ -1069,16 +1072,19 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
         if token_estimator is None:
             return None
         # A component-wise envelope changes aspect ratio and can underestimate
-        # square/portrait frames after longest-edge resizing. Evaluate each
-        # distinct observed shape at this exact proposed edge instead.
-        return max(frame_cost(dimensions, current_edge)
-                   for dimensions in dimension_index.dimensions()) * n
+        # square/portrait frames after area resizing. Evaluate each
+        # distinct observed shape at this exact proposed limit instead.
+        costs = [frame_cost(dimensions, current_edge)
+                 for dimensions in dimension_index.dimensions()]
+        # Zero-cost dimensions are advisory in the generation budget callback.
+        # Do not extrapolate a different shape's calibrated bound onto them.
+        return max(costs) * n if all(costs) else 0
 
     policy = settings.context_overflow
     tokens = estimate(edge, len(indices))
     if available_frames is not None and len(indices) > available_frames:
         if policy in ("error", "reduce_resolution"):
-            raise ValueError(f"Video requested {len(indices)} frames, estimated {tokens} tokens at resolution "
+            raise ValueError(f"Video requested {len(indices)} frames, estimated {tokens} tokens at megapixels "
                              f"{edge or 'original'}; available {available_tokens}, "
                              f"provider allowance is {available_frames}.")
         indices = reduce_indices(indices, available_frames)
@@ -1086,20 +1092,20 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
     tokens = estimate(edge, len(indices))
     if available_tokens is not None and tokens > available_tokens:
         if policy == "error":
-            raise ValueError(f"Video requested {len(indices)} frames, estimated {tokens} tokens at resolution "
+            raise ValueError(f"Video requested {len(indices)} frames, estimated {tokens} tokens at megapixels "
                              f"{edge or 'original'}; available {available_tokens}, provider allowance {available_frames}.")
         if policy in ("reduce_resolution", "balanced"):
-            largest = max(maximum_dimensions)
+            largest = max(w * h for w, h in dimension_index.dimensions()) / 1_000_000
             current = min(edge, largest) if edge else largest
-            floor = min(current, settings.min_resolution)
+            floor = min(current, settings.min_megapixels)
             # Balanced spends at most one quarter of the linear resolution before
             # reducing frames, rather than immediately collapsing to the floor.
-            target_floor = max(floor, int(current * .75)) if policy == "balanced" else floor
+            target_floor = max(floor, current * .5625) if policy == "balanced" else floor
             while tokens > available_tokens and current > target_floor:
-                current = max(target_floor, int(current * .9))
+                current = max(target_floor, current * .81)
                 edge = current
                 tokens = estimate(edge, len(indices))
-            if edge != settings.max_resolution:
+            if edge != settings.max_megapixels:
                 adjustments.append("reduced_resolution")
         if tokens > available_tokens and policy in ("reduce_frames", "balanced"):
             per_frame = estimate(edge, 1)
@@ -1109,17 +1115,17 @@ def _prepare_video_v2_indexed(video, settings, available_frames, available_bytes
                 # Now spend remaining permitted spatial detail, without having
                 # collapsed to the floor before considering temporal coverage.
                 while per_frame > available_tokens and current > floor:
-                    current = max(floor, int(current * .9))
+                    current = max(floor, current * .81)
                     edge = current
                     per_frame = estimate(edge, 1)
                 permitted = len(indices) if not per_frame else available_tokens // per_frame
-                if edge != settings.max_resolution and "reduced_resolution" not in adjustments:
+                if edge != settings.max_megapixels and "reduced_resolution" not in adjustments:
                     adjustments.append("reduced_resolution")
             indices = reduce_indices(indices, min(len(indices), permitted))
             adjustments.append("reduced_frames")
             tokens = estimate(edge, len(indices))
         if tokens > available_tokens or not indices:
-            raise ValueError(f"Video cannot fit {len(indices)} frames at minimum resolution; "
+            raise ValueError(f"Video cannot fit {len(indices)} frames at minimum megapixels; "
                              f"estimated {tokens} tokens, available {available_tokens}.")
     if not indices:
         raise ValueError("No video frame allowance remains")

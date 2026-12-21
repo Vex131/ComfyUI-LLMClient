@@ -95,7 +95,7 @@ class VideoResourceV2Tests(unittest.TestCase):
     def test_balanced_fits_minimal_representation_before_rejecting(self):
         result = video.prepare_video(
             self._tiny_source(), dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
-                                     context_overflow="balanced", min_resolution=2),
+                                     context_overflow="balanced", min_megapixels=1e-6),
             available_tokens=2, token_estimator=lambda w, h: w * h)
         self.assertEqual(result.frame_count, 1)
         self.assertLessEqual(result.estimated_tokens, 2)
@@ -124,6 +124,51 @@ class VideoResourceV2Tests(unittest.TestCase):
         original, transmitted, png = video._encode((chunk, 0), 0, None)
         self.assertEqual((original, transmitted), ((12, 8), (12, 8)))
         self.assertEqual(Image.open(io.BytesIO(png)).size, (12, 8))
+
+    def test_megapixel_shapes_match_planning_estimation_and_encoding(self):
+        sys.path.insert(0, os.environ.get("COMFYUI_ROOT", os.path.expanduser("~/ComfyUI")))
+        import torch
+        from comfy_api.latest._input_impl.video_types import VideoFromComponents, VideoFromList
+        from comfy_api.latest._util import VideoComponents
+        from services import video_content
+        from services.video_config import VideoSettings
+
+        def source(width, height):
+            return VideoFromComponents(VideoComponents(
+                images=torch.zeros((1, height, width, 3)), frame_rate=Fraction(1)))
+
+        wide, tall = source(1440, 600), source(600, 1440)
+        settings = VideoSettings(sampling="all_frames", max_megapixels=.5)
+        self.assertEqual(video_content.known_tensor_dimensions(wide, settings), (1095, 456))
+        self.assertEqual(video_content.known_tensor_dimensions(tall, settings), (456, 1095))
+        seen = []
+        def cost(w, h):
+            seen.append((w, h))
+            return w * h
+        result = video.prepare_video(VideoFromList([wide, tall]), settings,
+                                     token_estimator=cost, available_tokens=2 * 1095 * 456)
+        self.assertEqual([frame.transmitted_dimensions for frame in result.frames],
+                         [(1095, 456), (456, 1095)])
+        self.assertEqual(result.estimated_tokens, 2 * 1095 * 456)
+        self.assertTrue({(1095, 456), (456, 1095)}.issubset(seen))
+        for frame in result.frames:
+            self.assertEqual(Image.open(io.BytesIO(frame.png_bytes)).size, frame.transmitted_dimensions)
+        small = source(12, 8)
+        self.assertEqual(video.prepare_video(small, settings).frames[0].transmitted_dimensions, (12, 8))
+        original = VideoSettings(sampling="all_frames", max_megapixels=0)
+        self.assertEqual(video.prepare_video(wide, original).frames[0].transmitted_dimensions, (1440, 600))
+
+    def test_area_reduction_respects_minimum_and_terminates(self):
+        source = self._tiny_source()
+        options = dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                       max_megapixels=0, min_megapixels=4e-6,
+                       context_overflow="reduce_resolution")
+        result = video.prepare_video(source, options, available_tokens=8,
+                                     token_estimator=lambda w, h: w * h)
+        self.assertLessEqual(result.estimated_tokens, 8)
+        with self.assertRaisesRegex(ValueError, "minimum megapixels"):
+            video.prepare_video(source, options, available_tokens=0,
+                                token_estimator=lambda w, h: w * h)
 
     def test_versioned_settings_active_validation_and_legacy(self):
         legacy = dict(mode="auto", sampling="uniform", sample_fps=2, max_frames=100,
@@ -166,20 +211,20 @@ class VideoResourceV2Tests(unittest.TestCase):
             video.prepare_video(source, dict(base, sampling="all_frames", context_overflow="error"),
                                 available_tokens=100, token_estimator=estimator)
         spatial = video.prepare_video(
-            source, dict(base, sampling="all_frames", context_overflow="reduce_resolution", min_resolution=2),
+            source, dict(base, sampling="all_frames", context_overflow="reduce_resolution", min_megapixels=4e-6),
             available_tokens=240, token_estimator=estimator)
         self.assertEqual(spatial.frame_count, 10)
         self.assertLessEqual(spatial.estimated_tokens, 240)
         self.assertIn("reduced_resolution", spatial.adjustments)
         balanced = video.prepare_video(
-            source, dict(base, sampling="all_frames", context_overflow="balanced", min_resolution=2),
+            source, dict(base, sampling="all_frames", context_overflow="balanced", min_megapixels=4e-6),
             available_tokens=200, token_estimator=estimator)
         self.assertGreater(balanced.frame_count, 0)
         self.assertLessEqual(balanced.estimated_tokens, 200)
         self.assertIn("reduced_frames", balanced.adjustments)
         with self.assertRaisesRegex(ValueError, "provider allowance"):
             video.prepare_video(source, dict(base, sampling="all_frames", context_overflow="reduce_resolution",
-                                             min_resolution=2), available_frames=3)
+                                             min_megapixels=4e-6), available_frames=3)
 
     def test_large_scan_and_selected_count(self):
         sys.path.insert(0, os.environ.get("COMFYUI_ROOT", os.path.expanduser("~/ComfyUI")))
@@ -323,7 +368,7 @@ class VideoResourceV2Tests(unittest.TestCase):
                 stats[0] += 1
                 stats[1] += size * size
                 yield Fraction(i), (0, i), (chunk, Frame(size))
-        settings = dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames", max_resolution=0)
+        settings = dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames", max_megapixels=0)
         with patch.object(video, "_inspect", return_value=[chunk]), \
                 patch.object(video, "_iter_frames", side_effect=scan), \
                 patch.object(video, "_encode", return_value=((1, 1), (1, 1), b"png")):

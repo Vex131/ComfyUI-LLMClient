@@ -33,7 +33,7 @@ provider acceptance or model quality.
 
 | Workflow | Video Config choice |
 | --- | --- |
-| `v2/all-frames.json` | Every eligible frame; original resolution (`max_resolution=0`) |
+| `v2/all-frames.json` | Every eligible frame; original dimensions (`max_megapixels=0`) |
 | `v2/sparse-interval.json` | Fixed temporal sampling in seconds-between-frames units |
 | `v2/fixed-fps.json` | Requested FPS with fail-on-overflow policy |
 | `v2/uniform-count.json` | Requested frame quantity across the logical segment |

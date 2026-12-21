@@ -25,7 +25,7 @@ class VideoContinuityTests(unittest.IsolatedAsyncioTestCase):
                                         video=tensor_video(), model_config={"video_config": video_settings()})
         original = copy.deepcopy(self.entry(first))
         fields = {"mode": "sampled_frames", "sampling": "fixed_fps", "sample_fps": 1.0,
-                  "target_frames": 2, "max_resolution": 64, "start_time": 0.5,
+                  "target_frames": 2, "max_megapixels": .004096, "start_time": 0.5,
                   "end_time": 1.5, "frame_timestamps": False}
         expected = None
         with patch.object(video, "prepare_video", wraps=video.prepare_video) as prepare:

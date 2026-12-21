@@ -15,8 +15,8 @@ class VideoSettings:
     target_frames: int = 128
     remove_duplicates: bool = False
     context_overflow: str = "reduce_frames"
-    max_resolution: int = 768
-    min_resolution: int = 256
+    max_megapixels: float = 0.5
+    min_megapixels: float = 0.05
     start_time: float = 0.0
     end_time: float = -1.0
     frame_timestamps: bool = True
@@ -54,7 +54,7 @@ def resolve_video_config(value=None):
         "sample_fps": method == "fixed_fps" and value["sampling_unit"] == "fps",
         "interval_seconds": method == "fixed_fps" and value["sampling_unit"] == "interval_seconds",
         "target_frames": method == "uniform_count",
-        "min_resolution": value["context_overflow"] in ("balanced", "reduce_resolution"),
+        "min_megapixels": value["context_overflow"] in ("balanced", "reduce_resolution"),
     }
     for name, active in active_fields.items():
         if not active:
@@ -67,7 +67,8 @@ def resolve_video_config(value=None):
         if type(value[name]) is not bool:
             raise ValueError(f"Video {name} must be a boolean.")
     # Only active values and common settings reach numeric validation.
-    numeric = ("sample_fps", "interval_seconds", "start_time", "end_time")
+    numeric = ("sample_fps", "interval_seconds", "start_time", "end_time",
+               "max_megapixels", "min_megapixels")
     for name in numeric:
         number = value[name]
         try:
@@ -77,7 +78,7 @@ def resolve_video_config(value=None):
         if not valid:
             raise ValueError(f"Video {name} must be a finite number.")
         value[name] = float(number)
-    for name in ("target_frames", "max_resolution", "min_resolution"):
+    for name in ("target_frames",):
         if type(value[name]) is not int:
             raise ValueError(f"Video {name} must be an integer.")
     if value["sample_fps"] <= 0:
@@ -86,12 +87,12 @@ def resolve_video_config(value=None):
         raise ValueError("Video interval_seconds must be positive.")
     if method == "uniform_count" and value["target_frames"] < 1:
         raise ValueError("Video target_frames must be positive.")
-    if value["max_resolution"] < 0:
-        raise ValueError("Video max_resolution must be nonnegative.")
+    if value["max_megapixels"] < 0 or 0 < value["max_megapixels"] < 1e-6:
+        raise ValueError("Video max_megapixels must be zero or at least one pixel.")
     if value["context_overflow"] in ("balanced", "reduce_resolution"):
-        if value["min_resolution"] <= 0 or (value["max_resolution"] and
-                                            value["min_resolution"] > value["max_resolution"]):
-            raise ValueError("Video min_resolution must be positive and not exceed max_resolution.")
+        if value["min_megapixels"] < 1e-6 or (value["max_megapixels"] and
+                                               value["min_megapixels"] > value["max_megapixels"]):
+            raise ValueError("Video min_megapixels must be at least one pixel and not exceed max_megapixels.")
     if value["start_time"] < 0 or (value["end_time"] != -1 and value["end_time"] <= value["start_time"]):
         raise ValueError("Video start_time and end_time must define an ordered segment.")
     return VideoSettings(**value)

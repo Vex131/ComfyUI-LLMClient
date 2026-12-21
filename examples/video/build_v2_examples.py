@@ -15,8 +15,8 @@ FIELDS = (
     ("target_frames", "INT", 128),
     ("remove_duplicates", "BOOLEAN", False),
     ("context_overflow", "COMBO", "reduce_frames"),
-    ("max_resolution", "INT", 768),
-    ("min_resolution", "INT", 256),
+    ("max_megapixels", "FLOAT", 0.5),
+    ("min_megapixels", "FLOAT", 0.05),
     ("start_time", "FLOAT", 0.0),
     ("end_time", "FLOAT", -1.0),
     ("frame_timestamps", "BOOLEAN", True),
@@ -57,7 +57,7 @@ def main():
         node = next(n for n in graph["nodes"] if n["type"] == "LLMVideoConfig")
         values = {name: default for name, _, default in FIELDS}
         values.update(sampling=sampling, context_overflow=overflow,
-                      max_resolution=0 if filename == "all-frames" else 768,
+                      max_megapixels=0 if filename == "all-frames" else 0.5,
                        sampling_unit="interval_seconds" if filename == "sparse-interval" else "fps",
                        remove_duplicates=False)
         node["inputs"] = [

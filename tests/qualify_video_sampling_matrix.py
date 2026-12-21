@@ -92,7 +92,7 @@ def main():
         td.text((x0, 0), name, fill="black")
     for row, method in enumerate(METHODS):
         config = dict(base, sampling=method, target_frames=8,
-                      sample_fps=1/3, interval_seconds=3, max_resolution=144)
+                      sample_fps=1/3, interval_seconds=3, max_megapixels=.020736)
         start = perf_counter()
         result = video.prepare_video(source, config, available_frames=8)
         results[method] = metrics(result, perf_counter()-start)
@@ -130,7 +130,7 @@ def main():
             container.mux(packet)
     generation = perf_counter()-started
     config = dict(base, sampling="fixed_fps", sampling_unit="interval_seconds",
-                  interval_seconds=30, max_resolution=64)
+                  interval_seconds=30, max_megapixels=.004096)
     physical = VideoFromFile(str(path.resolve()))
     runs = {}
     for label, fallback in (("sparse", False), ("sequential", True)):

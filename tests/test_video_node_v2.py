@@ -16,16 +16,16 @@ class VideoNodeV2Tests(unittest.TestCase):
         self.assertEqual(fields["context_overflow"].default, "reduce_frames")
         self.assertNotIn("device", fields)
         order = list(fields)
-        self.assertEqual(order[order.index("context_overflow") + 1], "max_resolution")
-        self.assertEqual(fields["max_resolution"].min, 0)
+        self.assertEqual(order[order.index("context_overflow") + 1], "max_megapixels")
+        self.assertEqual(fields["max_megapixels"].min, 0)
         self.assertNotIn("max_frames", fields)
         self.assertNotIn("config_version", fields)
         self.assertEqual(schema.outputs[0].name, "video_config")
         self.assertEqual(fields["sampling"].options, ["all_frames", "fixed_fps", "uniform_count"])
         self.assertTrue({"scene_sensitivity", "motion_sensitivity", "minimum_fps", "maximum_fps"}.isdisjoint(fields))
-        self.assertIn("Reciprocal", fields["sampling_unit"].tooltip)
-        self.assertIn("off by default", fields["remove_duplicates"].tooltip)
-        self.assertIn("not exact tokenizer counts", fields["context_overflow"].tooltip)
+        self.assertIn("0.1 fps and a 10-second interval request the same rate", fields["sampling_unit"].tooltip)
+        self.assertIn("May miss slow or subtle movement", fields["remove_duplicates"].tooltip)
+        self.assertIn("not generic estimates", fields["context_overflow"].tooltip)
 
         class Resolved:
             def __init__(self, value):

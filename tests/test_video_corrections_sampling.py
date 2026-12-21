@@ -26,7 +26,7 @@ class VideoCorrectionSamplingTests(unittest.TestCase):
             "all_frames": set(), "fixed_fps": {"sample_fps"},
             "uniform_count": {"target_frames"},
         }
-        names = set().union(*active.values()) | {"min_resolution", "interval_seconds"}
+        names = set().union(*active.values()) | {"min_megapixels", "interval_seconds"}
         for method, used in active.items():
             with self.subTest(method=method):
                 base = dict(DEFAULT_SETTINGS.as_dict(), sampling=method)

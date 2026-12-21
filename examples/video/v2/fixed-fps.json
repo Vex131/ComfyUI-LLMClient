@@ -544,20 +544,20 @@
           "link": null
         },
         {
-          "localized_name": "max_resolution",
-          "name": "max_resolution",
-          "type": "INT",
+          "localized_name": "max_megapixels",
+          "name": "max_megapixels",
+          "type": "FLOAT",
           "widget": {
-            "name": "max_resolution"
+            "name": "max_megapixels"
           },
           "link": null
         },
         {
-          "localized_name": "min_resolution",
-          "name": "min_resolution",
-          "type": "INT",
+          "localized_name": "min_megapixels",
+          "name": "min_megapixels",
+          "type": "FLOAT",
           "widget": {
-            "name": "min_resolution"
+            "name": "min_megapixels"
           },
           "link": null
         },
@@ -622,8 +622,8 @@
         128,
         false,
         "error",
-        768,
-        256,
+        0.5,
+        0.05,
         0.0,
         -1.0,
         true,
@@ -638,8 +638,8 @@
         "target_frames": 128,
         "remove_duplicates": false,
         "context_overflow": "error",
-        "max_resolution": 768,
-        "min_resolution": 256,
+        "max_megapixels": 0.5,
+        "min_megapixels": 0.05,
         "start_time": 0.0,
         "end_time": -1.0,
         "frame_timestamps": true,
