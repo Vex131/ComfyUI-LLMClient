@@ -13,7 +13,7 @@ def _dimensions(item):
     return tuple(original), tuple(transmitted)
 
 
-def _attachment_lines(items):
+def _attachment_lines(items, *, compact=False):
     sizes = [item.get("encoded_bytes") for item in items]
     total = sum(sizes) if all(type(size) is int and size >= 0 for size in sizes) else None
     lines = []
@@ -22,7 +22,8 @@ def _attachment_lines(items):
         value = "{}x{}".format(*original)
         if original != transmitted:
             value += " -> {}x{}".format(*transmitted)
-        value += " ({})".format(count)
+        if not compact or len(groups) > 1:
+            value += " ({})".format(count)
         lines.append(("Resolution:    " if index == 0 else "               ") + value)
     if total is not None:
         # Keep decimal MB consistently, without turning small nonzero payloads
@@ -62,7 +63,8 @@ def media_lines(items):
         rate = summary.get("effective_fps")
         if method and type(rate) in (int, float) and math.isfinite(rate) and rate >= 0:
             details.append("{:.3g} frames/s".format(rate))
-        if summary.get("budget_reduced") is True:
+        adjustments = summary.get("overflow_adjustments") or summary.get("adjustments")
+        if summary.get("budget_reduced") is True and not adjustments:
             details.append("frame budget reduced")
         duplicates = summary.get("duplicate_reductions")
         if type(duplicates) is int and duplicates > 0:
@@ -80,29 +82,37 @@ def media_lines(items):
         elif sampling == "uniform_count" and type(target) is int:
             lines.append("Requested:     {} frames".format(target))
         source_rate = summary.get("eligible_source_fps")
-        if sampling == "all_frames" and type(source_rate) in (int, float) and math.isfinite(source_rate):
+        if (sampling == "all_frames" and type(source_rate) in (int, float)
+                and math.isfinite(source_rate) and source_rate >= 0
+                and (type(rate) not in (int, float) or not math.isfinite(rate)
+                     or format(source_rate, ".3g") != format(rate, ".3g"))):
             lines.append("Source density: {:.3g} frames/s".format(source_rate))
-        counts = [(label, summary[key]) for key, label in (
+        counts = []
+        previous = None
+        for key, label in (
             ("source_count", "source"), ("analyzed_count", "analyzed"),
-            ("selected_count", "selected"), ("submitted_count", "submitted"))
-                  if type(summary.get(key)) is int and summary[key] >= 0]
+            ("selected_count", "selected")):
+            value = summary.get(key)
+            if type(value) is int and value > 0:
+                if value != len(frames) and value != previous:
+                    counts.append((label, value))
+                previous = value
         if counts:
             lines.append("Frames:        " + ", ".join("{} {}".format(value, label) for label, value in counts))
         visual_duplicates = summary.get("duplicate_removals")
         if sampling != "all_frames" and type(visual_duplicates) is int and visual_duplicates > 0:
             lines.append("Visual dedup:  {} frames removed".format(visual_duplicates))
-        for key, label in (("estimated_visual_tokens", "Visual tokens: "),
-                           ("available_tokens", "Video budget:  ")):
-            value = summary.get(key)
-            if type(value) is int and value >= 0:
-                lines.append(label + "~{:,} (estimated)".format(value))
-        adjustments = summary.get("overflow_adjustments")
         if isinstance(adjustments, (tuple, list)) and adjustments:
             lines.append("Adjustments:   " + "; ".join(str(value) for value in adjustments))
         calibration = summary.get("frame_calibration")
         if isinstance(calibration, dict):
             reason, probes = calibration.get("reason"), calibration.get("probe_requests")
-            if isinstance(reason, str) and reason != "disabled" and type(probes) is int:
-                lines.append("Calibration:   {}; {} probe requests".format(reason.replace("_", " "), probes))
-        lines.extend(_attachment_lines(frames))
+            if reason != "disabled":
+                status = ("calibrated" if isinstance(reason, str) and reason.startswith("calibrated_") else
+                          "saved" if isinstance(reason, str) and reason.startswith("saved_") else
+                          "provider count" if reason == "native_count_preferred" else "unverified")
+                if type(probes) is int and probes > 0:
+                    status += " ({} probe{})".format(probes, "" if probes == 1 else "s")
+                lines.append("Calibration:   " + status)
+        lines.extend(_attachment_lines(frames, compact=True))
     return lines

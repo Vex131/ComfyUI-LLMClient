@@ -48,7 +48,7 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
             first = await self.nodes["generate"].LLMGenerate.execute(
                 self.model, prompt="all originals", video=source, image=references,
                 model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
-                                                    max_resolution=0)})
+                                                    max_megapixels=0)})
             self.assertEqual(len(self.frames(self.requests[-1])), 340)
             first_messages = self.requests[-1]["messages"]
             self.assertEqual(prepare.call_count, 1)
@@ -64,6 +64,40 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "capacity is unknown"):
                 await self.nodes["generate"].LLMGenerate.execute(self.model, video=object())
         self.assertEqual(self.requests, [])
+
+    async def test_mixed_dimensions_do_not_extrapolate_calibrated_frame_costs(self):
+        other = VideoFromComponents(VideoComponents(
+            images=torch.zeros((4, 16, 24, 3)), frame_rate=Fraction(2)))
+        source = VideoFromList([tensor_video(4, 2), other])
+        for policy in ("error", "reduce_frames", "reduce_resolution", "balanced"):
+            with self.subTest(policy=policy), \
+                    patch.object(client, "reliable_context", return_value=7000), \
+                    patch.object(accounting, "_official_visual_contract", return_value=True), \
+                    patch.object(accounting, "production_saved", side_effect=lambda base, model, w, h, *args:
+                                 1000 if (w, h) == (12, 8) else None), \
+                    patch.object(accounting, "may_count_multimodal", return_value=False):
+                await self.nodes["generate"].LLMGenerate.execute(
+                    self.model, video=source, model_config={"video_config": dict(
+                        DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow=policy)})
+                frames = self.frames(self.requests[-1])
+                self.assertEqual([(frame.width, frame.height) for frame in frames],
+                                 [(12, 8)] * 4 + [(24, 16)] * 4)
+
+    async def test_calibrated_video_cannot_authorize_generic_reference_rejection(self):
+        def estimate(width, height, fallback):
+            return 1000 if (width, height) == (12, 8) else 100000
+        estimate.status = lambda w, h, fallback: {
+            "estimate": estimate(w, h, fallback),
+            "source": "calibrated" if (w, h) == (12, 8) else "generic",
+            "reason": "saved_revision" if (w, h) == (12, 8) else None}
+        with patch.object(client, "reliable_context", return_value=20000), \
+                patch.object(accounting, "visual_estimator", return_value=estimate), \
+                patch.object(accounting, "may_count_multimodal", return_value=False):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(4, 2), image=np.zeros((1, 16, 24, 3), np.float32),
+                model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                                   context_overflow="error")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 5)
 
     async def test_authoritative_complete_multimodal_count_beats_generic_estimate(self):
         async def count(_session, _base, _key, payload):
@@ -91,7 +125,7 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
                     DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow="error")})
         self.assertEqual(len(self.frames(self.requests[-1])), 4)
 
-    async def test_unrepresentable_multimodal_count_falls_back_to_policy(self):
+    async def test_unrepresentable_multimodal_count_leaves_generic_estimates_advisory(self):
         async def count(_session, _base, _key, payload):
             if self.frames(payload):
                 return None
@@ -100,11 +134,10 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
         with patch.object(client, "reliable_context", return_value=2000), \
                 patch.object(accounting, "may_count_multimodal", return_value=True), \
                 patch.object(client, "count_chat", side_effect=count):
-            with self.assertRaisesRegex(ValueError, "estimated"):
-                await self.nodes["generate"].LLMGenerate.execute(
-                    self.model, video=tensor_video(8, 4), model_config={"video_config": dict(
-                        DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow="error")})
-        self.assertEqual(self.requests, [])
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(8, 4), model_config={"video_config": dict(
+                    DEFAULT_SETTINGS.as_dict(), sampling="all_frames", context_overflow="error")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 8)
 
     async def test_agent_native_tools_count_matches_actual_request_with_inherited_media(self):
         first = await self.nodes["generate"].LLMGenerate.execute(
@@ -193,7 +226,7 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
                     else:
                         self.assertTrue(len(frames) < 4 or frames[0].width < 600)
 
-    async def test_unrepresentable_count_fallback_obeys_all_four_policies(self):
+    async def test_unrepresentable_count_never_compromises_media_from_generic_estimates(self):
         source = VideoFromComponents(VideoComponents(
             images=torch.zeros((4, 600, 600, 3)), frame_rate=Fraction(2)))
 
@@ -210,23 +243,11 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
                 self.requests.clear()
                 config = {"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
                                                 context_overflow=policy)}
-                if policy == "error":
-                    with self.assertRaisesRegex(ValueError, "estimated"):
-                        await self.nodes["generate"].LLMGenerate.execute(
-                            self.model, video=source, model_config=config)
-                    self.assertEqual(self.requests, [])
-                else:
-                    await self.nodes["generate"].LLMGenerate.execute(
-                        self.model, video=source, model_config=config)
-                    frames = self.frames(self.requests[-1])
-                    if policy == "reduce_frames":
-                        self.assertLess(len(frames), 4)
-                        self.assertEqual(frames[0].width, 600)
-                    elif policy == "reduce_resolution":
-                        self.assertEqual(len(frames), 4)
-                        self.assertLess(frames[0].width, 600)
-                    else:
-                        self.assertTrue(len(frames) < 4 or frames[0].width < 600)
+                await self.nodes["generate"].LLMGenerate.execute(
+                    self.model, video=source, model_config=config)
+                frames = self.frames(self.requests[-1])
+                self.assertEqual(len(frames), 4)
+                self.assertEqual([(frame.width, frame.height) for frame in frames], [(600, 600)] * 4)
 
     async def test_authoritative_overflow_recounts_multiple_policy_adjustments(self):
         async def count(_session, _base, _key, payload):
@@ -400,13 +421,13 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
             await self.nodes["generate"].LLMGenerate.execute(
                 self.model, video=source, model_config={"video_config": dict(
                     DEFAULT_SETTINGS.as_dict(), sampling="fixed_fps", sample_fps=1,
-                    max_resolution=0, min_resolution=256, context_overflow="balanced")})
+                    max_megapixels=0, min_megapixels=.065536, context_overflow="balanced")})
         self.assertTrue(any(len(frames) > 1 and all(width == 100 for width, _ in frames)
                             for frames in seen))
         self.assertEqual([(frame.width, frame.height) for frame in self.frames(self.requests[-1])],
                          [(100, 100)])
 
-    async def test_count_lost_during_search_uses_conservative_fallback(self):
+    async def test_count_lost_during_search_does_not_enforce_generic_fallback(self):
         calls = 0
 
         async def count(_session, _base, _key, payload):
@@ -421,13 +442,14 @@ class VideoV2Integration(unittest.IsolatedAsyncioTestCase):
         with patch.object(client, "reliable_context", return_value=500), \
                 patch.object(accounting, "may_count_multimodal", return_value=True), \
                 patch.object(client, "count_chat", side_effect=count):
-            with self.assertRaises(ValueError):
-                await self.nodes["generate"].LLMGenerate.execute(
-                    self.model, video=tensor_video(8, 4), model_config={"video_config": dict(
-                        DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
-                        context_overflow="reduce_frames")})
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, video=tensor_video(8, 4), model_config={"video_config": dict(
+                    DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                    context_overflow="reduce_frames")})
         self.assertGreater(calls, 1)
-        self.assertEqual(self.requests, [])
+        # The first reduction was justified by a real complete-request count;
+        # losing that counter must not trigger further heuristic reductions.
+        self.assertEqual(len(self.frames(self.requests[-1])), 4)
 
     async def test_fallback_fitting_candidate_reuses_encoded_frames(self):
         async def count(_session, _base, _key, payload):
@@ -485,14 +507,16 @@ class VideoBudgetTests(unittest.TestCase):
         # Cache reuse does not release occupied context.
         self.assertGreaterEqual(plan["existing_tokens"], 2000)
 
-    def test_uncertain_count_does_not_become_exact_and_final_growth_is_checked(self):
+    def test_uncertain_count_and_final_estimated_growth_remain_advisory(self):
         payload = {"messages": [{"role": "user", "content": "x" * 100}]}
         plan = context.video_budget(payload, {"max_context": 10000},
                                     native_count={"status": "ok", "tokens": 1})
         self.assertGreater(plan["existing_tokens"], 1)
-        with self.assertRaisesRegex(context.ContextBudgetError, "Estimated V2 request"):
-            context.validate_request([{"role": "user", "content": "x" * 10000}], None,
-                                     {"max_context": 100, "_video_budget_active": True})
+        # Neither a large advisory video estimate nor an exhausted advisory
+        # baseline may reject before calibrated/native evidence is available.
+        context.validate_request([{"role": "user", "content": "x" * 10000}], None,
+                                 {"max_context": 100, "_video_budget_active": True})
+        self.assertEqual(context.video_budget(payload, {"max_context": 1})["available_tokens"], 0)
         # Ordinary non-video estimation semantics are unchanged.
         context.validate_request(payload["messages"], None, {"max_context": 1})
 
@@ -504,13 +528,12 @@ class VideoBudgetTests(unittest.TestCase):
         with self.assertRaises(context.ContextBudgetError):
             context.validate_request(messages, None, sampling, native_count=dict(exact, tokens=91))
 
-    def test_fallback_estimate_includes_response_format_and_margin(self):
+    def test_generic_response_format_estimate_cannot_reject_video_request(self):
         messages = [{"role": "user", "content": "short"}]
         sampling = {"max_context": 1000, "_video_budget_active": True}
         context.validate_request(messages, None, sampling)
-        with self.assertRaisesRegex(context.ContextBudgetError, "uncertainty/management"):
-            context.validate_request(messages, None, sampling,
-                                     response_format={"schema": "x" * 4000})
+        context.validate_request(messages, None, sampling,
+                                 response_format={"schema": "x" * 4000})
 
     def test_original_resolution_estimate_has_no_2048_resize_assumption(self):
         self.assertGreater(context.visual_tokens(8000, 4000), context.visual_tokens(2048, 1024))

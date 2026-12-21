@@ -15,6 +15,7 @@ from ..agent import engine, policy
 from ..workflow import context as wc
 from ...services import assets
 from ...services.video_config import copy_model_settings, resolve_video_config
+from ...services.media_resize import fit_dimensions
 
 
 def settings(model_config, context_management):
@@ -90,6 +91,12 @@ def validate_projected_images(model, vision, messages, *, strict=True):
     if strict:
         raise ValueError(error)
     return False
+
+
+def validate_reused_video_limit(model, messages):
+    limit = capabilities.model_image_limit(model["base_url"], model["model"])
+    if type(limit) is int and limit > 0 and video_content.image_count(messages) > limit:
+        raise ValueError("Connected video and projected conversation exceed the provider image limit.")
 
 
 def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
@@ -174,7 +181,40 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
     reporter = execution_events.current()
     def progress(value):
         execution_events.stage("video", _throttled=True, video_progress=value)
+    def calibrated_status(width, height):
+        if not hasattr(visual_estimator, "status"):
+            return False
+        status = visual_estimator.status(width, height, context.visual_tokens(width, height))
+        # Only isolated calibrate_frame_tokens probes produce these saved bounds.
+        # Passive observations and generic formulas are advisory, not fitting gates.
+        return (status.get("source") == "calibrated"
+                and (status.get("reason") or "").startswith("saved_"))
+
+    def frame_budget_cost(width, height):
+        if not baseline_calibrated or not calibrated_status(width, height):
+            return 0
+        return (visual_estimator(width, height, context.visual_tokens(width, height))
+                + (24 if video_settings.frame_timestamps else 8))
+
+    def baseline_visuals_calibrated():
+        for message in count_payload.get("messages", []):
+            parts = message.get("content")
+            for part in parts if isinstance(parts, list) else ():
+                if part.get("type") != "image_url":
+                    continue
+                image = part.get("image_url")
+                dimensions = context.image_dimensions(image)
+                if (set(part) - {"type", "image_url"} or not isinstance(image, dict)
+                        or set(image) - {"url", "detail"} or image.get("detail", "auto") != "auto"
+                        or not str(image.get("url", "")).startswith("data:image/png;base64,")
+                        or not dimensions or not calibrated_status(*dimensions)):
+                    return False
+        return True
+
+    baseline_calibrated = False
     async def prepare_frames(budget, *, search_edge=None, search=False, calibration_sample=False):
+        nonlocal baseline_calibrated
+        baseline_calibrated = baseline_visuals_calibrated()
         return await asyncio.to_thread(
             video_content.prepare, video, prepared.sampling, prompt, reference_parts,
             payload.get("messages", [])[:-1], payload,
@@ -182,9 +222,8 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
             comfy.model_management.throw_exception_if_processing_interrupted,
             available_tokens=budget,
             token_estimator=(lambda width, height: 1 if video_settings.context_overflow == "reduce_frames"
-                             else min(search_edge, max(width, height))) if search else
-            (lambda width, height: visual_estimator(width, height, context.visual_tokens(width, height))
-             + (24 if video_settings.frame_timestamps else 8)),
+                             else min(search_edge, width * height)) if search else
+            frame_budget_cost,
              progress=progress if reporter and reporter.live_stats else None,
              calibration_sample=calibration_sample)
 
@@ -274,18 +313,18 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                 # token floor: only the complete provider count decides a fit.
                 # Each preparation reuses the service's policy-aware selection,
                 # including scene ranking, timestamp ordering and resource gates.
-                # Clamp the proxy to this candidate's transmitted edge so an
+                # Clamp the proxy to this candidate's transmitted area so an
                 # unselected larger source frame cannot impose its own minimum.
                 # It is not a token estimate; every resulting candidate is counted.
                 search_edge = (None if video_settings.context_overflow == "reduce_frames" else
-                               max(max(item["transmitted"]) for item in metadata))
+                               max(math.prod(item["transmitted"]) for item in metadata))
                 upper = None
                 while True:
                     if video_settings.context_overflow == "reduce_frames":
                         current, floor = len(metadata), 1
                     else:
-                        current = max(max(item["transmitted"]) for item in metadata) * len(metadata)
-                        floor = max(min(max(item["original"]), video_settings.min_resolution)
+                        current = max(math.prod(item["transmitted"]) for item in metadata) * len(metadata)
+                        floor = max(math.prod(fit_dimensions(*item["original"], video_settings.min_megapixels))
                                     for item in metadata)
                         if video_settings.context_overflow == "reduce_resolution":
                             floor *= len(metadata)
@@ -367,7 +406,13 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                              if metadata else 0)
                 summary["estimated_tokens"] = estimated
                 summary["estimated_visual_tokens"] = estimated
-                if not searched and type(estimated) is int and estimated <= plan["available_tokens"]:
+                baseline_calibrated = baseline_visuals_calibrated()
+                calibrated = baseline_calibrated and metadata and all(
+                    calibrated_status(*item["transmitted"]) for item in metadata)
+                if not calibrated:
+                    # Failed counting/probing must not promote a heuristic to a limit.
+                    pass
+                elif not searched and type(estimated) is int and estimated <= plan["available_tokens"]:
                     # The candidate already satisfies conservative fallback.
                     summary["available_tokens"] = plan["available_tokens"]
                 elif video_settings.context_overflow == "error":
@@ -378,6 +423,14 @@ async def attach_video_request(session, api_key, prepared, video, prompt, payloa
                     content = metadata = None
                     content, metadata = await prepare_frames(plan["available_tokens"])
     if metadata and plan:
+        calibrated = baseline_calibrated and all(
+            calibrated_status(*item["transmitted"]) for item in metadata)
+        summary = metadata[0].setdefault("video_summary", {})
+        estimated = len(metadata) * max(
+            visual_estimator(*item["transmitted"], context.visual_tokens(*item["transmitted"]))
+            + (24 if video_settings.frame_timestamps else 8) for item in metadata)
+        summary.update(estimated_tokens=estimated, estimated_visual_tokens=estimated,
+                       token_budget_enforced=calibrated or "complete_request_tokens" in plan)
         statuses = ([visual_estimator.status(*item["transmitted"],
                                              context.visual_tokens(*item["transmitted"]))
                      for item in metadata] if hasattr(visual_estimator, "status") else [])

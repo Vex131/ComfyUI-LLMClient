@@ -46,15 +46,15 @@ class VideoAccountingPrefixTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(anchored["existing_tokens"], unmatched["existing_tokens"])
         self.assertEqual(native["existing_tokens"], 50)
 
-    def test_final_guard_counts_the_inclusive_measured_prefix(self):
+    def test_measured_prefix_does_not_authorize_estimated_request_rejection(self):
         prior = [{"role": "user", "content": "cached history"}]
         messages = prior + [{"role": "assistant", "content": "answer"},
                             {"role": "user", "content": "new video"}]
         anchor = context.usage_anchor(prior, None, ["model"], 900)
         estimate = lambda view, tools: context.estimate_request(view, tools, anchor, ["model"])
         sampling = {"max_context": 1000, "_video_budget_active": True}
-        with self.assertRaises(context.ContextBudgetError):
-            context.validate_request(messages, None, sampling, estimator=estimate)
+        self.assertGreater(estimate(messages, None), 850)
+        context.validate_request(messages, None, sampling, estimator=estimate)
         context.validate_request(messages, None, sampling, estimator=estimate,
                                  native_count={"status": "ok", "authoritative": True,
                                                "equivalent": True, "tokens": 50})

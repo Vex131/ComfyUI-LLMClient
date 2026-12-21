@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, os.environ.get("COMFYUI_ROOT", os.path.expanduser("~/ComfyUI")))
 import numpy as np
@@ -173,7 +173,69 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
     def media_urls(self, body):
         return [part["image_url"]["url"] for message in body["messages"]
                 if isinstance(message.get("content"), list) for part in message["content"]
-                if part.get("type") == "image_url"]
+                 if part.get("type") == "image_url"]
+
+    async def test_config_node_megapixels_reaches_direct_and_agent_http(self):
+        import torch
+        from fractions import Fraction
+        from comfy_api.latest._input_impl.video_types import VideoFromComponents
+        from comfy_api.latest._util import VideoComponents
+        source = VideoFromComponents(VideoComponents(
+            images=torch.zeros((1, 600, 1440, 3)), frame_rate=Fraction(1)))
+        config = self.nodes["video_config"].LLMVideoConfig.execute(
+            sampling="all_frames", max_megapixels=.5)[0]
+        model_config = self.nodes["config"].LLMModelConfig.execute(video_config=config)[0]
+        for agent in (None, {"assets_tool": False, "web_tool": False}):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=source, model_config=model_config,
+                agent_config=agent, live_stats=False)
+            self.assertEqual([image.size for image in self.frames(self.requests[-1])], [(1095, 456)])
+
+    async def test_calibration_probe_and_saved_gate_use_transmitted_shape(self):
+        import torch
+        from fractions import Fraction
+        from comfy_api.latest._input_impl.video_types import VideoFromComponents
+        from comfy_api.latest._util import VideoComponents
+        source = VideoFromComponents(VideoComponents(
+            images=torch.zeros((1, 600, 1440, 3)), frame_rate=Fraction(1)))
+        config = {"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                       max_megapixels=.5, calibrate_frame_tokens=True)}
+        probe = AsyncMock(return_value={"reason": "calibrated_unknown_revision", "probe_requests": 6})
+        with patch.object(accounting, "_official_visual_contract", return_value=True), \
+                patch.object(accounting, "may_count_multimodal", return_value=False), \
+                patch.object(accounting, "production_saved", return_value=None), \
+                patch.object(accounting, "calibrate_frame", probe):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=source, model_config=config)
+        self.assertEqual(probe.await_args.args[5:7], (1095, 456))
+        url = probe.await_args.args[4][0]["image_url"]["url"]
+        self.assertEqual(Image.open(io.BytesIO(base64.b64decode(url.split(",")[1]))).size, (1095, 456))
+        self.assertEqual(self.frames(self.requests[-1])[0].size, (1095, 456))
+        probe.reset_mock()
+        with patch.object(accounting, "_official_visual_contract", return_value=True), \
+                patch.object(accounting, "may_count_multimodal", return_value=False), \
+                patch.object(accounting, "production_saved",
+                             side_effect=lambda base, model, w, h, *args: 700 if (w, h) == (1095, 456) else None), \
+                patch.object(accounting, "calibrate_frame", probe):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=source, model_config=config)
+        probe.assert_not_awaited()
+        self.assertEqual(self.frames(self.requests[-1])[0].size, (1095, 456))
+
+    async def test_final_video_stats_remove_estimates_and_duplicate_frame_details(self):
+        with patch.object(accounting, "may_count_multimodal", return_value=False):
+            result = await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=tensor_video(362, 24),
+                model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                                   calibrate_frame_tokens=True)})
+        video_stats = result[3].split("Video Frames:", 1)[1]
+        self.assertEqual(len(self.frames(self.requests[-1])), 362)
+        self.assertIn("Sampling:      All Frames, 24 frames/s", video_stats)
+        self.assertIn("Calibration:   unverified", video_stats)
+        self.assertEqual(video_stats.count("362"), 1)
+        for removed in ("Visual tokens:", "Video budget:", "Source density:", "0 probe",
+                        "unverified visual", "analyzed", "selected", "submitted", "(estimated)"):
+            self.assertNotIn(removed, video_stats)
 
     async def test_direct_real_frames_references_and_inherited_session(self):
         from services import video

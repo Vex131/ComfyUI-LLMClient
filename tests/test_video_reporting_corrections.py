@@ -27,7 +27,8 @@ class VideoReportingCorrections(unittest.TestCase):
                 summary = video_summary(prepared)
                 self.assertEqual({k for k in summary if k.startswith("requested_")}, expected)
                 text = video_description(prepared, summary)
-                lines = "\n".join(media_lines([{"media_kind": "video_frame", "video_summary": summary}]))
+                lines = "\n".join(media_lines(
+                    [{"media_kind": "video_frame", "video_summary": summary}] * prepared.frame_count))
                 if method != "fixed_fps":
                     self.assertNotIn("999", text)
                     self.assertNotIn("999", lines)
@@ -39,7 +40,8 @@ class VideoReportingCorrections(unittest.TestCase):
                     self.assertNotIn("Visual dedup:", lines)
                 else:
                     self.assertIn("Visual dedup:  4 frames removed", lines)
-                self.assertIn("3 submitted", lines)
+                self.assertIn("Video Frames:  3", lines)
+                self.assertNotIn("3 submitted", lines)
                 self.assertIn("not continuous observation", text)
 
     def test_removed_analysis_statistics_are_not_reported_for_temporal(self):
@@ -66,5 +68,6 @@ class VideoReportingCorrections(unittest.TestCase):
         text = video_description(prepared, summary)
         self.assertIn("110 eligible source frames", text)
         self.assertIn("submitted timestamp span 0.1–10.2 seconds", text)
-        lines = media_lines([{"media_kind": "video_frame", "video_summary": summary}])
+        lines = media_lines([{"media_kind": "video_frame", "video_summary": summary}] * prepared.frame_count)
+        self.assertIn("Sampling:      All Frames, 0.273 frames/s", lines)
         self.assertIn("Source density: 10 frames/s", lines)

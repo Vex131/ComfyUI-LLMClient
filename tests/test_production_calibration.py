@@ -302,6 +302,85 @@ class GenerateCalibrationTests(unittest.IsolatedAsyncioTestCase):
     asyncTearDown = fixture.GenerateVideoTests.asyncTearDown
     frames = fixture.GenerateVideoTests.frames
 
+    async def test_uncalibrated_overflow_never_blocks_or_reduces_frames(self):
+        from providers import client
+        for policy in ("error", "reduce_frames", "reduce_resolution", "balanced"):
+            with self.subTest(policy=policy), \
+                    patch.object(client, "reliable_context", return_value=247000), \
+                    patch.object(client, "count_chat", new=AsyncMock(return_value=None)), \
+                    patch.object(accounting, "may_count_multimodal", return_value=False), \
+                    patch.object(accounting, "production_saved", return_value=None), \
+                    patch.object(self.nodes["preparation"].context, "visual_tokens", return_value=768):
+                await self.nodes["generate"].LLMGenerate.execute(
+                    self.model, prompt="video", video=tensor_video(266, 2),
+                    model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(),
+                                                       sampling="all_frames",
+                                                       context_overflow=policy)})
+                self.assertEqual(len(self.frames(self.requests[-1])), 266)
+
+    async def test_failed_calibration_cannot_enforce_generic_budget(self):
+        from providers import client
+        with patch.object(client, "reliable_context", return_value=2000), \
+                patch.object(accounting, "_official_visual_contract", return_value=True), \
+                patch.object(accounting, "production_saved", return_value=None), \
+                patch.object(accounting, "may_count_multimodal", return_value=False), \
+                patch.object(accounting, "calibrate_frame", new=AsyncMock(
+                    return_value={"reason": "cache_unavailable", "probe_requests": 6})):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=tensor_video(8, 2),
+                model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                                   context_overflow="error",
+                                                   calibrate_frame_tokens=True)})
+        self.assertEqual(len(self.frames(self.requests[-1])), 8)
+
+    async def test_passive_visual_observations_do_not_authorize_token_gate(self):
+        from providers import client
+        def estimate(width, height, fallback):
+            return 100000
+        estimate.status = lambda *args: {"source": "calibrated", "reason": None,
+                                         "estimate": 100000}
+        with patch.object(client, "reliable_context", return_value=2000), \
+                patch.object(accounting, "may_count_multimodal", return_value=False), \
+                patch.object(accounting, "visual_estimator", return_value=estimate):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=tensor_video(8, 2),
+                model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                                   context_overflow="error")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 8)
+
+    async def test_unrelated_one_pixel_calibration_cannot_reject_actual_frames(self):
+        from providers import client
+        with patch.object(client, "reliable_context", return_value=2000), \
+                patch.object(accounting, "_official_visual_contract", return_value=True), \
+                patch.object(accounting, "may_count_multimodal", return_value=False), \
+                patch.object(accounting, "production_saved", side_effect=lambda base, model, w, h, *args:
+                             100000 if (w, h) == (1, 1) else None):
+            await self.nodes["generate"].LLMGenerate.execute(
+                self.model, prompt="video", video=tensor_video(8, 2),
+                model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(), sampling="all_frames",
+                                                   context_overflow="error")})
+        self.assertEqual(len(self.frames(self.requests[-1])), 8)
+
+    async def test_saved_calibration_still_enforces_overflow(self):
+        from providers import client
+        for policy in ("error", "reduce_frames"):
+            with self.subTest(policy=policy), \
+                    patch.object(client, "reliable_context", return_value=4096), \
+                    patch.object(accounting, "_official_visual_contract", return_value=True), \
+                    patch.object(accounting, "production_saved", return_value=1000), \
+                    patch.object(accounting, "may_count_multimodal", return_value=False):
+                run = self.nodes["generate"].LLMGenerate.execute(
+                    self.model, prompt="video", video=tensor_video(8, 2),
+                    model_config={"video_config": dict(DEFAULT_SETTINGS.as_dict(),
+                                                       sampling="all_frames",
+                                                       context_overflow=policy)})
+                if policy == "error":
+                    with self.assertRaisesRegex(ValueError, "estimated"):
+                        await run
+                else:
+                    await run
+                    self.assertLess(len(self.frames(self.requests[-1])), 8)
+
     async def test_generate_probes_only_when_enabled_and_passes_sampled_frames(self):
         probe = AsyncMock(return_value={"reason": "calibrated_unknown_revision", "probe_requests": 6})
         with patch.object(accounting, "_official_visual_contract", return_value=True), \

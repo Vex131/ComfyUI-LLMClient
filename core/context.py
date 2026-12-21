@@ -234,8 +234,8 @@ def video_budget(payload, sampling, *, native_count=None, management=None, count
                  anchor=None, model_key=None, visual_estimator=None):
     """Plan new video against the existing effective context, including cache.
 
-    Estimates are intentionally usable for the user's V2 media-fitting policy;
-    this does not turn them into authoritative general request rejection.
+    This allowance is advisory unless the caller has calibrated frame costs or
+    an authoritative equivalent complete-request count.
     """
     maximum = effective_capacity(sampling.get("max_context"))
     if maximum is None:
@@ -260,12 +260,6 @@ def video_budget(payload, sampling, *, native_count=None, management=None, count
     output = sampling.get("max_output_tokens", -1)
     reserved = output if type(output) is int and output > 0 else 0
     remaining = maximum - baseline - reserved - margin
-    if remaining <= 0 and not count_candidate:
-        raise ContextBudgetError(
-            f"No estimated video context remains: capacity {maximum}, existing input "
-            f"{baseline}{' measured' if measured else ' estimated'}, output reservation {reserved}, "
-            f"uncertainty/management margin {margin}. Compact eligible history, increase explicit "
-            "context within serving capacity, or reduce other inputs.")
     return {"available_tokens": max(0, remaining), "capacity": maximum, "existing_tokens": baseline,
             "reserved_output": reserved, "safety_margin": margin,
             "estimation": "generic conservative visual estimate; provider acceptance not guaranteed"}
@@ -275,33 +269,11 @@ def validate_request(messages, tools, sampling, management=None, reference=None,
                      estimator=None, native_count=None, provider_capacity=None, response_format=None):
     """Validate the final request using an equivalent count when available.
 
-    Ordinary estimates remain advisory. V2 video requests additionally use a
-    conservative fallback planning guard when an equivalent count is unavailable.
-    The fallback margin is not a measured provider or physical limit.
+    Whole-request estimates remain advisory even when individual video frames
+    have calibrated costs: other attachments and suffixes may still be heuristic.
     """
     input_budget(sampling, management)
     maximum = effective_capacity(sampling.get("max_context"), provider_capacity)
-    exact = (isinstance(native_count, dict) and native_count.get("status") == "ok"
-             and native_count.get("authoritative") is True and native_count.get("equivalent") is True
-             and type(native_count.get("tokens")) is int and 0 <= native_count["tokens"] <= 10**12)
-    if maximum is not None and sampling.get("_video_budget_active") is True and not exact:
-        # New suffix/tool/repair content may grow after initial media planning.
-        # Reject before dispatch, without replaying tools or changing inherited
-        # media. This remains explicitly an estimate, not a provider restriction.
-        estimated = int(estimator(messages, tools) if estimator is not None else
-                        estimate_request(messages, tools, response_format=response_format))
-        output = sampling.get("max_output_tokens", -1)
-        reserve = output if type(output) is int and output > 0 else 0
-        margin = math.ceil(maximum * 0.15)
-        if management and management.get("enabled"):
-            margin = max(margin, parse_buffer(management.get("buffer", "15%"), maximum))
-        if estimated + reserve + margin > maximum:
-            raise ContextBudgetError(
-                f"Estimated V2 request context {estimated} plus reserved output {reserve} "
-                f"and uncertainty/management margin {margin} exceeds "
-                f"effective capacity {maximum} after request changes. Reduce current video density, "
-                "other inputs or tool results, or compact eligible history. "
-                "This is a conservative planning rejection, not measured provider usage.")
     if maximum is None or not isinstance(native_count, dict):
         return
     tokens = native_count.get("tokens")
