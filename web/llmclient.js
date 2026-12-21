@@ -422,9 +422,11 @@ registerFeature({
         const test = node.addWidget("button", "test_connection", "Test Connection", () =>
             testConnection(node, test, "Test Connection")
         );
-        node.addWidget("button", "api_keys", "Manage API Keys", () =>
+        test.tooltip = "Check the provider URL and load its available models into the model menu.";
+        const keys = node.addWidget("button", "api_keys", "Manage API Keys", () =>
             openApiKeys(getWidget(node, "base_url")?.value ?? "")
         );
+        keys.tooltip = "Open the API key manager. Keys are stored on the ComfyUI server, not in workflows.";
         for (const name of ["base_url", "model"]) {
             const widget = getWidget(node, name);
             if (!widget) continue;
@@ -510,6 +512,7 @@ function renderApiKeys(baseUrl = "") {
     const storage = element("div", "Checking API key storage...", muted);
     const diagnostics = element("details", "", muted);
     const diagnosticsTitle = element("summary", "Storage details");
+    diagnosticsTitle.title = "Show the server's key storage backend and any fallback reason.";
     const diagnosticsBody = element("div", "", "white-space:pre-wrap;overflow-wrap:anywhere;");
     diagnostics.append(diagnosticsTitle, diagnosticsBody);
     const notices = element("div", "", "font-size:12px;color:#fbbf24;white-space:pre-wrap;");
@@ -520,27 +523,35 @@ function renderApiKeys(baseUrl = "") {
     const providerTitle = element("h3", "Model provider API keys", "margin:0;font-size:16px;");
     const list = element("div", "", "display:flex;flex-direction:column;gap:8px;");
     const nameInput = input("text", "Provider name (optional)", "Provider name (optional)");
+    nameInput.title = "Optional label to help identify this provider in the key manager.";
     nameInput.maxLength = 100;
     const urlInput = input("text", "https://api.example.com/v1", "Provider base URL");
+    urlInput.title = "Base URL used to match this key to a provider node.";
     urlInput.value = baseUrl;
     const providerFields = element("div", "", "display:flex;flex-wrap:wrap;gap:8px;");
     nameInput.style.cssText += "flex:1 1 180px;min-width:0;";
     urlInput.style.cssText += "flex:1 1 180px;min-width:0;";
     providerFields.append(nameInput, urlInput);
     const keyInput = input("password", "Enter provider API key", "Provider API key");
+    keyInput.title = "API key for this provider URL. It is stored on the server, not in the workflow.";
     const save = button("Save provider API key");
+    save.title = "Save or replace the key associated with this provider URL on the server.";
     const formActions = element("div");
     formActions.append(save);
     providers.append(providerTitle, list, providerFields, keyInput, formActions);
 
     const search = element("details", "", "border:1px solid var(--border-color,#444);border-radius:10px;padding:16px;");
     const searchTitle = element("summary", "Web search providers", "cursor:pointer;font-weight:600;font-size:16px;");
+    searchTitle.title = "Configure optional web search providers on the server.";
     const fallbackHelp = element("p", "Web search works without an API key using a fallback provider.", muted);
     const searchHelp = element("p", "Add a Tavily API key to use Tavily for web search.", muted);
     const searchStatus = element("div", "", muted);
     const searchInput = input("password", "Enter Tavily API key", "Tavily API key");
+    searchInput.title = "API key used for Tavily web searches; stored on the server, not in the workflow.";
     const searchSave = button("Save Tavily API key");
     const searchDelete = button("Remove Tavily API key");
+    searchSave.title = "Save or replace the server's Tavily API key.";
+    searchDelete.title = "Remove the server's saved Tavily API key.";
     searchDelete.hidden = true;
     searchStatus.setAttribute("aria-live", "polite");
     const searchActions = element("div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;");
@@ -549,8 +560,11 @@ function renderApiKeys(baseUrl = "") {
     const searxHelp = element("p", "Enter the URL of a SearXNG server with JSON search enabled.", muted);
     const searxStatus = element("div", "", muted);
     const searxInput = input("url", "http://127.0.0.1:8888", "SearXNG server URL");
+    searxInput.title = "URL of a SearXNG server reachable from ComfyUI with JSON search enabled.";
     const searxSave = button("Save SearXNG URL");
     const searxDelete = button("Remove SearXNG URL");
+    searxSave.title = "Save or update the SearXNG server URL used for web search.";
+    searxDelete.title = "Remove the saved SearXNG URL; an environment-configured URL may still apply.";
     searxDelete.hidden = true;
     searxStatus.setAttribute("aria-live", "polite");
     const searxActions = element("div", "", "display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;");
@@ -602,9 +616,11 @@ function renderApiKeys(baseUrl = "") {
                 identity.append(element("div", entry.base_url, "font-size:13px;overflow-wrap:anywhere;"));
                 const actions = element("div", "", "display:flex;gap:8px;");
                 const replace = button("Replace");
+                replace.title = "Fill the provider fields so you can enter and save a replacement key.";
                 replace.setAttribute("aria-label", "Replace API key for " + entry.base_url);
                 replace.onclick = () => { nameInput.value = entry.name || ""; urlInput.value = entry.base_url; keyInput.focus(); };
                 const remove = button("Remove");
+                remove.title = "Remove the saved API key for this provider URL from the server.";
                 remove.setAttribute("aria-label", "Remove API key for " + entry.base_url);
                 remove.onclick = async () => {
                     error.textContent = "";
@@ -688,6 +704,7 @@ function openApiKeys(baseUrl) {
     const close = document.createElement("button");
     close.type = "button";
     close.textContent = "Close";
+    close.title = "Close the API key manager.";
     close.style.cssText = "margin:0 20px 20px;padding:7px 14px;border-radius:6px;cursor:pointer;";
     close.onclick = () => dialog.close();
     dialog.append(renderApiKeys(baseUrl), close);
@@ -1100,6 +1117,7 @@ registerFeature({
             refresh();
             node.setDirtyCanvas(true, true);
         }, { values: [], serialize: false });
+        selector.tooltip = "Choose a saved conversation or start a new session when memory is enabled. Connected sessions may be read-only.";
         const selectorVisibility = { ...captureVisibility(selector), type: "combo", size: () => [0, 20] };
         setVisible(selectorVisibility, !!memory.value);
         selector.serialize = false;
@@ -1169,6 +1187,7 @@ registerFeature({
             const filter = document.createElement("input");
             filter.type = "search";
             filter.placeholder = "Filter sessions";
+            filter.title = "Filter the saved session list by its displayed date and time.";
             filter.setAttribute("aria-label", "Filter sessions");
             Object.assign(filter.style, { width: "100%", boxSizing: "border-box", marginBottom: "4px",
                                            background: "var(--comfy-input-bg, #222)", color: "inherit" });
@@ -1189,6 +1208,7 @@ registerFeature({
                 const choose = document.createElement("button");
                 choose.type = "button";
                 choose.textContent = text;
+                choose.title = entry ? "Use this saved conversation session." : "Start a new conversation session.";
                 Object.assign(choose.style, { flex: "1", textAlign: "left", background: "transparent",
                                                color: "inherit", border: "0", cursor: "pointer" });
                 choose.onclick = () => { close(); callback(); };
@@ -1197,7 +1217,7 @@ registerFeature({
                     const remove = document.createElement("button");
                     remove.type = "button";
                     remove.textContent = "×";
-                    remove.title = "Delete session";
+                    remove.title = "Permanently delete this saved session after confirmation.";
                     remove.setAttribute("aria-label", `Delete session ${text}`);
                     Object.assign(remove.style, { background: "transparent", color: "inherit",
                                                    border: "0", cursor: "pointer", fontSize: "18px" });
@@ -1443,6 +1463,9 @@ registerFeature({
             node.addWidget("button", "upload_document", "Choose file to upload", () => input.click()),
             node.addWidget("button", "upload_folder", "Choose folder to upload", () => folderInput.click()),
         ]) {
+            button.tooltip = button.name === "upload_document"
+                ? "Choose supported files to upload to the ComfyUI server and set the document path. Up to 500 files, 20 MB each."
+                : "Choose a folder of supported files to upload to the ComfyUI server and set the document path. Up to 500 files, 20 MB each.";
             button.serialize = false;
             (button.options ||= {}).serialize = false;
         }
@@ -1515,6 +1538,7 @@ registerFeature({
                 node.setDirtyCanvas(true, true);
             }
         });
+        button.tooltip = "Download the selected preset embedding model to the ComfyUI server's models/llm_embeddings folder.";
     },
 });
 
@@ -1875,9 +1899,12 @@ function register(context) {
                 "background:var(--comfy-input-bg,#222);color:var(--input-text,#ddd);border:1px solid var(--border-color,#555);";
             textarea.spellcheck = false;
             textarea.readOnly = true;
+            textarea.title = "Read-only preview of the latest delivered text. Large text may be shortened in this display.";
             textarea.setAttribute("aria-label", "Text preview");
             copy.textContent = "Copy";
             clear.textContent = "Clear";
+            copy.title = "Copy all available delivered text, including text not shown in the shortened display.";
+            clear.title = "Clear this preview only; it does not change the source text.";
             copy.type = clear.type = "button";
             copy.style.cssText = clear.style.cssText = "padding:1px 6px;margin:0;font-size:10px;line-height:12px;min-height:0;" +
                 "background:var(--comfy-input-bg,#222);color:var(--input-text,#ddd);border:1px solid var(--border-color,#555);border-radius:3px;";
@@ -2161,10 +2188,11 @@ const __llmModule13 = (() => {
 const { hookNode } = __llmModule1;
 
 const labels = {
-    preparing: "Preparing request", images: "Processing images", video: "Preparing video",
+    preparing: "Preparing request", loading_session: "Opening session", saving_session: "Saving session",
+    images: "Processing images", video: "Preparing video",
     documents: "Preparing documents",
-    counting: "Counting context", compacting: "Compacting context", waiting: "Waiting for provider",
-    waiting_prompt: "Waiting / reading prompt", prefill: "Reading prompt",
+    counting: "Preparing request", compacting: "Compacting context", waiting: "Waiting for provider",
+    waiting_prompt: "Waiting for provider", prefill: "Processing input",
     reasoning: "Generating reasoning", response: "Generating response", tool_call: "Generating tool call",
     tool: "Running tool", retrieving: "Retrieving documents", finalizing: "Finalizing response",
     validating: "Validating JSON", repairing: "Repairing JSON", completed: "Completed",
@@ -2225,6 +2253,18 @@ function cacheMetrics(e) {
         { cached, fresh, percent: total > 0 ? 100 * cached / total : null, invalid: false };
 }
 
+function contextMetrics(e) {
+    const valid = value => Number.isSafeInteger(value) && value >= 0;
+    if (e.context_count_source === "reported" && valid(e.context_tokens) &&
+        ["context", "input", "last_known"].includes(e.context_label))
+        return { tokens: e.context_tokens, label: e.context_label };
+    // A generic visual estimate or estimated generated suffix is not a context
+    // measurement. Keep only the actual provider input when it is available.
+    if (e.input_token_source === "reported" && valid(e.input_tokens))
+        return { tokens: e.input_tokens, label: "input" };
+    return { tokens: null, label: e.context_label ?? "context" };
+}
+
 // Snapshots use null for unavailable measurements. Preserve only measurements
 // belonging to the same execution; cache evidence is an atomic request group.
 function projectEvent(event, previous) {
@@ -2270,14 +2310,12 @@ function statusLayout(state, width, now = state?.received ?? 0) {
     const visible = !!state && state.event.live_stats !== false;
     const left = 14, right = Math.max(left, width - 14), available = right - left;
     if (!visible) return { height: 0, left, right, available };
-    const e = state.event, cache = cacheMetrics(e);
-    const hasContext = Number.isFinite(e.context_tokens) && e.context_tokens >= 0 &&
-        ["reported", "estimated"].includes(e.context_count_source) &&
-        ["context", "input", "last_known"].includes(e.context_label);
+    const e = state.event, cache = cacheMetrics(e), measuredContext = contextMetrics(e);
+    const hasContext = measuredContext.tokens != null;
     const hasCapacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0;
     const [,,, count, speed] = statusText(state, now);
     const prefill = prefillText(e);
-    const contextValue = hasContext ? `${e.context_count_source === "estimated" ? "≈" : ""}${integers.format(e.context_tokens)}` : "";
+    const contextValue = hasContext ? integers.format(measuredContext.tokens) : "";
     const capacityText = hasCapacity ? `/ ${integers.format(e.context_capacity)} tokens` : "";
     const budgetCapacity = "/ 262,144 tokens";
     // Ordinary snapshots reserve the same geometry before metrics arrive and
@@ -2451,19 +2489,19 @@ function drawStatus(ctx, state, width, y, now) {
         rows.forEach((row, i) => (alignRight ? rightText : text)(row, x, baseline + i * 18, limit, font, fill));
         return rows.length;
     };
-    const contextName = e.context_label === "input" ? "Input usage" :
-        e.context_label === "last_known" ? "Last known context" : "Context usage";
+    const measuredContext = contextMetrics(e);
+    const contextName = measuredContext.label === "input" ? "Input usage" :
+        measuredContext.label === "last_known" ? "Last known context" : "Context usage";
     const capacity = Number.isFinite(e.context_capacity) && e.context_capacity > 0 ? e.context_capacity : null;
-    const ratio = context && capacity ? e.context_tokens / capacity : null;
+    const ratio = context && capacity ? measuredContext.tokens / capacity : null;
     const percent = ratio > 0 && ratio * 100 < 0.05 ? "<0.1" : decimals.format(ratio * 100);
-    const percentText = ratio == null ? "—" :
-        `${e.context_count_source === "estimated" ? "≈" : ""}${percent}%`;
+    const percentText = ratio == null ? "—" : `${percent}%`;
     ctx.font = unitFont;
     const percentWidth = ctx.measureText(percentText).width;
     {
         const top = layout.context.top;
         text(contextName, left, top + 12, available - (percentText ? percentWidth + 8 : 0));
-        const contextValue = context ? `${e.context_count_source === "estimated" ? "≈" : ""}${integers.format(e.context_tokens)}` : "—";
+        const contextValue = context ? integers.format(measuredContext.tokens) : "—";
         wrapped(contextValue, left, top + 34, available, valueFont, context ? foreground : muted);
         ctx.font = valueFont;
         const valueWidth = ctx.measureText(contextValue).width;
@@ -2899,7 +2937,7 @@ const { captureVisibility, setVisible, linkedWidget } = __llmModule0;
 
 
 const names = ["mode", "sampling", "sampling_unit", "sample_fps", "interval_seconds", "target_frames", "remove_duplicates",
-    "context_overflow", "max_resolution", "min_resolution", "start_time", "end_time", "frame_timestamps",
+    "context_overflow", "max_megapixels", "min_megapixels", "start_time", "end_time", "frame_timestamps",
     "calibrate_frame_tokens"];
 const matrix = {
     sampling_unit: ["fixed_fps"], sample_fps: ["fixed_fps"],
@@ -2911,7 +2949,7 @@ function register(context) {
         name: "LLMClient.VideoConfig",
         nodeCreated(node) {
             const get = name => context.getWidget(node, name);
-            const fields = [...Object.keys(matrix), "remove_duplicates", "min_resolution"]
+            const fields = [...Object.keys(matrix), "remove_duplicates", "min_megapixels"]
                 .map(get).filter(Boolean).map(captureVisibility);
             const arrange = () => reorderWidgets(node, names);
             const refresh = () => {
@@ -2970,7 +3008,7 @@ function register(context) {
     context.registerFeature({
         name: "LLMClient.ImageConfig",
         nodeCreated(node) {
-            const arrange = () => reorderWidgets(node, ["max_resolution", "image_labels"]);
+            const arrange = () => reorderWidgets(node, ["max_megapixels", "image_labels"]);
             hookNode(node, "onConfigure", { after: arrange });
             arrange();
         },
@@ -3126,7 +3164,7 @@ function registerFrontend(context) {
 return { featureCatalog, registerFrontend };
 })();
 
-const diagnostics = { revision: "4f4f28aa68bd5185", initialized: false, errors: [] };
+const diagnostics = { revision: "0c4f98c2a615aa51", initialized: false, errors: [] };
 globalThis.__LLMClientFrontend = diagnostics;
 function report(message, error) {
     diagnostics.errors.push({ message, error: error?.message || String(error ?? "") });
