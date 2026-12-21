@@ -58,6 +58,10 @@ class VideoConfigTests(unittest.TestCase):
         self.assertTrue(model.define_schema().inputs[-1].optional)
         self.assertEqual(model.execute()[0], {
             "temperature": -1, "top_p": -1, "top_k": -1,
+            "min_p": 0.05, "repetition_penalty": 1.0,
+            "frequency_penalty": 0.0, "presence_penalty": 0.0,
+            "sampling_defaults": ["temperature", "top_p", "top_k", "min_p",
+                                  "repetition_penalty", "frequency_penalty", "presence_penalty"],
             "max_output_tokens": -1, "timeout_seconds": 300,
         })
         generate = nodes["generate"].LLMGenerate.define_schema()

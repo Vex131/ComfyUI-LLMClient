@@ -68,7 +68,8 @@ def request_metadata(payload):
             images += sum(isinstance(item, dict) and item.get("type") in
                           ("image_url", "input_image", "image") for item in content)
     sampling = {}
-    for key in ("temperature", "top_p", "top_k", "max_tokens", "max_completion_tokens", "seed"):
+    for key in ("temperature", "top_p", "top_k", "min_p", "repetition_penalty",
+                "frequency_penalty", "presence_penalty", "max_tokens", "max_completion_tokens", "seed"):
         value = payload.get(key)
         if type(value) in (int, float) and abs(value) < 10**12:
             sampling[key] = value

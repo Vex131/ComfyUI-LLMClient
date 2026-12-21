@@ -45,7 +45,8 @@ def completed_contract(health, props, status, model):
 def _strata_count_body(payload):
     """Translate only the text/tool subset verified against Strata's converters."""
     allowed = {"model", "messages", "tools", "tool_choice", "reasoning_effort",
-               "temperature", "top_p", "top_k", "max_tokens", "seed"}
+               "temperature", "top_p", "top_k", "max_tokens", "seed",
+               "min_p", "repetition_penalty", "frequency_penalty", "presence_penalty"}
     if set(payload) - allowed:
         return None
     if any(payload.get(k) is not None for k in ("response_format", "chat_template_kwargs", "reasoning")):

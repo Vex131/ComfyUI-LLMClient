@@ -25,7 +25,8 @@ def settings(model_config, context_management):
         raise ValueError("Invalid LLM Context Management.")
     sampling = copy_model_settings(model_config)
     current = {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds", "video_config",
-               "image_config"}
+               "image_config", "min_p", "repetition_penalty", "frequency_penalty", "presence_penalty",
+               "sampling_defaults"}
     if set(sampling) - current:
         raise ValueError("LLM Model Config contains unsupported settings; recreate the configuration node.")
     management = dict(context_management or {})
@@ -43,7 +44,8 @@ def signature(model, sampling, management, agent_config, system_prompt,
     if output_format == "text":
         json_schema, json_enforcement, json_retries = "", None, None
     structural_sampling = {k: v for k, v in sampling.items()
-                           if k not in ("temperature", "top_p", "top_k", "seed", "max_tokens",
+                           if k not in ("temperature", "top_p", "top_k", "min_p", "repetition_penalty",
+                                         "frequency_penalty", "presence_penalty", "sampling_defaults", "seed", "max_tokens",
                                          "timeout_seconds", "max_context", "video_config", "image_config")}
     representation = [model, structural_sampling, management, agent_config is not None, system_prompt,
                       output_format, json_schema, json_enforcement, json_retries]

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 _current = contextvars.ContextVar("llmclient_continuation", default=None)
 _KEY = secrets.token_bytes(32)
 _IGNORED = {"messages", "temperature", "top_p", "top_k", "seed", "max_tokens",
+            "min_p", "repetition_penalty", "frequency_penalty", "presence_penalty",
             "stream", "stream_options"}
 
 

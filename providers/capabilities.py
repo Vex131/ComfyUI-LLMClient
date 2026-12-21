@@ -1,5 +1,6 @@
 """Request bounds, advertised image limits and native JSON capability policy."""
 import json
+import math
 import re
 try:
     from ..services.media_resources import check_payload
@@ -139,12 +140,28 @@ def use_native_json(schema, enforcement, base_url, model):
 def build_chat_payload(model: str, messages: list, sampling: dict = None, seed: int = -1) -> dict:
     payload = {"model": model, "messages": messages}
     if sampling:
-        if sampling.get("temperature", -1) >= 0:
-            payload["temperature"] = sampling["temperature"]
-        if sampling.get("top_p", -1) >= 0:
-            payload["top_p"] = sampling["top_p"]
-        if sampling.get("top_k", -1) >= 0:
-            payload["top_k"] = sampling["top_k"]
+        limits = {"temperature": (0.0, 4.0), "top_p": (0.0, 1.0), "top_k": (-1, 1000),
+                  "min_p": (0.0, 1.0), "repetition_penalty": (0.01, 10.0),
+                  "frequency_penalty": (-2.0, 2.0), "presence_penalty": (-2.0, 2.0)}
+        explicit_state = "sampling_defaults" in sampling
+        defaults = sampling.get("sampling_defaults", [])
+        if (not isinstance(defaults, list) or any(not isinstance(name, str) or name not in limits
+                                                 for name in defaults)
+                or len(set(defaults)) != len(defaults)):
+            raise ValueError("sampling_defaults must be a list of distinct sampling field names.")
+        for name, (minimum, maximum) in limits.items():
+            if name not in sampling or name in defaults:
+                continue
+            value = sampling[name]
+            if not explicit_state and name in ("temperature", "top_p", "top_k"):
+                # Preserve legacy direct model_config dictionaries' sentinel behavior.
+                if value >= 0:
+                    payload[name] = value
+                continue
+            if (type(value) not in (int, float) or not minimum <= value <= maximum
+                    or not math.isfinite(value) or (name == "top_k" and type(value) is not int)):
+                raise ValueError(f"{name} must be a finite number between {minimum} and {maximum}.")
+            payload[name] = value
         max_output = sampling.get("max_output_tokens", -1)
         if max_output >= 0:
             payload["max_tokens"] = max_output

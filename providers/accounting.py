@@ -399,6 +399,7 @@ def visual_preprocessing_compatible(payload):
     if not isinstance(payload, dict):
         return False
     allowed = {"model", "messages", "stream", "stream_options", "temperature", "top_p", "top_k",
+               "min_p", "repetition_penalty",
                "max_tokens", "max_completion_tokens", "seed", "reasoning_effort", "tools",
                "tool_choice", "response_format", "stop", "presence_penalty", "frequency_penalty",
                "user", "n"}
@@ -679,6 +680,7 @@ async def count_chat(session, base_url, api_key, payload, *, probe, _headers, _g
         allowed_request = {"model", "messages", "tools", "tool_choice", "response_format",
                            "chat_template", "chat_template_kwargs", "add_generation_prompt",
                            "add_special_tokens", "temperature", "top_p", "top_k", "max_tokens", "seed",
+                           "min_p", "repetition_penalty", "frequency_penalty", "presence_penalty",
                            "reasoning_effort"}
         if set(body) - allowed_request:
             return None

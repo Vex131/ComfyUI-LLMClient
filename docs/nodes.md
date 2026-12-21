@@ -10,7 +10,62 @@ ID: `LLMProvider`. Inputs: `base_url` (default `http://127.0.0.1:8080/v1`; `/v1`
 
 ### LLM Model Config
 
-ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`). Defaults: `temperature=-1`, `top_p=-1`, `top_k=-1`, `max_output_tokens=-1`, `timeout_seconds=300`. Temperature/top-p/top-k and output-token values of -1 leave provider defaults in effect. There are no public `max_context` or `max_tokens` inputs.
+ID: `LLMModelConfig`; output `model_config` (`LLM_MODEL_CONFIG`).
+All seven sampling controls initially display **Default**, which sends no
+value and leaves the provider's setting unchanged. Click Default to enter a
+number; use the reset control to return to Default. Each field occupies one
+row, with no separate default-toggle rows.
+
+The visible order is `temperature`, `top_p`, `top_k`, `min_p`, a collapsed
+**Penalties** section, `max_output_tokens`, and `timeout`. Expand Penalties to
+edit `repetition_penalty`, `frequency_penalty`, and `presence_penalty`.
+Collapsing the section preserves active overrides.
+To connect an upstream numeric value, right-click the node and choose
+**Sampling inputs → Use input: \<field\>**. An attached link overrides Default;
+disconnect it before choosing **Use widget** to return to the compact control.
+
+| Sampling field | Initial numeric edit value | UI range | Meaning when explicitly sent |
+| --- | --- | --- | --- |
+| `temperature` | 1 | 0–4 | Lower values favor predictable wording; higher values allow more variation. |
+| `top_p` | 1 | 0–1 | Limit choices by cumulative probability; 1 disables this filter. |
+| `top_k` | 0 | -1–1000, integer | Limit choices to this many likely tokens. The meaning of 0 and -1 depends on the provider. |
+| `min_p` | 0.05 | 0–1 | Keep tokens at least this fraction as likely as the most likely token. Higher values narrow choices; 0 disables this filter. |
+| `repetition_penalty` | 1 | 0.01–10 | Above 1 discourages repeated tokens; 1 disables the penalty; below 1 encourages repetition. |
+| `frequency_penalty` | 0 | -2–2 | Positive values discourage tokens based on how often they appeared; 0 disables the penalty; negative values encourage repetition. |
+| `presence_penalty` | 0 | -2–2 | Positive values discourage tokens that appeared at all, regardless of count; 0 disables the penalty; negative values encourage reuse. |
+
+**Default is a separate state, not a numeric sentinel.** Explicit `-1` is
+sendable for `top_k`, `frequency_penalty`, and `presence_penalty`; it does not
+mean Default. Leaving a field at Default does not disable a provider's own
+penalty or filter; explicitly sending its neutral value does.
+
+`max_output_tokens` still defaults to `-1` (omit the output limit);
+`timeout_seconds` defaults to 300. There are no public `max_context` or
+`max_tokens` inputs.
+
+Support and accepted ranges depend on the provider/model. Enable overrides
+only on compatible endpoints; explicitly selected values are sent as named
+above, without silently dropping unsupported parameters or retrying without
+them.
+
+For API workflows using the configuration node, each numeric input has an
+independent Boolean `<field>_use_provider_default` input: true omits the
+parameter, false sends the number. The compact controls manage these
+Booleans without extra visible rows. For older API workflows that omit the
+three original fields' Boolean inputs, negative numbers retain their historical
+meaning of Default; nonnegative values remain explicit.
+
+For API workflows supplying `model_config` dictionaries directly,
+`sampling_defaults` is a list of sampling field names to omit. With this
+list present (including an empty list), all other supplied numeric sampling
+fields are explicit, including `top_k=-1`. Neither the list nor the Boolean
+inputs are sent to the provider. Legacy dictionaries without this list retain
+the original temperature/top-p/top-k `-1` sentinel behavior. Omitted numeric
+keys always leave provider settings unchanged.
+
+Older saved Model Config nodes migrate their original negative sampling values
+to Default, preserve explicit values and limits, and retain any previously
+saved penalty overrides.
 
 Optional `image_config` (`LLM_IMAGE_CONFIG`) sits immediately above `video_config`
 (`LLM_VIDEO_CONFIG`). They accept LLM Image Config and LLM Video Config respectively.

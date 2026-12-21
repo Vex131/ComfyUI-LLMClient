@@ -562,7 +562,14 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(timeout.display_name, "timeout")
         self.assertEqual(timeout.default, 300)
         self.assertEqual([field.name for field in fields],
-                         ["temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds",
+                         ["temperature", "temperature_use_provider_default",
+                          "top_p", "top_p_use_provider_default",
+                          "top_k", "top_k_use_provider_default",
+                          "min_p_use_provider_default", "min_p",
+                          "repetition_penalty_use_provider_default", "repetition_penalty",
+                          "frequency_penalty_use_provider_default", "frequency_penalty",
+                          "presence_penalty_use_provider_default", "presence_penalty",
+                          "max_output_tokens", "timeout_seconds",
                           "image_config", "video_config"])
         self.assertEqual(node.execute(-1, -1, -1, -1)[0]["timeout_seconds"], 300)
         configured = node.execute(timeout_seconds=900)[0]

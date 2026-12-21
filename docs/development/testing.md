@@ -78,6 +78,7 @@ and are deliberately not template-browser entries.
 | Native count endpoint discovery, bounded count/cache/fallback, final authoritative validation, runtime capacity, payload compatibility and mixed input/cache accounting | `tests/test_native_count.py`, `tests/test_context_boundary.py`, `tests/test_stats.py` |
 | Active Agent call/result recovery, permission policy, cancellation and no repeated side effects | `tests/test_agent.py`, `tests/test_agent_policy.py`, `tests/test_timeouts.py` |
 | Sessions/checkpoints and current settings | `tests/test_memory.py`, `tests/test_current_settings.py` |
+| Compact Model Config Default/numeric controls, collapsed penalties, explicit negative values, request forwarding, validation and saved workflow migration | `tests/test_sampling_config.py`, `tests/test_sampling_config_ui.cjs` |
 | Extraction caps, links, PDF page attribution, malformed/encrypted/unsupported files, index freshness and CPU executor | `tests/test_rag.py`, `tests/test_document_cpu_executor.py`, `tests/test_file_integration.py` |
 | Credential-store selection and masked handling | `tests/test_credstore.py` |
 | Workflow/API/node serialized compatibility | `tests/test_file_host_compat.py`, `tests/test_workflow_frontend.py`, `tests/test_file_examples.py` |
