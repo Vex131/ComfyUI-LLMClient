@@ -675,11 +675,29 @@
           "link": 5
         },
         {
+          "localized_name": "temperature_use_provider_default",
+          "name": "temperature_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "temperature_use_provider_default"
+          },
+          "link": null
+        },
+        {
           "localized_name": "temperature",
           "name": "temperature",
           "type": "FLOAT",
           "widget": {
             "name": "temperature"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "top_p_use_provider_default",
+          "name": "top_p_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "top_p_use_provider_default"
           },
           "link": null
         },
@@ -693,6 +711,15 @@
           "link": null
         },
         {
+          "localized_name": "top_k_use_provider_default",
+          "name": "top_k_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "top_k_use_provider_default"
+          },
+          "link": null
+        },
+        {
           "localized_name": "top_k",
           "name": "top_k",
           "type": "INT",
@@ -702,21 +729,92 @@
           "link": null
         },
         {
-          "localized_name": "timeout",
-          "name": "timeout_seconds",
-          "type": "INT",
+          "localized_name": "min_p_use_provider_default",
+          "name": "min_p_use_provider_default",
+          "type": "BOOLEAN",
           "widget": {
-            "name": "timeout_seconds"
+            "name": "min_p_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "min_p",
+          "name": "min_p",
+          "type": "FLOAT",
+          "widget": {
+            "name": "min_p"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "repetition_penalty_use_provider_default",
+          "name": "repetition_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "repetition_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "repetition_penalty",
+          "name": "repetition_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "repetition_penalty"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frequency_penalty_use_provider_default",
+          "name": "frequency_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "frequency_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frequency_penalty",
+          "name": "frequency_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "frequency_penalty"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "presence_penalty_use_provider_default",
+          "name": "presence_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "presence_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "presence_penalty",
+          "name": "presence_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "presence_penalty"
           },
           "link": null
         },
         {
           "localized_name": "max_output_tokens",
           "name": "max_output_tokens",
-          "shape": 7,
           "type": "INT",
           "widget": {
             "name": "max_output_tokens"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "timeout",
+          "name": "timeout_seconds",
+          "type": "INT",
+          "widget": {
+            "name": "timeout_seconds"
           },
           "link": null
         }
@@ -738,16 +836,38 @@
         "Node name for S&R": "LLMModelConfig"
       },
       "widgets_values": [
+        true,
+        -1.0,
+        true,
+        -1.0,
+        true,
         -1,
-        -1,
-        -1,
+        true,
+        0.05,
+        true,
+        1.0,
+        true,
+        0.0,
+        true,
+        0.0,
         -1,
         300
       ],
       "widgets_values_named": {
-        "temperature": -1,
-        "top_p": -1,
+        "temperature_use_provider_default": true,
+        "temperature": -1.0,
+        "top_p_use_provider_default": true,
+        "top_p": -1.0,
+        "top_k_use_provider_default": true,
         "top_k": -1,
+        "min_p_use_provider_default": true,
+        "min_p": 0.05,
+        "repetition_penalty_use_provider_default": true,
+        "repetition_penalty": 1.0,
+        "frequency_penalty_use_provider_default": true,
+        "frequency_penalty": 0.0,
+        "presence_penalty_use_provider_default": true,
+        "presence_penalty": 0.0,
         "max_output_tokens": -1,
         "timeout_seconds": 300
       }

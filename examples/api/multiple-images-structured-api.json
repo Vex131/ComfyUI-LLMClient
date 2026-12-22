@@ -35,11 +35,26 @@
     "5": {
       "class_type": "LLMModelConfig",
       "inputs": {
-        "temperature": -1,
-        "top_p": -1,
+        "temperature": -1.0,
+        "temperature_use_provider_default": true,
+        "top_p": -1.0,
+        "top_p_use_provider_default": true,
         "top_k": -1,
+        "top_k_use_provider_default": true,
+        "min_p_use_provider_default": true,
+        "min_p": 0.05,
+        "repetition_penalty_use_provider_default": true,
+        "repetition_penalty": 1.0,
+        "frequency_penalty_use_provider_default": true,
+        "frequency_penalty": 0.0,
+        "presence_penalty_use_provider_default": true,
+        "presence_penalty": 0.0,
+        "max_output_tokens": -1,
         "timeout_seconds": 300,
-        "image_config": ["8", 0]
+        "image_config": [
+          "8",
+          0
+        ]
       }
     },
     "6": {
@@ -85,7 +100,8 @@
       "class_type": "LLMImageConfig",
       "inputs": {
         "max_megapixels": 0.0,
-        "image_labels": true
+        "image_labels": true,
+        "include_metadata": true
       }
     },
     "10": {

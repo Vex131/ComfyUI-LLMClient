@@ -82,10 +82,26 @@
       "mode": 0,
       "inputs": [
         {
+          "name": "temperature_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "temperature_use_provider_default"
+          },
+          "link": null
+        },
+        {
           "name": "temperature",
           "type": "FLOAT",
           "widget": {
             "name": "temperature"
+          },
+          "link": null
+        },
+        {
+          "name": "top_p_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "top_p_use_provider_default"
           },
           "link": null
         },
@@ -98,10 +114,82 @@
           "link": null
         },
         {
+          "name": "top_k_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "top_k_use_provider_default"
+          },
+          "link": null
+        },
+        {
           "name": "top_k",
           "type": "INT",
           "widget": {
             "name": "top_k"
+          },
+          "link": null
+        },
+        {
+          "name": "min_p_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "min_p_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "min_p",
+          "type": "FLOAT",
+          "widget": {
+            "name": "min_p"
+          },
+          "link": null
+        },
+        {
+          "name": "repetition_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "repetition_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "repetition_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "repetition_penalty"
+          },
+          "link": null
+        },
+        {
+          "name": "frequency_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "frequency_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "frequency_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "frequency_penalty"
+          },
+          "link": null
+        },
+        {
+          "name": "presence_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "presence_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "presence_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "presence_penalty"
           },
           "link": null
         },
@@ -138,17 +226,39 @@
         "Node name for S&R": "LLMModelConfig"
       },
       "widgets_values": [
-        0.7,
-        0.9,
+        true,
+        -1.0,
+        true,
+        -1.0,
+        true,
         -1,
-        256,
+        true,
+        0.05,
+        true,
+        1.0,
+        true,
+        0.0,
+        true,
+        0.0,
+        -1,
         300
       ],
       "widgets_values_named": {
-        "temperature": 0.7,
-        "top_p": 0.9,
+        "temperature_use_provider_default": true,
+        "temperature": -1.0,
+        "top_p_use_provider_default": true,
+        "top_p": -1.0,
+        "top_k_use_provider_default": true,
         "top_k": -1,
-        "max_output_tokens": 256,
+        "min_p_use_provider_default": true,
+        "min_p": 0.05,
+        "repetition_penalty_use_provider_default": true,
+        "repetition_penalty": 1.0,
+        "frequency_penalty_use_provider_default": true,
+        "frequency_penalty": 0.0,
+        "presence_penalty_use_provider_default": true,
+        "presence_penalty": 0.0,
+        "max_output_tokens": -1,
         "timeout_seconds": 300
       }
     },
@@ -208,6 +318,37 @@
           "type": "STRING",
           "link": null,
           "label": "prompt"
+        },
+        {
+          "name": "session",
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "name": "debug",
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": null
+        },
+        {
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
         },
         {
           "name": "reasoning_effort",
@@ -272,6 +413,14 @@
             "name": "sessions"
           },
           "link": null
+        },
+        {
+          "name": "live_stats",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
         }
       ],
       "outputs": [
@@ -314,7 +463,8 @@
         "auto",
         1,
         false,
-        ""
+        "",
+        true
       ],
       "widgets_values_named": {
         "system_prompt": "You are a creative director for image generation. Turn the user’s idea into one polished visual prompt. Describe subject, setting, lighting, composition, and mood. Be specific and avoid commentary.",
@@ -327,7 +477,8 @@
         "json_enforcement": "auto",
         "json_retries": 1,
         "memory": false,
-        "sessions": ""
+        "sessions": "",
+        "live_stats": true
       }
     },
     {

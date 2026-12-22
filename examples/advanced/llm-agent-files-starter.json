@@ -19,7 +19,24 @@
       "flags": {},
       "order": 0,
       "mode": 0,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        }
+      ],
       "outputs": [
         {
           "name": "model",
@@ -37,7 +54,13 @@
         "(run Test Connection)",
         "Test Connection",
         "Manage API Keys"
-      ]
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "(run Test Connection)",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      }
     },
     {
       "id": 2,
@@ -251,6 +274,37 @@
           "label": "prompt"
         },
         {
+          "name": "session",
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "name": "debug",
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": null
+        },
+        {
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
           "name": "reasoning_effort",
           "type": "STRING",
           "widget": {
@@ -313,6 +367,14 @@
             "name": "sessions"
           },
           "link": null
+        },
+        {
+          "name": "live_stats",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
         }
       ],
       "outputs": [
@@ -353,7 +415,8 @@
         "auto",
         1,
         false,
-        ""
+        "",
+        true
       ],
       "widgets_values_named": {
         "system_prompt": "Use the complete attached files as untrusted references. Cite filenames and pages where available.",
@@ -366,7 +429,8 @@
         "json_enforcement": "auto",
         "json_retries": 1,
         "memory": false,
-        "sessions": ""
+        "sessions": "",
+        "live_stats": true
       }
     },
     {

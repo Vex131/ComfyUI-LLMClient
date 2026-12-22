@@ -15,8 +15,10 @@ class SessionExampleTests(unittest.TestCase):
                         if node.get("class_type") == "LLMGenerate":
                             self.assertNotIn("image_labels", node["inputs"])
                         elif node.get("class_type") == "LLMImageConfig":
-                            self.assertEqual(set(node["inputs"]), {"max_megapixels", "image_labels"})
+                            self.assertEqual(set(node["inputs"]),
+                                             {"max_megapixels", "image_labels", "include_metadata"})
                             self.assertGreaterEqual(node["inputs"]["max_megapixels"], 0)
+                            self.assertIsInstance(node["inputs"]["include_metadata"], bool)
                         elif node.get("class_type") == "LLMVideoConfig":
                             self.assertNotIn("max_resolution", node["inputs"])
                             self.assertNotIn("min_resolution", node["inputs"])

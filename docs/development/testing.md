@@ -162,6 +162,7 @@ and are deliberately not template-browser entries.
 | Sampled-frame video configuration, sampling, preparation, generation, sessions, unchanged connected-video reuse and export | `tests/test_video_config.py`, `tests/test_video_sampling.py`, `tests/test_video_preparation.py`, `tests/test_video_generation.py`, `tests/test_video_sessions.py`, `tests/test_memory_video_reuse.py`, `tests/test_video_session_continuity.py`, `tests/test_video_review_export.py` |
 | Execution events, monitoring options and retry diagnostics | `tests/test_execution_events.py`, `tests/test_monitoring_options.py`, `tests/test_retry_diagnostics.py` |
 | Hover explanations for every public node input/output, including nested fields and generated sockets | `tests/test_tooltips.py` |
+| Maintained workflow files kept aligned with the current node contracts: no dead node/input references, current Model Config widget set, and sampling held at the provider-Default state | `tests/test_workflow_contract_freshness.py` |
 
 Keep tooltip text purpose-first and understandable without reading implementation
 details. Explain units, special values, relevant costs and privacy implications

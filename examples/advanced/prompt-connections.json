@@ -124,6 +124,37 @@
           "label": "prompt"
         },
         {
+          "name": "session",
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "name": "debug",
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": null
+        },
+        {
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
+        },
+        {
           "name": "reasoning_effort",
           "type": "STRING",
           "widget": {
@@ -186,6 +217,14 @@
             "name": "sessions"
           },
           "link": null
+        },
+        {
+          "name": "live_stats",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
         }
       ],
       "outputs": [
@@ -228,7 +267,8 @@
         "auto",
         1,
         false,
-        ""
+        "",
+        true
       ],
       "widgets_values_named": {
         "system_prompt": "",
@@ -241,7 +281,8 @@
         "json_enforcement": "auto",
         "json_retries": 1,
         "memory": false,
-        "sessions": ""
+        "sessions": "",
+        "live_stats": true
       }
     },
     {

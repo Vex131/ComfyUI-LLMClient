@@ -377,6 +377,14 @@
           "widget": {
             "name": "patterns"
           }
+        },
+        {
+          "name": "on_missing",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "on_missing"
+          }
         }
       ],
       "outputs": [
@@ -448,7 +456,8 @@
       "widgets_values": [
         "",
         "json",
-        "positive : STRING = positive\nnegative : STRING = negative"
+        "positive : STRING = positive\nnegative : STRING = negative",
+        "block"
       ],
       "properties": {
         "Node name for S&R": "LLMTypedPatternExtract"
@@ -460,7 +469,13 @@
       ],
       "order": 3,
       "mode": 0,
-      "flags": {}
+      "flags": {},
+      "widgets_values_named": {
+        "text": "",
+        "mode": "json",
+        "patterns": "positive : STRING = positive\nnegative : STRING = negative",
+        "on_missing": "block"
+      }
     },
     {
       "type": "CLIPTextEncode",

@@ -118,6 +118,13 @@ The [Agent direct-files](../examples/advanced/llm-agent-files-starter.json) and
 [Agent RAG](../examples/advanced/llm-agent-rag-starter.json) workflows illustrate the
 two file modes.
 
+For an executed tool-use demonstration, see the
+[agent walkthrough](../examples/README.md#product-walkthroughs).
+The [read-only agent template](../example_workflows/08-agent-inspection.json)
+enables local-asset search/metadata tools and sanitized workflow inspection,
+with web access off. Its editable example request asks for an installed-model
+recommendation grounded in tool results, not a guessed inventory or an image render.
+
 ## Workflow context and inspection
 
 Workflow assistance is read-only and opt-in; it does not run generation nodes

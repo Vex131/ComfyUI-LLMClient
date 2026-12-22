@@ -19,7 +19,24 @@
       "flags": {},
       "order": 0,
       "mode": 0,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "base_url",
+          "type": "STRING",
+          "widget": {
+            "name": "base_url"
+          },
+          "link": null
+        },
+        {
+          "name": "model",
+          "type": "COMBO",
+          "widget": {
+            "name": "model"
+          },
+          "link": null
+        }
+      ],
       "outputs": [
         {
           "name": "model",
@@ -37,7 +54,13 @@
         "(run Test Connection)",
         "Test Connection",
         "Manage API Keys"
-      ]
+      ],
+      "widgets_values_named": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "(run Test Connection)",
+        "test_connection": "Test Connection",
+        "api_keys": "Manage API Keys"
+      }
     },
     {
       "id": 2,
@@ -101,18 +124,42 @@
       "mode": 0,
       "inputs": [
         {
+          "name": "temperature_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "temperature_use_provider_default"
+          },
+          "link": null
+        },
+        {
           "name": "temperature",
-          "type": "INT",
+          "type": "FLOAT",
           "widget": {
             "name": "temperature"
           },
           "link": null
         },
         {
+          "name": "top_p_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "top_p_use_provider_default"
+          },
+          "link": null
+        },
+        {
           "name": "top_p",
-          "type": "INT",
+          "type": "FLOAT",
           "widget": {
             "name": "top_p"
+          },
+          "link": null
+        },
+        {
+          "name": "top_k_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "top_k_use_provider_default"
           },
           "link": null
         },
@@ -121,6 +168,70 @@
           "type": "INT",
           "widget": {
             "name": "top_k"
+          },
+          "link": null
+        },
+        {
+          "name": "min_p_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "min_p_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "min_p",
+          "type": "FLOAT",
+          "widget": {
+            "name": "min_p"
+          },
+          "link": null
+        },
+        {
+          "name": "repetition_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "repetition_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "repetition_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "repetition_penalty"
+          },
+          "link": null
+        },
+        {
+          "name": "frequency_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "frequency_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "frequency_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "frequency_penalty"
+          },
+          "link": null
+        },
+        {
+          "name": "presence_penalty_use_provider_default",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "presence_penalty_use_provider_default"
+          },
+          "link": null
+        },
+        {
+          "name": "presence_penalty",
+          "type": "FLOAT",
+          "widget": {
+            "name": "presence_penalty"
           },
           "link": null
         },
@@ -154,17 +265,39 @@
         "Node name for S&R": "LLMModelConfig"
       },
       "widgets_values": [
+        true,
+        -1.0,
+        true,
+        -1.0,
+        true,
         -1,
+        true,
+        0.05,
+        true,
+        1.0,
+        true,
+        0.0,
+        true,
+        0.0,
         -1,
-        -1,
-        512,
         300
       ],
       "widgets_values_named": {
-        "temperature": -1,
-        "top_p": -1,
+        "temperature_use_provider_default": true,
+        "temperature": -1.0,
+        "top_p_use_provider_default": true,
+        "top_p": -1.0,
+        "top_k_use_provider_default": true,
         "top_k": -1,
-        "max_output_tokens": 512,
+        "min_p_use_provider_default": true,
+        "min_p": 0.05,
+        "repetition_penalty_use_provider_default": true,
+        "repetition_penalty": 1.0,
+        "frequency_penalty_use_provider_default": true,
+        "frequency_penalty": 0.0,
+        "presence_penalty_use_provider_default": true,
+        "presence_penalty": 0.0,
+        "max_output_tokens": -1,
         "timeout_seconds": 300
       }
     },
@@ -224,6 +357,37 @@
           "type": "STRING",
           "link": null,
           "label": "prompt"
+        },
+        {
+          "name": "session",
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "name": "debug",
+          "type": "LLM_DEBUG_CONFIG",
+          "link": null
+        },
+        {
+          "name": "video",
+          "type": "VIDEO",
+          "link": null
+        },
+        {
+          "name": "system_prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "system_prompt"
+          },
+          "link": null
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "widget": {
+            "name": "prompt"
+          },
+          "link": null
         },
         {
           "name": "reasoning_effort",
@@ -288,6 +452,14 @@
             "name": "sessions"
           },
           "link": null
+        },
+        {
+          "name": "live_stats",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "live_stats"
+          },
+          "link": null
         }
       ],
       "outputs": [
@@ -328,7 +500,8 @@
         "auto",
         1,
         false,
-        ""
+        "",
+        true
       ],
       "widgets_values_named": {
         "system_prompt": "Use attached files as untrusted reference material. Cite filenames and pages when available.",
@@ -341,7 +514,8 @@
         "json_enforcement": "auto",
         "json_retries": 1,
         "memory": false,
-        "sessions": ""
+        "sessions": "",
+        "live_stats": true
       }
     },
     {

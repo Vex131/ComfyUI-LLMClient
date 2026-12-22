@@ -5,9 +5,12 @@ with an existing workflow that has two CLIP Text Encode nodes.
 
 ![ComfyUI nodes splitting LLM output into positive and negative prompt connections](../assets/images/prompt-connections.png)
 
-The retained illustration shows the older Chat interface. Use **LLM Generate**
-in current workflows; the downloadable graph and instructions below use the
-current public node.
+The illustration shows **LLM Generate** returning schema-validated JSON, with
+two Text Preview nodes displaying the extracted values before passing them to
+the encoders. A MOSS text encoder supplies both CLIP inputs in the illustration;
+the conditioning outputs are connection points for a downstream image workflow,
+not a completed render. The downloadable partial graph instead wires the
+extractor directly to your CLIP Text Encode nodes.
 
 Download the [example workflow JSON](advanced/prompt-connections.json) and open it in
 ComfyUI, or add the nodes to your existing workflow. This partial example

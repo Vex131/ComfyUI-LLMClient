@@ -131,9 +131,17 @@ class PublicTemplateTests(unittest.TestCase):
         agent = next(n for n in read(NAMES[7])["nodes"] if n["type"] == "LLMAgentConfig")
         values = agent["widgets_values_named"]
         self.assertTrue(values["inspect_workflow_tool"])
-        self.assertFalse(values["assets_tool"])
+        self.assertTrue(values["assets_tool"])
         self.assertFalse(values["web_tool"])
         self.assertFalse(values["allow_local_web"])
+        generate = next(n for n in read(NAMES[7])["nodes"] if n["type"] == "LLMGenerate")
+        prompts = generate["widgets_values_named"]
+        self.assertEqual(generate["widgets_values"][0], prompts["system_prompt"])
+        self.assertEqual(generate["widgets_values"][1], prompts["prompt"])
+        self.assertIn("metadata", prompts["prompt"])
+        self.assertIn("Search the installed assets", prompts["prompt"])
+        self.assertIn("Do not download or render", prompts["prompt"])
+        self.assertNotIn("MOSS", prompts["system_prompt"])
         config = next(n for n in read(NAMES[9])["nodes"] if n["type"] == "LLMVideoConfig")
         self.assertNotIn("config_version", config["widgets_values_named"])
         self.assertEqual(config["widgets_values_named"]["mode"], "auto")

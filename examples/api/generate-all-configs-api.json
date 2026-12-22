@@ -11,9 +11,20 @@
       "class_type": "LLMModelConfig",
       "inputs": {
         "temperature": -1.0,
+        "temperature_use_provider_default": true,
         "top_p": -1.0,
+        "top_p_use_provider_default": true,
         "top_k": -1,
-        "max_output_tokens": 1024,
+        "top_k_use_provider_default": true,
+        "min_p_use_provider_default": true,
+        "min_p": 0.05,
+        "repetition_penalty_use_provider_default": true,
+        "repetition_penalty": 1.0,
+        "frequency_penalty_use_provider_default": true,
+        "frequency_penalty": 0.0,
+        "presence_penalty_use_provider_default": true,
+        "presence_penalty": 0.0,
+        "max_output_tokens": -1,
         "timeout_seconds": 300
       }
     },
@@ -58,7 +69,10 @@
           "4",
           0
         ],
-        "debug": ["7", 0],
+        "debug": [
+          "7",
+          0
+        ],
         "system_prompt": "",
         "prompt": "Inspect this workflow when relevant and explain the connected LLM configuration.",
         "output_format": "text",
