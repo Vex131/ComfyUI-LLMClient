@@ -1,0 +1,13 @@
+# Development-only files excluded from the published registry archive.
+# Layers on top of .gitignore; untracked files are already excluded.
+
+# Test suites, fixtures and qualification harnesses
+tests/
+
+# Development documentation and maintained review evidence
+docs/development/
+docs/run-artifacts/
+
+# Repo agent/developer guides
+AGENTS.md
+CONTRIBUTING.md
