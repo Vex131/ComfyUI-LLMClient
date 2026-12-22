@@ -53,7 +53,9 @@ four occurrences retain these direct API indices:
 | Third | 8: `string_3` | 9: `int_3` | 10: `float_3` | 11: `boolean_3` |
 | Fourth | 12: `string_4` | 13: `int_4` | 14: `float_4` | 15: `boolean_4` |
 
-Indices are zero-based. Existing indices 0–15 and their saved links do not move.
+Indices are zero-based; the first sixteen backend indices and their saved
+links never move. Editor sockets appear in declaration order, and a wire
+follows its socket when lines are reordered.
 For example, `steps : INT = steps` and `seed : INT = seed` use slots 1 and 5;
 no STRING, FLOAT or BOOLEAN declarations are required. Reordering declarations
 of the same type intentionally changes which value fills that type's slots.
@@ -62,8 +64,9 @@ Unconfigured slots return `ExecutionBlocker(None)`, not fabricated values.
 The installed executor skips consumers connected to those slots, while other
 configured slots execute normally. Unlinked unused slots have no consumers.
 The editor displays configured outputs and any still-linked unused output.
-It preserves saved socket identities when restoring workflows; it does not
-change a socket's type or silently delete its wires.
+It preserves saved socket identities when restoring workflows and re-sorts
+sockets into declaration order with their wires; it does not change a
+socket's type or silently delete its wires.
 
 Example input:
 

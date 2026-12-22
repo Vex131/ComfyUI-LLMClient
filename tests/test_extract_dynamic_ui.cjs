@@ -46,17 +46,76 @@ test("normal and typed editor sockets grow to eighty fields without losing linke
     }
 });
 
-test("extended typed sockets restore by canonical name and survive connected runtime declarations", () => {
+test("extended typed sockets restore by canonical name and survive connected runtime declarations", async () => {
     const h = host();
     const n = node("LLMTypedPatternExtract", "first : INT =");
     h.attach(n);
     const saved = [{ name: "int_8", type: "INT", links: [8] }, { name: "int", type: "INT", links: [1] }];
     n.configure({ outputs: saved });
-    assert.deepEqual(n.outputs.map(output => [output.name, output.links]), [["int_8", [8]], ["int", [1]]]);
+    // The synchronous configure pass keeps the saved order so host link
+    // restoration stays index-consistent; the settle tick re-sorts. The
+    // declared socket sorts first; the still-linked extended socket keeps
+    // its wire and follows it to the end of the declaration-order list.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(n.outputs.map(output => [output.name, output.links]), [["int", [1]], ["int_8", [8]]]);
     n.inputs = [{ name: "patterns", link: 1 }];
     n.onConnectionsChange(1);
     assert.ok(n.outputs.some(output => output.name === "int_8" && output.links[0] === 8));
     assert.equal(n.outputs.find(output => output.name === "int").links[0], 1);
+});
+
+test("typed sockets follow declaration order and their wires follow the sockets", () => {
+    const h = host();
+    const n = node("LLMTypedPatternExtract", "seed : INT =\npositive : STRING =");
+    n.graph = { links: {} };
+    h.attach(n);
+    // Declaration order on the canvas, not backend slot order.
+    assert.deepEqual(n.outputs.map(output => [output.name, output.label]),
+        [["int", "seed"], ["string", "positive"]]);
+    n.graph.links[7] = { origin_id: 1, origin_slot: 0 };
+    n.outputs[0].links = [7];
+    n.widgets[0].value = "positive : STRING =\nseed : INT =";
+    n.widgets[0].callback(n.widgets[0].value);
+    assert.deepEqual(n.outputs.map(output => [output.name, output.label]),
+        [["string", "positive"], ["int", "seed"]]);
+    // The wire followed its socket to the new position.
+    assert.equal(n.graph.links[7].origin_slot, 1);
+    assert.deepEqual(n.outputs[1].links, [7]);
+    // Queued prompts still resolve each wire by canonical socket name.
+    h.setPrompt({
+        workflow: { nodes: [{ id: 1, type: n.comfyClass, outputs: n.outputs }] },
+        output: { 1: { class_type: n.comfyClass, inputs: {} },
+            2: { class_type: "Sink", inputs: { s: ["1", 1], t: ["1", 0] } } },
+    });
+    const mapped = h.app.graphToPrompt();
+    assert.deepEqual(mapped.output[2].inputs.s, ["1", 1]);
+    assert.deepEqual(mapped.output[2].inputs.t, ["1", 0]);
+});
+
+test("hosts without the prompt mapper keep the fixed backend slot order", () => {
+    const extensions = [];
+    const app = { registerExtension: extension => extensions.push(extension) };
+    loadUI.registerFrontend({ app, api: {} });
+    const n = node("LLMTypedPatternExtract", "seed : INT =\npositive : STRING =");
+    extensions.find(extension => extension.name === "LLMClient.NodeLayouts").nodeCreated(n);
+    // Without the mapper, display positions are backend indices, so the
+    // compacted slot order is kept instead of declaration order.
+    assert.deepEqual(n.outputs.map(output => output.name), ["string", "int"]);
+});
+
+test("linked patterns hide declarations and keep sockets in place", () => {
+    const h = host();
+    const n = node("LLMTypedPatternExtract", "seed : INT =");
+    h.attach(n);
+    assert.deepEqual(n.outputs.map(output => output.name), ["int"]);
+    n.inputs = [{ name: "patterns", link: 3 }];
+    n.widgets[0].value = "positive : STRING =\nseed : INT =";
+    n.widgets[0].callback(n.widgets[0].value);
+    // Runtime declarations are unknown: the existing socket stays put and
+    // compatibility sockets append in fixed slot order.
+    assert.equal(n.outputs[0].name, "int");
+    assert.equal(n.outputs[1].name, "string");
+    assert.equal(n.outputs.length, 16);
 });
 
 test("normal connected patterns retain known declaration growth and existing linked sockets", () => {

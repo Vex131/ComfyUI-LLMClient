@@ -104,8 +104,10 @@ class LLMTypedPatternExtract(io.ComfyNode):
                 "STRING means text; INT means a whole number, including large seeds; "
                 "FLOAT means a number such as 0.5; BOOLEAN means true or false. "
                 "JSON numbers and booleans must not be quoted. Nested paths can include array indexes: stages[1].steps.\n"
-                "Each type's outputs follow that type's declaration order. Keep existing declarations in order "
-                "and append new ones to preserve which values reach saved connections.\n"
+                "Output sockets appear top to bottom in declaration order, and wires follow their sockets when lines move. "
+                "Each type's sockets carry that type's declarations in line order, so reordering lines changes which "
+                "value reaches a connection. Keep existing declarations in order and append new ones to preserve "
+                "saved connections.\n"
                 "on_missing controls missing keys, never invents zero/false settings, and does not suppress invalid JSON or type errors."
             ),
             inputs=[
@@ -118,7 +120,7 @@ class LLMTypedPatternExtract(io.ComfyNode):
                 io.String.Input(
                     "patterns", multiline=True,
                     default="positive : STRING =\nnegative : STRING =\nseed : INT =\nsteps : INT =\nwidth : INT =\nheight : INT =\ncfg : FLOAT =\nsampler : STRING =\nscheduler : STRING =\ndenoise : FLOAT =",
-                    tooltip="Write one output per line: label : TYPE = path. Example: seed : INT = reads the seed key without repeating its name. steps : INT = hires.steps reads a nested key. Types: STRING = text, INT = whole number, FLOAT = decimal number, BOOLEAN = true/false. Paths can include array indexes, such as stages[1].steps. Labels must be unique; types must be uppercase. Blank lines and # comments are ignored. Add more fields as needed; each type follows its declaration order. JSON values must match their type: use 30, not \"30\", for INT.",
+                    tooltip="Write one output per line: label : TYPE = path. Example: seed : INT = reads the seed key without repeating its name. steps : INT = hires.steps reads a nested key. Types: STRING = text, INT = whole number, FLOAT = decimal number, BOOLEAN = true/false. Paths can include array indexes, such as stages[1].steps. Labels must be unique; types must be uppercase. Blank lines and # comments are ignored. Add more fields as needed; sockets appear in declaration order and each type's sockets follow that type's line order. JSON values must match their type: use 30, not \"30\", for INT.",
                 ),
                 io.Combo.Input(
                     "on_missing", options=["block", "continue"], default="block", optional=True,

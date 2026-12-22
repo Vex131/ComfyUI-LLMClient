@@ -157,7 +157,7 @@ registerFeature({
         if (node.comfyClass !== "LLMTypedPatternExtract") return;
         const patterns = getWidget(node, "patterns");
         if (!patterns || !node.outputs || !node.addOutput || !node.removeOutput) return;
-        const refresh = (text = patterns.value) => {
+        const refresh = (text = patterns.value, reorder = true) => {
             const labels = typedPatternSlots(text);
             const unknown = linkedWidget(node, "patterns") || context.typedMapping?.importing();
             const keep = new Set(labels.keys());
@@ -183,6 +183,15 @@ registerFeature({
                 if (index !== undefined && !node.outputs.some(o => o.name === name))
                     node.addOutput(name, typedSlot(index).type);
             }
+            // With the prompt mapper active and readable declarations, show
+            // sockets in declaration order; wires keep following their socket.
+            // Without the mapper the display index is also the backend index,
+            // and a linked patterns input hides the declarations, so the
+            // fixed slot order is retained in both cases. The configure path
+            // defers reordering so the host restores links against the saved
+            // order first; see settle().
+            if (reorder && context.typedMapping?.supported && !unknown)
+                reorderTypedOutputs(node, labels.keys());
             for (const output of node.outputs) {
                 const label = labels.get(output.name) || output.name;
                 output.label = label;
@@ -204,6 +213,11 @@ registerFeature({
         patterns.element?.addEventListener?.("input", edit);
         // Native configure restores the saved socket list and links first.
         // Remove only unused unlinked slots through the link-aware host API.
+        // The synchronous pass skips reordering so the host can restore links
+        // against the saved order; the next tick re-sorts into declaration
+        // order and moves each wire with its socket, whatever the host's
+        // link-restoration timing.
+        const settle = () => { refresh(patterns.value, false); setTimeout(() => refresh(), 0); };
         if (typeof node.configure === "function") hookNode(node, "configure", {
             before(info) {
                 const saved = info?.outputs;
@@ -216,10 +230,10 @@ registerFeature({
                 if (saved.length !== current.length || saved.some((o, i) => o.name !== current[i]?.name))
                     node.outputs = saved.map(output => ({ ...current.find(o => o.name === output.name), ...output }));
             },
-            after() { refresh(); },
+            after() { settle(); },
         });
-        else hookNode(node, "onConfigure", { after() { refresh(); } });
-        hookNode(node, "onConnectionsChange", { after(type) { if (type === 1 && !originalConfiguration(node, null)) refresh(); } });
+        else hookNode(node, "onConfigure", { after() { settle(); } });
+        hookNode(node, "onConnectionsChange", { after(type) { if (type === 1 && !originalConfiguration(node, null)) settle(); } });
         hookNode(node, "onRemoved", { before() {
             patterns.element?.removeEventListener?.("input", edit);
             context.typedMapping?.remove(node);
@@ -260,6 +274,31 @@ export function typedPatternSlots(text) {
         labels.set(kind.toLowerCase() + (count === 1 ? "" : `_${count}`), label.trim());
     }
     return labels;
+}
+
+// Display declared sockets in declaration order. Outputs that are no longer
+// declared but still linked (and the internal bundle) keep their relative
+// order after the declared sockets. LiteGraph resolves wire endpoints by
+// index, so every moved socket updates the origin slot recorded on its links;
+// the canonical socket name, and therefore queued-prompt routing, never moves.
+function reorderTypedOutputs(node, declared) {
+    const current = node.outputs;
+    const names = [...declared];
+    const declaredSet = new Set(names);
+    const byName = new Map(current.map(output => [output.name, output]));
+    const ordered = [];
+    for (const name of names) if (byName.has(name)) ordered.push(byName.get(name));
+    for (const output of current) if (!declaredSet.has(output.name)) ordered.push(output);
+    if (ordered.every((output, index) => output === current[index])) return;
+    const positions = new Map(current.map((output, index) => [output, index]));
+    ordered.forEach((output, index) => {
+        if (positions.get(output) === index || !output.links?.length) return;
+        for (const id of output.links) {
+            const link = node.graph?.links?.[id];
+            if (link) link.origin_slot = index;
+        }
+    });
+    node.outputs = ordered;
 }
 
 // The frontend display index is not the fixed backend return index. Map by
