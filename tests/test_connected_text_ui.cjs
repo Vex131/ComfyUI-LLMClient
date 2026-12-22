@@ -72,3 +72,42 @@ test("typed sockets compact by canonical identity and map once at execution", as
     node.widgets[0].value="First : STRING = a"; node.widgets[0].callback(node.widgets[0].value);
     assert.deepEqual(node.outputs.map(o=>o.name), ["string", "string_2"]);
 });
+
+test("sampler declarations expose fourth STRING and INT slots and serialize their canonical indices", () => {
+    const extensions = [];
+    let prompt;
+    const app = { registerExtension: e => extensions.push(e), graphToPrompt: () => prompt };
+    const api = { queuePrompt: (number, value) => value };
+    loadUI.registerFrontend({ app, api });
+    const patterns = { name: "patterns", value: "positive : STRING =\nnegative : STRING =\nseed : INT =\nsteps : INT =\nwidth : INT =\nheight : INT =\ncfg : FLOAT =\nsampler : STRING =\nscheduler : STRING =\ndenoise : FLOAT =" };
+    const types = ["STRING", "INT", "FLOAT", "BOOLEAN"];
+    // Restore an existing twelve-slot node: the new slots must be appended.
+    const node = {
+        id: 1, comfyClass: "LLMTypedPatternExtract", widgets: [patterns], inputs: [],
+        outputs: Array.from({ length: 12 }, (_, i) => ({
+            name: types[i % 4].toLowerCase() + (i < 4 ? "" : `_${Math.floor(i / 4) + 1}`),
+            type: types[i % 4], links: null,
+        })),
+        removeOutput(i) { this.outputs.splice(i, 1); },
+        addOutput(name, type) { this.outputs.push({ name, type, links: null }); },
+    };
+    extensions.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
+    assert.deepEqual(node.outputs.map(o => [o.name, o.type, o.label]), [
+        ["string", "STRING", "positive"], ["int", "INT", "seed"], ["float", "FLOAT", "cfg"],
+        ["string_2", "STRING", "negative"], ["int_2", "INT", "steps"], ["float_2", "FLOAT", "denoise"],
+        ["string_3", "STRING", "sampler"], ["int_3", "INT", "width"],
+        ["string_4", "STRING", "scheduler"], ["int_4", "INT", "height"],
+    ]);
+    const expected = [0, 1, 2, 4, 5, 6, 8, 9, 12, 13];
+    prompt = {
+        workflow: { nodes: [{ id: 1, type: node.comfyClass, outputs: node.outputs }] },
+        output: { 1: { class_type: node.comfyClass, inputs: {} },
+            2: { class_type: "Sink", inputs: Object.fromEntries(expected.map((_, i) => [`field${i}`, ["1", i]])) } },
+    };
+    assert.deepEqual(Object.values(app.graphToPrompt().output[2].inputs), expected.map(index => ["1", index]));
+    node.outputs[8].links = [99];
+    patterns.value = "positive : STRING =";
+    patterns.callback(patterns.value);
+    assert.deepEqual(node.outputs.map(o => o.name), ["string", "string_4"]);
+    assert.deepEqual(node.outputs[1].links, [99]);
+});

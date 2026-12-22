@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { attachPromptAutoGrow, measurePromptHeight } = require("../web/modules/generate-layout.mjs");
 
-function fixture() {
+function fixture(names = ["system_prompt", "prompt"], nodeType = null) {
     const listeners = new Map();
     const document = {
         defaultView: { getComputedStyle: () => ({ borderTopWidth: "1px", borderBottomWidth: "1px" }) },
@@ -15,7 +15,7 @@ function fixture() {
             },
         }; },
     };
-    const widgets = ["system_prompt", "prompt"].map(name => {
+    const widgets = names.map(name => {
         const handlers = new Map();
         listeners.set(name, handlers);
         return { name, value: "", type: "customtext", options: {}, element: {
@@ -27,15 +27,77 @@ function fixture() {
     });
     const queue = [];
     const node = { widgets, inputs: [{ name: "system_prompt_input" }, { name: "prompt_input" }], size: [340, 200],
+        comfyClass: nodeType, outputs: [],
+        addOutput(name, type) { this.outputs.push({ name, type, links: null }); },
+        removeOutput(index) { this.outputs.splice(index, 1); },
         computeSize() { return [340, 100 + widgets.reduce((sum, w) => sum + (w.hidden ? 0 : w.computeSize?.()[1] ?? w.options.getMinHeight?.() ?? 50), 0)]; },
         setSize(size) { this.size = size; this.onResize?.(size); }, setDirtyCanvas() {},
-        onConnectionsChange(type, index, linked) { widgets[index].hidden = linked; },
+        onConnectionsChange(type, index, linked) { if (!nodeType) widgets[index].hidden = linked; },
         onConfigure(info) { widgets[0].value = info.system; },
     };
     const flush = () => { while (queue.length) queue.shift()(); };
-    attachPromptAutoGrow(node, (n, name) => n.widgets.find(w => w.name === name), cb => queue.push(cb));
+    if (nodeType) {
+        node.inputs = [{ name: "text_input" }, { name: "patterns" }];
+        const extensions = [];
+        require("./ui_modules.cjs").registerFrontend({
+            app: { registerExtension: extension => extensions.push(extension), graphToPrompt() {} },
+            api: { queuePrompt() {} }, setTimeout: cb => queue.push(cb),
+        });
+        extensions.find(extension => extension.name === "LLMClient.NodeLayouts").nodeCreated(node);
+    } else {
+        attachPromptAutoGrow(node, (n, name) => n.widgets.find(w => w.name === name), cb => queue.push(cb));
+    }
     flush();
     return { node, widgets, listeners, flush, queue };
+}
+
+for (const type of ["LLMPatternExtract", "LLMTypedPatternExtract"]) {
+    test(`${type} production text and patterns editors grow independently, restore and clean up`, () => {
+        const { node, widgets: [text, patterns], listeners, flush, queue } = fixture(["text", "patterns"], type);
+        const declaration = type === "LLMTypedPatternExtract" ? "seed : INT =" : "seed =";
+        const edit = (widget, value) => {
+            widget.value = value;
+            listeners.get(widget.name).get("input")();
+            widget.callback?.(value);
+            flush();
+        };
+        assert.equal(text.options.getHeight(), 90);
+        assert.equal(patterns.options.getHeight(), 90);
+        edit(text, "line\n".repeat(5));
+        assert.equal(text.options.getHeight(), 150);
+        assert.equal(patterns.options.getHeight(), 90);
+        edit(patterns, Array.from({ length: 15 }, (_, i) => `field${i}${declaration.slice(4)}`).join("\n"));
+        assert.equal(patterns.options.getHeight(), 230);
+        assert.equal(node.outputs.length, 15);
+        edit(text, "x".repeat(1000));
+        assert.equal(text.options.getHeight(), 230);
+        assert.equal(text.element.style.overflowY, "auto");
+        assert.equal(patterns.element.style.overflowY, "auto");
+        const draft = text.value;
+        node.onConnectionsChange(1, 0, true); flush();
+        assert.equal(text.options.getHeight(), 0);
+        assert.equal(text.value, draft);
+        assert.equal(patterns.options.getHeight(), 230);
+        node.onConnectionsChange(1, 0, false); flush();
+        assert.equal(text.options.getHeight(), 230);
+        node.onConfigure({ system: "saved\n".repeat(6) }); flush();
+        assert.equal(text.options.getHeight(), 170);
+        edit(patterns, declaration);
+        edit(text, "");
+        assert.equal(text.options.getHeight(), 90);
+        assert.equal(patterns.options.getHeight(), 90);
+        assert.equal(node.outputs.length, 1);
+        assert.deepEqual(widgetsNames(node), ["text", "patterns"]);
+        node.onRemoved(); flush();
+        assert.equal(listeners.get("text").size, 0);
+        assert.equal(listeners.get("patterns").size, 0);
+        text.callback?.(); patterns.callback?.(patterns.value);
+        assert.equal(queue.length, 0);
+    });
+}
+
+function widgetsNames(node) {
+    return node.widgets.map(widget => widget.name);
 }
 
 test("both prompt editors expand independently to ten wrapped lines and shrink to three", () => {

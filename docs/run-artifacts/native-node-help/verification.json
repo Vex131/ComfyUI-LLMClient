@@ -1,0 +1,76 @@
+{
+  "status": "PASS",
+  "environment": {
+    "frontend": "1.58.5",
+    "host": "isolated installed ComfyUI fixture",
+    "browser": "Chrome via Playwright MCP",
+    "data": "synthetic local JSON only"
+  },
+  "browser": {
+    "public_help_pages_rendered": 15,
+    "headings_per_page": 4,
+    "tables_per_page": 2,
+    "minimum_code_examples_per_page": 1,
+    "verified_ids": [
+      "LLMProvider", "LLMModelConfig", "LLMContextManagement", "LLMGenerate",
+      "LLMAgentConfig", "LLMLoadDocuments", "LLMRagConfig", "LLMPatternExtract",
+      "LLMTypedPatternExtract", "LLMUnload", "LLMFreeComfyModels", "LLMTextPreview",
+      "LLMDebugConfig", "LLMVideoConfig", "LLMImageConfig"
+    ],
+    "native_action": "Node Info",
+    "accessible_name": "Node Info",
+    "keyboard_enter_opens_help": true,
+    "extension_initialization_errors": [],
+    "workflow_reload_execution": "PASS",
+    "normal_declarations": 30,
+    "typed_int_declarations": 10,
+    "extended_connections_preserved": true,
+    "custom_help_widgets": 0,
+    "expected_preview_outputs": ["prompt-29", "29"],
+    "actual_preview_outputs": ["prompt-29", "29"],
+    "screenshots": ["native-typed-help.png", "native-typed-help-example.png"]
+  },
+  "checks": [
+    {
+      "command": "python tools/build_frontend.py",
+      "result": "PASS"
+    },
+    {
+      "command": "python -m unittest tests.test_native_help tests.test_tooltips tests.test_typed_extract tests.test_extract_node tests.test_extract tests.test_workflow_http_fixture -q",
+      "interpreter": "installed ComfyUI venv",
+      "result": "PASS",
+      "tests": 48
+    },
+    {
+      "command": "python -m unittest discover -s tests -q",
+      "interpreter": "installed ComfyUI venv",
+      "result": "PASS",
+      "tests": 1122,
+      "skipped": 1
+    },
+    {
+      "command": "node --test tests/*.cjs",
+      "result": "PASS",
+      "tests": 142
+    },
+    {
+      "command": "python tools/build_frontend.py --check",
+      "result": "PASS"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "review": {
+    "result": "PASS",
+    "blocking_findings": []
+  },
+  "limitations": [
+    "No remote-provider generation was needed for this help-only migration.",
+    "Distribution check is a focused selection/ZIP smoke, not publication.",
+    "Localized en.md probes return expected 404 before fallback Markdown resolves.",
+    "The disposable profile lacks optional user CSS/templates/workflow folders.",
+    "Browser checks cover the installed frontend, not a cross-version matrix."
+  ]
+}

@@ -2,6 +2,14 @@
 
 The registry in `nodes/registry.py` exposes fifteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
 
+Each public node has a Markdown page in ComfyUI's native **Node Help** panel.
+Parameter and output hover tooltips provide shorter explanations. Help does not
+add widget rows or change saved workflow values.
+
+On both extraction nodes, the `text` and `patterns` editors expand from three
+to ten visible lines, including wrapped lines, then scroll internally. Clearing
+text shrinks them again, using the same sizing behavior as Generate's prompts.
+
 ## Provider and generation
 
 ### LLM Provider
@@ -230,11 +238,11 @@ ID: `LLMTextPreview`. Required `text` STRING input; output `text` STRING is an e
 
 ### LLM Pattern Extract
 
-ID: `LLMPatternExtract`. Inputs: multiline `text` (empty), optional connected `text_input` (takes precedence, including empty), `mode` (`json` default or `regex`), multiline `patterns` (default positive/negative prompt declarations), and optional `on_missing` (`continue` default or `block`). Outputs are `field_1` through `field_12`, all STRING; visible labels follow declarations. At most twelve patterns. JSON paths support nesting; regex extracts named `value` or group 1. `continue` returns empty strings for missing values; `block` blocks downstream execution.
+ID: `LLMPatternExtract`. Inputs: multiline `text` (empty), optional connected `text_input` (takes precedence, including empty), `mode` (`json` default or `regex`), multiline `patterns` (default positive/negative prompt declarations), and optional `on_missing` (`continue` default or `block`). Add one line per output, such as `positive =` to read the matching JSON key without repeating it, or `positive = prompts.positive` for a nested key. Outputs grow with the declarations and are all STRING, even when the source value is a number. The first twelve direct API output indices are preserved; further outputs use internal typed adapters when queued. Regex extracts named `value`, group 1, or the full match. `continue` returns empty strings for missing values; `block` blocks all downstream branches. Hover over inputs or open native **Node Help** for examples. See [extraction compatibility and API routing](typed-extraction.md#legacy-compatibility).
 
 ### LLM Typed Pattern Extract
 
-ID: `LLMTypedPatternExtract`. Inputs: multiline `text` (empty), optional connected `text_input` (takes precedence), `mode=json`, and multiline `patterns`. The backend retains twelve fixed typed slots (three per type); the editor presents only configured outputs and any still-linked unused output. API indices remain fixed even when editor positions are compact. Declarations use `label : TYPE = path`; each type fills its slots in declaration order. Unconfigured slots block their consumers. See [Typed extraction](typed-extraction.md).
+ID: `LLMTypedPatternExtract`. Inputs: multiline `text` (empty), optional connected `text_input` (takes precedence), `mode=json`, multiline `patterns` (default positive, negative, seed, steps, width, height, cfg, sampler, scheduler and denoise declarations), and optional `on_missing` (`block` default or `continue`). Declarations use `label : TYPE = path`; leave the path blank to use the label as the JSON key. Outputs grow with declarations without a fixed count or per-type cap. Each type fills its slots in declaration order, with existing direct API indices preserved and further fields routed through internal typed adapters. INT outputs preserve large seeds exactly within the shared parser's numeric bounds. `block` skips all branches if a field is missing; `continue` skips only missing fields' branches. Neither invents values; invalid JSON, null and wrong types still fail. Hover over inputs or open native **Node Help** for examples. See [Typed extraction](typed-extraction.md).
 
 ### LLM Unload
 

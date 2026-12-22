@@ -39,8 +39,9 @@ export function measurePromptHeight(element, text, width) {
     }
 }
 
-export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTimeout) {
-    const fields = ["system_prompt", "prompt"].map(name => getWidget(node, name)).filter(widget =>
+export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTimeout,
+    names = ["system_prompt", "prompt"]) {
+    const fields = names.map(name => getWidget(node, name)).filter(widget =>
         widget?.element?.tagName?.toUpperCase() === "TEXTAREA");
     if (!fields.length) return;
     let pending = false, force = false, disposed = false, resizing = false;
@@ -133,7 +134,7 @@ export function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTime
     chain("onAdded", () => schedule(true));
     chain("onResize", () => { if (!resizing) schedule(); });
     chain("onConnectionsChange", (type, slot) => {
-        if (type === 1 && ["system_prompt", "prompt", "system_prompt_input", "prompt_input"].includes(node.inputs?.[slot]?.name)) schedule(true);
+        if (type === 1 && names.some(name => [name, `${name}_input`].includes(node.inputs?.[slot]?.name))) schedule(true);
     });
     chain("onRemoved", () => {
         disposed = true;

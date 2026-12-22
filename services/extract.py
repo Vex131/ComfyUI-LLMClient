@@ -3,12 +3,17 @@
 import json
 import math
 import re
+from dataclasses import dataclass
 from decimal import Decimal
 
 from .structured_output import strict_json
 
 
 class ExtractError(ValueError):
+    pass
+
+
+class MissingExtractValue(ExtractError):
     pass
 
 
@@ -109,7 +114,9 @@ _TYPED_DECLARATION = re.compile(r"^([^:=]+?)\s*:\s*(STRING|INT|FLOAT|BOOLEAN)\s*
 _PATH_PART = re.compile(r"([^\.\[\]]+)|\[([0-9]+)\]")
 _SAFE_INT = (1 << 53) - 1
 TYPED_TYPES = ("STRING", "INT", "FLOAT", "BOOLEAN")
-TYPED_SLOTS_PER_TYPE = 3
+# Compatibility sockets exposed directly by the backend. Further declarations
+# are carried in ExtractedFields and routed through LLMExtractOutput.
+TYPED_DIRECT_SLOTS_PER_TYPE = 4
 TYPED_UNUSED = object()
 TYPED_MAX_TEXT_BYTES = 1024 * 1024
 TYPED_MAX_PATTERN_BYTES = 8192
@@ -128,7 +135,7 @@ def _typed_bounded_text(value, limit, description):
 
 
 def parse_typed_patterns(text):
-    """Map each type's declarations in line order to stable fixed backend slots."""
+    """Group declarations by type, preserving each type's declaration order."""
     text = _typed_bounded_text(text, TYPED_MAX_PATTERN_BYTES, "Typed patterns")
     declarations = {}
     labels = set()
@@ -143,8 +150,8 @@ def parse_typed_patterns(text):
         label = label.strip()
         if label in labels:
             raise ExtractError("Duplicate typed output label '{}'.".format(label))
-        if not label or len(declarations.get(kind, [])) >= TYPED_SLOTS_PER_TYPE:
-            raise ExtractError("Typed declarations allow at most three declarations per type.")
+        if not label:
+            raise ExtractError("Typed output labels must not be empty.")
         labels.add(label)
         declarations.setdefault(kind, []).append((label, spec.strip()))
     if not declarations:
@@ -180,12 +187,15 @@ def _typed_path(data, path, label):
         raise ExtractError("Invalid JSON path for '{}'.".format(label))
     current = data
     for part in parts:
-        if isinstance(part, str) and isinstance(current, dict) and part in current:
-            current = current[part]
-        elif isinstance(part, int) and isinstance(current, list) and part < len(current):
-            current = current[part]
-        else:
-            raise ExtractError("Missing value for '{}' at '{}'.".format(label, path))
+        if current is None:
+            raise ExtractError("Null value while reading '{}' at '{}'.".format(label, path))
+        container = dict if isinstance(part, str) else list
+        if not isinstance(current, container):
+            raise ExtractError("Incompatible JSON path value for '{}' at '{}'.".format(label, path))
+        if (isinstance(part, str) and part not in current
+                or isinstance(part, int) and part >= len(current)):
+            raise MissingExtractValue("Missing value for '{}' at '{}'.".format(label, path))
+        current = current[part]
     if current is None:
         raise ExtractError("Null value for '{}' at '{}'.".format(label, path))
     return current
@@ -197,7 +207,7 @@ def _typed_value(value, kind, label):
         valid = isinstance(value, str)
     elif kind == "INT":
         if type(value) is int or isinstance(value, Decimal):
-            valid = abs(value) <= _SAFE_INT and value == int(value)
+            valid = value == int(value)
             if valid:
                 value = int(value)
     elif kind == "FLOAT":
@@ -214,7 +224,9 @@ def _typed_value(value, kind, label):
     return value
 
 
-def extract_typed(text, mode, declarations):
+def extract_typed(text, mode, declarations, on_missing="error"):
+    if on_missing not in ("error", "continue", "block"):
+        raise ExtractError("Invalid typed on_missing policy.")
     if mode != "json":
         raise ExtractError("Typed extraction supports JSON only; use LLM Pattern Extract for regex.")
     text = _typed_bounded_text(text, TYPED_MAX_TEXT_BYTES, "Typed input")
@@ -226,13 +238,36 @@ def extract_typed(text, mode, declarations):
     if not isinstance(data, dict):
         raise ExtractError("Typed input must be a valid complete JSON object.")
     result = []
-    for slot in range(TYPED_SLOTS_PER_TYPE):
+    missing = False
+    for slot in range(max(TYPED_DIRECT_SLOTS_PER_TYPE, max(map(len, declarations.values()), default=0))):
         for kind in TYPED_TYPES:
             entries = declarations.get(kind, [])
             if slot >= len(entries):
                 result.append(TYPED_UNUSED)
                 continue
             label, spec = entries[slot]
-            value = _typed_path(data, spec or label, label)
+            try:
+                value = _typed_path(data, spec or label, label)
+            except MissingExtractValue:
+                if on_missing == "error":
+                    raise
+                missing = True
+                result.append(TYPED_UNUSED)
+                continue
             result.append(_typed_value(value, kind, label))
-    return result
+    return [TYPED_UNUSED] * len(result) if missing and on_missing == "block" else result
+
+
+@dataclass(frozen=True)
+class ExtractedFields:
+    """Execution-only values for declaration-driven outputs beyond direct slots."""
+
+    values: tuple
+    typed: bool = False
+
+    def select(self, index):
+        if type(index) is not int or index < 0:
+            raise ExtractError("Extracted field index must be a nonnegative integer.")
+        kind = TYPED_TYPES[index % len(TYPED_TYPES)] if self.typed else "STRING"
+        value = self.values[index] if index < len(self.values) else TYPED_UNUSED if self.typed else ""
+        return kind, value

@@ -4,7 +4,7 @@ from .agent_config import LLMAgentConfig
 from .generate import LLMGenerate
 from .config import LLMModelConfig
 from .context import LLMContextManagement
-from .extract import LLMPatternExtract, LLMTypedPatternExtract
+from .extract import LLMPatternExtract, LLMTypedPatternExtract, LLMExtractOutput
 from .free_models import ComfyFreeModels
 from .provider import LLMProvider
 from .rag import LoadDocuments, LLMRagConfig
@@ -31,6 +31,7 @@ NODE_CLASSES = (
     LLMDebugConfig,
     LLMVideoConfig,
     LLMImageConfig,
+    LLMExtractOutput,
 )
 
 

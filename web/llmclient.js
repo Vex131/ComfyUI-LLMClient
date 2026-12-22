@@ -1754,19 +1754,199 @@ registerFeature({
 return { register };
 })();
 
-// modules/misc.mjs
+// modules/generate-layout.mjs
 const __llmModule10 = (() => {
+const { hookNode, reorderWidgets } = __llmModule1;
+
+// Measure the actual wrapped text at the editor's logical (unzoomed) width.
+// A detached measurement copy avoids changing the live draft, selection or scroll.
+function measurePromptHeight(element, text, width) {
+    const doc = element.ownerDocument;
+    const view = doc?.defaultView;
+    if (!doc?.body || !view?.getComputedStyle || !width) return null;
+    const style = view.getComputedStyle(element);
+    const probe = doc.createElement("textarea");
+    probe.wrap = element.wrap || "soft";
+    probe.tabIndex = -1;
+    probe.setAttribute("aria-hidden", "true");
+    for (const key of ["fontFamily", "fontSize", "fontStyle", "fontWeight", "fontStretch",
+        "lineHeight", "letterSpacing", "wordSpacing", "whiteSpace", "overflowWrap", "wordBreak",
+        "tabSize", "textIndent", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+        "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderStyle"]) {
+        probe.style[key] = style[key];
+    }
+    Object.assign(probe.style, { position: "fixed", left: "-100000px", top: "0", visibility: "hidden",
+        pointerEvents: "none", boxSizing: "border-box", width: `${width}px`, height: "0px",
+        minHeight: "0px", maxHeight: "none", minWidth: "0px", maxWidth: "none", overflow: "hidden",
+        resize: "none", fieldSizing: "fixed" });
+    doc.body.appendChild(probe);
+    try {
+        probe.value = "M";
+        const one = probe.scrollHeight;
+        probe.value = "M\nM";
+        const line = probe.scrollHeight - one;
+        if (line <= 0) return null;
+        const border = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+        const min = one + 2 * line + border;
+        const max = one + 9 * line + border;
+        probe.value = text;
+        const height = text ? probe.scrollHeight + border : min;
+        return Math.ceil(Math.max(min, Math.min(max, height)));
+    } finally {
+        probe.remove();
+    }
+}
+
+function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTimeout,
+    names = ["system_prompt", "prompt"]) {
+    const fields = names.map(name => getWidget(node, name)).filter(widget =>
+        widget?.element?.tagName?.toUpperCase() === "TEXTAREA");
+    if (!fields.length) return;
+    let pending = false, force = false, disposed = false, resizing = false;
+    const states = fields.map(widget => ({ widget, height: null, width: null, rowHeight: null }));
+    const hidden = widget => widget.hidden || widget.options?.hidden || widget.type === "hidden" ||
+        widget.type?.startsWith("converted-widget");
+    const widthOf = widget => widget.element.offsetWidth || Math.max(1, (node.size?.[0] || 400) - 20);
+    const refresh = () => {
+        pending = false;
+        if (disposed) return;
+        let changed = force;
+        force = false;
+        for (const state of states) {
+            const { widget } = state;
+            if (hidden(widget)) continue;
+            const width = widthOf(widget);
+            state.width = width;
+            const height = measurePromptHeight(widget.element, String(widget.value ?? ""), width);
+            if (height == null) continue;
+            // Canvas DOM widgets inset their element within the allocated row.
+            // Reserve those margins in addition to the measured textarea box.
+            const margin = Number(widget.margin ?? widget.options?.margin ?? 10);
+            const rowHeight = height + 2 * (Number.isFinite(margin) ? Math.max(0, margin) : 10);
+            const options = widget.options ||= {};
+            if (!state.fixedSize) {
+                state.fixedSize = () => [0, hidden(widget) ? -4 : state.rowHeight];
+                state.fixedHeight = () => hidden(widget) ? 0 : state.rowHeight;
+            }
+            // Some hosts prefer computeSize to computeLayoutSize. Make both agree.
+            // Reinstall after ConnectedText restores the saved widget on disconnect.
+            const sizeChanged = state.height !== height || state.rowHeight !== rowHeight ||
+                widget.computeSize !== state.fixedSize;
+            if (!sizeChanged) continue;
+            state.height = height;
+            state.rowHeight = rowHeight;
+            widget.computeSize = state.fixedSize;
+            options.getMinHeight = options.getHeight = options.getMaxHeight = state.fixedHeight;
+            const style = widget.element.style;
+            style.boxSizing = "border-box";
+            style.overflowY = "auto";
+            // The DOM renderer can independently assign a height to the editor.
+            // Keep its actual border box at the measured content height.
+            for (const key of ["height", "min-height", "max-height"]) {
+                style.setProperty(key, `${height}px`, "important");
+            }
+            for (const key of ["--comfy-widget-min-height", "--comfy-widget-height", "--comfy-widget-max-height"]) {
+                style.setProperty(key, `${rowHeight}px`);
+            }
+            changed = true;
+        }
+        if (changed && node.size && node.computeSize && node.setSize) {
+            const size = node.computeSize();
+            if (Number.isFinite(size?.[1]) && Math.abs(node.size[1] - size[1]) > 0.5) {
+                resizing = true;
+                try { node.setSize([node.size[0], size[1]]); }
+                finally { resizing = false; }
+            }
+        }
+        if (changed) {
+            // Clipboard serialization creates transient, never-attached clones.
+            // The native canvas cannot arrange them without a graph.
+            if (node.graph) node.arrange?.();
+            node.setDirtyCanvas?.(true, true);
+        }
+    };
+    const schedule = (relayout = false) => {
+        if (disposed) return;
+        force ||= relayout;
+        if (pending) return;
+        pending = true;
+        defer(refresh, 0);
+    };
+    const observer = typeof globalThis.ResizeObserver === "function" ? new globalThis.ResizeObserver(() => {
+        if (states.some(({ widget, width }) => !hidden(widget) && widthOf(widget) !== width)) schedule();
+    }) : null;
+    const onEdit = () => schedule();
+    for (const { widget } of states) {
+        widget.element.addEventListener("input", onEdit);
+        widget.element.addEventListener("change", onEdit);
+        observer?.observe(widget.element);
+        const callback = widget.callback;
+        widget.callback = function (...args) {
+            const result = callback?.apply(this, args);
+            schedule();
+            return result;
+        };
+    }
+    const chain = (name, after) => hookNode(node, name, { after });
+    chain("onConfigure", () => schedule(true));
+    chain("onAdded", () => schedule(true));
+    chain("onResize", () => { if (!resizing) schedule(); });
+    chain("onConnectionsChange", (type, slot) => {
+        if (type === 1 && names.some(name => [name, `${name}_input`].includes(node.inputs?.[slot]?.name))) schedule(true);
+    });
+    chain("onRemoved", () => {
+        disposed = true;
+        observer?.disconnect();
+        for (const { widget } of states) {
+            widget.element.removeEventListener("input", onEdit);
+            widget.element.removeEventListener("change", onEdit);
+        }
+    });
+    schedule(true);
+}
+
+function register({ app, registerFeature = extension => app.registerExtension(extension), getWidget, setTimeout = globalThis.setTimeout }) {
+    const order = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
+        "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
+    registerFeature({
+        name: "LLMClient.GenerateLayout",
+        nodeCreated(node) {
+            if (node.comfyClass !== "LLMGenerate") return;
+            const arrange = () => reorderWidgets(node, [...order, "session_menu", "live_stats"]);
+            arrange();
+            for (const [name, label] of [["live_stats", "Live stats"]]) {
+                const field = getWidget(node, name);
+                if (field) {
+                    field.label = label;
+                    Object.assign(field.options ||= {}, { on: "ON", off: "OFF" });
+                }
+            }
+            hookNode(node, "onConfigure", { after() {
+                arrange();
+                node._llmRefreshConnectedText?.();
+                node._llmRefreshJsonControls?.();
+            } });
+            attachPromptAutoGrow(node, getWidget, setTimeout);
+        },
+    });
+}
+
+return { measurePromptHeight, attachPromptAutoGrow, register };
+})();
+
+// modules/misc.mjs
+const __llmModule11 = (() => {
 const { hookNode, originalConfiguration } = __llmModule1;
 const { linkedWidget } = __llmModule0;
+const { attachPromptAutoGrow } = __llmModule10;
+
 
 
 function register(context) {
     const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
-    const { app, api, getWidget, setButtonLabel,
-        window = globalThis.window, document = globalThis.document,
-        crypto = globalThis.crypto, FormData = globalThis.FormData,
-        alert = globalThis.alert, confirm = globalThis.confirm,
-        Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
+    const { api, getWidget, window = globalThis.window,
+        setTimeout = globalThis.setTimeout } = context;
+
 function parsePatternLabels(text) {
     const labels = [];
     for (let line of String(text ?? "").split("\n")) {
@@ -1788,17 +1968,24 @@ function applyExtractLabels(node, text = getWidget(node, "patterns")?.value) {
         return;
     }
     const labels = parsePatternLabels(text);
-    const unknown = linkedWidget(node, "patterns");
+    const unknown = linkedWidget(node, "patterns") || context.typedMapping?.importing();
+    const isFields = output => output.type === "LLM_EXTRACTED_FIELDS";
+    // The execution-only bundle is not a user field. Preserve it when restoring
+    // an API prompt that explicitly links an internal field router.
+    if (!unknown) for (let i = node.outputs.length - 1; i >= 0; i--)
+        if (isFields(node.outputs[i]) && !node.outputs[i].links?.length) node.removeOutput(i);
+    let outputs = node.outputs.filter(output => !isFields(output));
     // Keep linked output slots intact; removing a linked output destroys its wires.
-    let count = unknown ? 12 : Math.min(labels.length, 12);
-    node.outputs.forEach((output, i) => {
+    let count = unknown ? Math.max(12, outputs.length, labels.length) : labels.length;
+    outputs.forEach((output, i) => {
         if (output.links?.length) count = Math.max(count, i + 1);
     });
-    while (node.outputs.length > count) node.removeOutput(node.outputs.length - 1);
-    while (node.outputs.length < count) {
-        node.addOutput(`field_${node.outputs.length + 1}`, "STRING");
+    while (outputs.length > count) node.removeOutput(node.outputs.indexOf(outputs.pop()));
+    while (outputs.length < count) {
+        node.addOutput(`field_${outputs.length + 1}`, "STRING");
+        outputs = node.outputs.filter(output => !isFields(output));
     }
-    node.outputs.forEach((output, i) => {
+    outputs.forEach((output, i) => {
         output.name = labels[i] || `field_${i + 1}`;
         output.label = output.name;
         output.localized_name = output.name;
@@ -1894,8 +2081,13 @@ registerFeature({
         hookNode(node, "onConnectionsChange", { after(type) { if (type === 1 && !originalConfiguration(node, null)) refresh(); } });
         const edit = () => applyExtractLabels(node, patterns?.element?.value ?? patterns?.value);
         patterns?.element?.addEventListener?.("input", edit);
-        hookNode(node, "onRemoved", { before() { patterns?.element?.removeEventListener?.("input", edit); } });
+        hookNode(node, "onRemoved", { before() {
+            patterns?.element?.removeEventListener?.("input", edit);
+            context.typedMapping?.remove(node);
+        } });
+        context.typedMapping?.add(node, refresh);
         refresh();
+        attachPromptAutoGrow(node, getWidget, setTimeout, ["text", "patterns"]);
     },
 });
 
@@ -1908,20 +2100,29 @@ registerFeature({
         const refresh = (text = patterns.value) => {
             const labels = typedPatternSlots(text);
             const unknown = linkedWidget(node, "patterns") || context.typedMapping?.importing();
-            const keep = new Set(unknown ? typedSlots.map(slot => slot.name) : labels.keys());
+            const keep = new Set(labels.keys());
+            if (unknown) {
+                for (let i = 0; i < 16; i++) keep.add(typedSlot(i).name);
+                for (const output of node.outputs)
+                    if (typedSlotIndex(output.name) !== undefined || output.type === "LLM_EXTRACTED_FIELDS")
+                        keep.add(output.name);
+            }
             // On unsupported hosts keep the fixed API order, trimming only a
             // trailing unused suffix. Never compact without a prompt mapper.
             if (!context.typedMapping?.supported) {
-                const end = Math.max(-1, ...typedSlots.map((slot, index) =>
-                    keep.has(slot.name) || node.outputs.some(o => o.name === slot.name && o.links?.length) ? index : -1));
-                for (let i = 0; i <= end; i++) keep.add(typedSlots[i].name);
+                const end = Math.max(-1, ...[...keep, ...node.outputs.filter(o => o.links?.length).map(o => o.name)]
+                    .map(name => typedSlotIndex(name) ?? -1));
+                for (let i = 0; i <= end; i++) keep.add(typedSlot(i).name);
             }
             for (let i = node.outputs.length - 1; i >= 0; i--) {
                 const slot = node.outputs[i];
                 if (!keep.has(slot.name) && !slot.links?.length) node.removeOutput(i);
             }
-            for (const slot of typedSlots) if (keep.has(slot.name) && !node.outputs.some(o => o.name === slot.name))
-                node.addOutput(slot.name, slot.type);
+            for (const name of [...keep].sort((a, b) => typedSlotIndex(a) - typedSlotIndex(b))) {
+                const index = typedSlotIndex(name);
+                if (index !== undefined && !node.outputs.some(o => o.name === name))
+                    node.addOutput(name, typedSlot(index).type);
+            }
             for (const output of node.outputs) {
                 const label = labels.get(output.name) || output.name;
                 output.label = label;
@@ -1946,7 +2147,8 @@ registerFeature({
         if (typeof node.configure === "function") hookNode(node, "configure", {
             before(info) {
                 const saved = info?.outputs;
-                if (!Array.isArray(saved) || !saved.every(o => slotIndex.has(o.name)) ||
+                if (!Array.isArray(saved) || !saved.every(o => typedSlotIndex(o.name) !== undefined ||
+                    (o.name === "fields" && o.type === "LLM_EXTRACTED_FIELDS")) ||
                     new Set(saved.map(o => o.name)).size !== saved.length) return;
                 // Restore the saved native output order before the host restores
                 // links by index; never use the newly created node's defaults.
@@ -1964,16 +2166,28 @@ registerFeature({
         } });
         context.typedMapping?.add(node, refresh);
         refresh();
+        attachPromptAutoGrow(node, getWidget, setTimeout, ["text", "patterns"]);
     },
 });
 
 }
 
 const types = ["STRING", "INT", "FLOAT", "BOOLEAN"];
-const typedSlots = Array.from({ length: 12 }, (_, index) => ({
+function typedSlot(index) {
+    return {
     type: types[index % 4], name: types[index % 4].toLowerCase() + (index < 4 ? "" : `_${Math.floor(index / 4) + 1}`),
-}));
-const slotIndex = new Map(typedSlots.map((slot, index) => [slot.name, index]));
+    };
+}
+
+function typedSlotIndex(name) {
+    const match = /^(string|int|float|boolean)(?:_([1-9]\d*))?$/.exec(name);
+    if (!match) return undefined;
+    const occurrence = match[2] ? Number(match[2]) : 1;
+    const index = (occurrence - 1) * 4 + types.indexOf(match[1].toUpperCase());
+    // Valid declarations already fit in the backend's 8 KiB pattern budget.
+    if ((match[2] && occurrence < 2) || !Number.isSafeInteger(index) || index >= 8192 * 4) return undefined;
+    return index;
+}
 
 function typedPatternSlots(text) {
     const counts = new Map(), labels = new Map();
@@ -1983,14 +2197,15 @@ function typedPatternSlots(text) {
         const [, label, kind] = match;
         const count = (counts.get(kind) || 0) + 1;
         counts.set(kind, count);
-        if (count <= 3) labels.set(kind.toLowerCase() + (count === 1 ? "" : `_${count}`), label.trim());
+        labels.set(kind.toLowerCase() + (count === 1 ? "" : `_${count}`), label.trim());
     }
     return labels;
 }
 
 // The frontend display index is not the fixed backend return index. Map by
 // canonical socket name at the prompt boundary; workflow links remain native
-// display indices. Direct HTTP API callers keep the established fixed indices.
+// display indices. Extended fields use an execution-only, genuinely typed router
+// rather than weakening the backend's fixed RETURN_TYPES validation.
 function remapTypedPrompt(prompt) {
     if (!prompt?.workflow || !prompt?.output) return prompt;
     const mappings = new Map();
@@ -1999,8 +2214,11 @@ function remapTypedPrompt(prompt) {
     const visit = (graph, prefix = "", ancestors = new Set()) => {
         for (const node of graph.nodes || []) {
             const id = prefix + String(node.id);
-            if (node.type === "LLMTypedPatternExtract") {
-                mappings.set(id, (node.outputs || []).map(output => slotIndex.get(output.name)));
+            if (["LLMTypedPatternExtract", "LLMPatternExtract"].includes(node.type)) {
+                let legacyIndex = 0;
+                mappings.set(id, (node.outputs || []).map(output => output.type === "LLM_EXTRACTED_FIELDS"
+                    ? { bundle: true }
+                    : { index: node.type === "LLMTypedPatternExtract" ? typedSlotIndex(output.name) : legacyIndex++ }));
             } else {
                 const child = definitions.get(String(node.type));
                 if (child && !ancestors.has(child)) visit(child, id + ":", new Set([...ancestors, child]));
@@ -2009,13 +2227,37 @@ function remapTypedPrompt(prompt) {
     };
     visit(root);
     const changes = [];
+    const routers = new Map();
     for (const node of Object.values(prompt.output)) for (const [name, link] of Object.entries(node.inputs || {})) {
-        if (!Array.isArray(link) || link.length !== 2 || prompt.output[link[0]]?.class_type !== "LLMTypedPatternExtract") continue;
+        if (!Array.isArray(link) || link.length !== 2) continue;
+        const source = prompt.output[link[0]]?.class_type;
+        if (!["LLMTypedPatternExtract", "LLMPatternExtract"].includes(source)) continue;
+        const typed = source === "LLMTypedPatternExtract", directCount = typed ? 16 : 12;
         const mapping = mappings.get(String(link[0]));
-        const index = mapping?.[link[1]];
-        if (!Number.isInteger(index)) throw new Error(`LLMClient cannot safely resolve typed output ${link[0]}:${link[1]}. Reopen the workflow before queuing.`);
-        changes.push([node.inputs, name, [link[0], index]]);
+        const output = mapping?.[link[1]];
+        if (output?.bundle) {
+            changes.push([node.inputs, name, [link[0], directCount]]);
+            continue;
+        }
+        const index = output?.index;
+        if (!Number.isSafeInteger(index) || index < 0)
+            throw new Error(`LLMClient cannot safely resolve extract output ${link[0]}:${link[1]}. Reopen the workflow before queuing.`);
+        if (index < directCount) {
+            changes.push([node.inputs, name, [link[0], index]]);
+            continue;
+        }
+        const key = JSON.stringify([String(link[0]), index]);
+        if (!routers.has(key)) {
+            const base = `${link[0]}:llmclient-field:${index}`;
+            let id = base, suffix = 0;
+            while (Object.hasOwn(prompt.output, id) || [...routers.values()].some(router => router.id === id))
+                id = `${base}:${++suffix}`;
+            routers.set(key, { id, node: { class_type: "LLMExtractOutput",
+                inputs: { fields: [link[0], directCount], index } } });
+        }
+        changes.push([node.inputs, name, [routers.get(key).id, typed ? index % 4 : 0]]);
     }
+    for (const { id, node } of routers.values()) prompt.output[id] = node;
     for (const [inputs, name, link] of changes) inputs[name] = link;
     return prompt;
 }
@@ -2026,7 +2268,8 @@ function installTypedPromptMapping({ app, api }) {
     let importing = 0;
     const normalize = prompt => {
         if (!prompt?.workflow || !prompt?.output || mapped.has(prompt.output) || prompt.llmclientTypedSlotsMapped === true) return prompt;
-        if (!Object.values(prompt.output).some(node => node.class_type === "LLMTypedPatternExtract")) return prompt;
+        if (!Object.values(prompt.output).some(node =>
+            ["LLMTypedPatternExtract", "LLMPatternExtract"].includes(node.class_type))) return prompt;
         remapTypedPrompt(prompt);
         mapped.add(prompt.output);
         // Also survives callers that clone the entire generated prompt object.
@@ -2067,7 +2310,7 @@ return { register, typedPatternSlots, remapTypedPrompt, installTypedPromptMappin
 })();
 
 // modules/text-preview.mjs
-const __llmModule11 = (() => {
+const __llmModule12 = (() => {
 
 const states = new WeakMap();
 const VISIBLE_LIMIT = 64 * 1024;
@@ -2209,185 +2452,6 @@ function register(context) {
 }
 
 return { register };
-})();
-
-// modules/generate-layout.mjs
-const __llmModule12 = (() => {
-const { hookNode, reorderWidgets } = __llmModule1;
-
-// Measure the actual wrapped text at the editor's logical (unzoomed) width.
-// A detached measurement copy avoids changing the live draft, selection or scroll.
-function measurePromptHeight(element, text, width) {
-    const doc = element.ownerDocument;
-    const view = doc?.defaultView;
-    if (!doc?.body || !view?.getComputedStyle || !width) return null;
-    const style = view.getComputedStyle(element);
-    const probe = doc.createElement("textarea");
-    probe.wrap = element.wrap || "soft";
-    probe.tabIndex = -1;
-    probe.setAttribute("aria-hidden", "true");
-    for (const key of ["fontFamily", "fontSize", "fontStyle", "fontWeight", "fontStretch",
-        "lineHeight", "letterSpacing", "wordSpacing", "whiteSpace", "overflowWrap", "wordBreak",
-        "tabSize", "textIndent", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
-        "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderStyle"]) {
-        probe.style[key] = style[key];
-    }
-    Object.assign(probe.style, { position: "fixed", left: "-100000px", top: "0", visibility: "hidden",
-        pointerEvents: "none", boxSizing: "border-box", width: `${width}px`, height: "0px",
-        minHeight: "0px", maxHeight: "none", minWidth: "0px", maxWidth: "none", overflow: "hidden",
-        resize: "none", fieldSizing: "fixed" });
-    doc.body.appendChild(probe);
-    try {
-        probe.value = "M";
-        const one = probe.scrollHeight;
-        probe.value = "M\nM";
-        const line = probe.scrollHeight - one;
-        if (line <= 0) return null;
-        const border = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
-        const min = one + 2 * line + border;
-        const max = one + 9 * line + border;
-        probe.value = text;
-        const height = text ? probe.scrollHeight + border : min;
-        return Math.ceil(Math.max(min, Math.min(max, height)));
-    } finally {
-        probe.remove();
-    }
-}
-
-function attachPromptAutoGrow(node, getWidget, defer = globalThis.setTimeout) {
-    const fields = ["system_prompt", "prompt"].map(name => getWidget(node, name)).filter(widget =>
-        widget?.element?.tagName?.toUpperCase() === "TEXTAREA");
-    if (!fields.length) return;
-    let pending = false, force = false, disposed = false, resizing = false;
-    const states = fields.map(widget => ({ widget, height: null, width: null, rowHeight: null }));
-    const hidden = widget => widget.hidden || widget.options?.hidden || widget.type === "hidden" ||
-        widget.type?.startsWith("converted-widget");
-    const widthOf = widget => widget.element.offsetWidth || Math.max(1, (node.size?.[0] || 400) - 20);
-    const refresh = () => {
-        pending = false;
-        if (disposed) return;
-        let changed = force;
-        force = false;
-        for (const state of states) {
-            const { widget } = state;
-            if (hidden(widget)) continue;
-            const width = widthOf(widget);
-            state.width = width;
-            const height = measurePromptHeight(widget.element, String(widget.value ?? ""), width);
-            if (height == null) continue;
-            // Canvas DOM widgets inset their element within the allocated row.
-            // Reserve those margins in addition to the measured textarea box.
-            const margin = Number(widget.margin ?? widget.options?.margin ?? 10);
-            const rowHeight = height + 2 * (Number.isFinite(margin) ? Math.max(0, margin) : 10);
-            const options = widget.options ||= {};
-            if (!state.fixedSize) {
-                state.fixedSize = () => [0, hidden(widget) ? -4 : state.rowHeight];
-                state.fixedHeight = () => hidden(widget) ? 0 : state.rowHeight;
-            }
-            // Some hosts prefer computeSize to computeLayoutSize. Make both agree.
-            // Reinstall after ConnectedText restores the saved widget on disconnect.
-            const sizeChanged = state.height !== height || state.rowHeight !== rowHeight ||
-                widget.computeSize !== state.fixedSize;
-            if (!sizeChanged) continue;
-            state.height = height;
-            state.rowHeight = rowHeight;
-            widget.computeSize = state.fixedSize;
-            options.getMinHeight = options.getHeight = options.getMaxHeight = state.fixedHeight;
-            const style = widget.element.style;
-            style.boxSizing = "border-box";
-            style.overflowY = "auto";
-            // The DOM renderer can independently assign a height to the editor.
-            // Keep its actual border box at the measured content height.
-            for (const key of ["height", "min-height", "max-height"]) {
-                style.setProperty(key, `${height}px`, "important");
-            }
-            for (const key of ["--comfy-widget-min-height", "--comfy-widget-height", "--comfy-widget-max-height"]) {
-                style.setProperty(key, `${rowHeight}px`);
-            }
-            changed = true;
-        }
-        if (changed && node.size && node.computeSize && node.setSize) {
-            const size = node.computeSize();
-            if (Number.isFinite(size?.[1]) && Math.abs(node.size[1] - size[1]) > 0.5) {
-                resizing = true;
-                try { node.setSize([node.size[0], size[1]]); }
-                finally { resizing = false; }
-            }
-        }
-        if (changed) {
-            // Clipboard serialization creates transient, never-attached clones.
-            // The native canvas cannot arrange them without a graph.
-            if (node.graph) node.arrange?.();
-            node.setDirtyCanvas?.(true, true);
-        }
-    };
-    const schedule = (relayout = false) => {
-        if (disposed) return;
-        force ||= relayout;
-        if (pending) return;
-        pending = true;
-        defer(refresh, 0);
-    };
-    const observer = typeof globalThis.ResizeObserver === "function" ? new globalThis.ResizeObserver(() => {
-        if (states.some(({ widget, width }) => !hidden(widget) && widthOf(widget) !== width)) schedule();
-    }) : null;
-    const onEdit = () => schedule();
-    for (const { widget } of states) {
-        widget.element.addEventListener("input", onEdit);
-        widget.element.addEventListener("change", onEdit);
-        observer?.observe(widget.element);
-        const callback = widget.callback;
-        widget.callback = function (...args) {
-            const result = callback?.apply(this, args);
-            schedule();
-            return result;
-        };
-    }
-    const chain = (name, after) => hookNode(node, name, { after });
-    chain("onConfigure", () => schedule(true));
-    chain("onAdded", () => schedule(true));
-    chain("onResize", () => { if (!resizing) schedule(); });
-    chain("onConnectionsChange", (type, slot) => {
-        if (type === 1 && ["system_prompt", "prompt", "system_prompt_input", "prompt_input"].includes(node.inputs?.[slot]?.name)) schedule(true);
-    });
-    chain("onRemoved", () => {
-        disposed = true;
-        observer?.disconnect();
-        for (const { widget } of states) {
-            widget.element.removeEventListener("input", onEdit);
-            widget.element.removeEventListener("change", onEdit);
-        }
-    });
-    schedule(true);
-}
-
-function register({ app, registerFeature = extension => app.registerExtension(extension), getWidget, setTimeout = globalThis.setTimeout }) {
-    const order = ["system_prompt", "prompt", "reasoning_effort", "seed", "control_after_generate",
-        "output_format", "json_schema", "json_enforcement", "json_retries", "memory", "sessions"];
-    registerFeature({
-        name: "LLMClient.GenerateLayout",
-        nodeCreated(node) {
-            if (node.comfyClass !== "LLMGenerate") return;
-            const arrange = () => reorderWidgets(node, [...order, "session_menu", "live_stats"]);
-            arrange();
-            for (const [name, label] of [["live_stats", "Live stats"]]) {
-                const field = getWidget(node, name);
-                if (field) {
-                    field.label = label;
-                    Object.assign(field.options ||= {}, { on: "ON", off: "OFF" });
-                }
-            }
-            hookNode(node, "onConfigure", { after() {
-                arrange();
-                node._llmRefreshConnectedText?.();
-                node._llmRefreshJsonControls?.();
-            } });
-            attachPromptAutoGrow(node, getWidget, setTimeout);
-        },
-    });
-}
-
-return { measurePromptHeight, attachPromptAutoGrow, register };
 })();
 
 // modules/execution-status.mjs
@@ -3320,9 +3384,9 @@ const { register: registerReasoning } = __llmModule6;
 const { register: registerModelLayout } = __llmModule7;
 const { register: registerSessions } = __llmModule8;
 const { register: registerDocuments } = __llmModule9;
-const { register: registerMisc, installTypedPromptMapping } = __llmModule10;
-const { register: registerTextPreview } = __llmModule11;
-const { register: registerGenerateLayout } = __llmModule12;
+const { register: registerMisc, installTypedPromptMapping } = __llmModule11;
+const { register: registerTextPreview } = __llmModule12;
+const { register: registerGenerateLayout } = __llmModule10;
 const { register: registerExecutionStatus } = __llmModule13;
 const { register: registerVideoConfig } = __llmModule14;
 const { register: registerImageConfig } = __llmModule15;
@@ -3371,7 +3435,7 @@ function registerFrontend(context) {
 return { featureCatalog, registerFrontend };
 })();
 
-const diagnostics = { revision: "8c2f66ffcfd17bdc", initialized: false, errors: [] };
+const diagnostics = { revision: "50b3a02bfc75f8b6", initialized: false, errors: [] };
 globalThis.__LLMClientFrontend = diagnostics;
 function report(message, error) {
     diagnostics.errors.push({ message, error: error?.message || String(error ?? "") });

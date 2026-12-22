@@ -32,6 +32,7 @@ EXPECTED_NODES = {
     "LLMDebugConfig": "LLMDebugConfig",
     "LLMVideoConfig": "LLMVideoConfig",
     "LLMImageConfig": "LLMImageConfig",
+    "LLMExtractOutput": "LLMExtractOutput",
 }
 
 
@@ -78,7 +79,9 @@ async def serve(root, port, execution_status=False):
     spec.loader.exec_module(extension)
     mappings = acceptance_node_mappings(await extension.LLMClientExtension().get_node_list())
     for node_id, cls in mappings.items():
-        cls.RELATIVE_PYTHON_MODULE = "custom_nodes.workflow_http_extension"
+        # Native Node Help resolves /extensions/<python module>/docs/<node>.md.
+        # Match the web registration below, as the production loader does.
+        cls.RELATIVE_PYTHON_MODULE = "custom_nodes.workflow_acceptance"
         nodes.NODE_CLASS_MAPPINGS[node_id] = cls
     await extension.LLMClientExtension().on_load()
     nodes.NODE_CLASS_MAPPINGS["PreviewAny"] = PreviewAny

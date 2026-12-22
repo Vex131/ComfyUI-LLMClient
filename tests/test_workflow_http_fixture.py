@@ -13,7 +13,8 @@ class WorkflowHttpFixtureTests(unittest.TestCase):
     def test_public_schema_ids_are_mapped_to_classes(self):
         classes = [fake_node(name, node_id) for node_id, name in EXPECTED_NODES.items()]
         mappings = acceptance_node_mappings(classes)
-        self.assertEqual(len(mappings), 15)
+        self.assertEqual(len(mappings), 16)
+        self.assertEqual(mappings["LLMExtractOutput"].__name__, "LLMExtractOutput")
         self.assertEqual(mappings["LLMImageConfig"].__name__, "LLMImageConfig")
         self.assertEqual(mappings["LLMTypedPatternExtract"].__name__, "LLMTypedPatternExtract")
         self.assertEqual(mappings["LLMLoadDocuments"].__name__, "LoadDocuments")

@@ -1,13 +1,12 @@
 import { hookNode, originalConfiguration } from "../shared/lifecycle.mjs";
 import { linkedWidget } from "../shared/visibility.mjs";
+import { attachPromptAutoGrow } from "./generate-layout.mjs";
 
 export function register(context) {
     const registerFeature = context.registerFeature || (extension => context.app.registerExtension(extension));
-    const { app, api, getWidget, setButtonLabel,
-        window = globalThis.window, document = globalThis.document,
-        crypto = globalThis.crypto, FormData = globalThis.FormData,
-        alert = globalThis.alert, confirm = globalThis.confirm,
-        Event = globalThis.Event, setTimeout = globalThis.setTimeout } = context;
+    const { api, getWidget, window = globalThis.window,
+        setTimeout = globalThis.setTimeout } = context;
+
 function parsePatternLabels(text) {
     const labels = [];
     for (let line of String(text ?? "").split("\n")) {
@@ -29,17 +28,24 @@ function applyExtractLabels(node, text = getWidget(node, "patterns")?.value) {
         return;
     }
     const labels = parsePatternLabels(text);
-    const unknown = linkedWidget(node, "patterns");
+    const unknown = linkedWidget(node, "patterns") || context.typedMapping?.importing();
+    const isFields = output => output.type === "LLM_EXTRACTED_FIELDS";
+    // The execution-only bundle is not a user field. Preserve it when restoring
+    // an API prompt that explicitly links an internal field router.
+    if (!unknown) for (let i = node.outputs.length - 1; i >= 0; i--)
+        if (isFields(node.outputs[i]) && !node.outputs[i].links?.length) node.removeOutput(i);
+    let outputs = node.outputs.filter(output => !isFields(output));
     // Keep linked output slots intact; removing a linked output destroys its wires.
-    let count = unknown ? 12 : Math.min(labels.length, 12);
-    node.outputs.forEach((output, i) => {
+    let count = unknown ? Math.max(12, outputs.length, labels.length) : labels.length;
+    outputs.forEach((output, i) => {
         if (output.links?.length) count = Math.max(count, i + 1);
     });
-    while (node.outputs.length > count) node.removeOutput(node.outputs.length - 1);
-    while (node.outputs.length < count) {
-        node.addOutput(`field_${node.outputs.length + 1}`, "STRING");
+    while (outputs.length > count) node.removeOutput(node.outputs.indexOf(outputs.pop()));
+    while (outputs.length < count) {
+        node.addOutput(`field_${outputs.length + 1}`, "STRING");
+        outputs = node.outputs.filter(output => !isFields(output));
     }
-    node.outputs.forEach((output, i) => {
+    outputs.forEach((output, i) => {
         output.name = labels[i] || `field_${i + 1}`;
         output.label = output.name;
         output.localized_name = output.name;
@@ -135,8 +141,13 @@ registerFeature({
         hookNode(node, "onConnectionsChange", { after(type) { if (type === 1 && !originalConfiguration(node, null)) refresh(); } });
         const edit = () => applyExtractLabels(node, patterns?.element?.value ?? patterns?.value);
         patterns?.element?.addEventListener?.("input", edit);
-        hookNode(node, "onRemoved", { before() { patterns?.element?.removeEventListener?.("input", edit); } });
+        hookNode(node, "onRemoved", { before() {
+            patterns?.element?.removeEventListener?.("input", edit);
+            context.typedMapping?.remove(node);
+        } });
+        context.typedMapping?.add(node, refresh);
         refresh();
+        attachPromptAutoGrow(node, getWidget, setTimeout, ["text", "patterns"]);
     },
 });
 
@@ -149,20 +160,29 @@ registerFeature({
         const refresh = (text = patterns.value) => {
             const labels = typedPatternSlots(text);
             const unknown = linkedWidget(node, "patterns") || context.typedMapping?.importing();
-            const keep = new Set(unknown ? typedSlots.map(slot => slot.name) : labels.keys());
+            const keep = new Set(labels.keys());
+            if (unknown) {
+                for (let i = 0; i < 16; i++) keep.add(typedSlot(i).name);
+                for (const output of node.outputs)
+                    if (typedSlotIndex(output.name) !== undefined || output.type === "LLM_EXTRACTED_FIELDS")
+                        keep.add(output.name);
+            }
             // On unsupported hosts keep the fixed API order, trimming only a
             // trailing unused suffix. Never compact without a prompt mapper.
             if (!context.typedMapping?.supported) {
-                const end = Math.max(-1, ...typedSlots.map((slot, index) =>
-                    keep.has(slot.name) || node.outputs.some(o => o.name === slot.name && o.links?.length) ? index : -1));
-                for (let i = 0; i <= end; i++) keep.add(typedSlots[i].name);
+                const end = Math.max(-1, ...[...keep, ...node.outputs.filter(o => o.links?.length).map(o => o.name)]
+                    .map(name => typedSlotIndex(name) ?? -1));
+                for (let i = 0; i <= end; i++) keep.add(typedSlot(i).name);
             }
             for (let i = node.outputs.length - 1; i >= 0; i--) {
                 const slot = node.outputs[i];
                 if (!keep.has(slot.name) && !slot.links?.length) node.removeOutput(i);
             }
-            for (const slot of typedSlots) if (keep.has(slot.name) && !node.outputs.some(o => o.name === slot.name))
-                node.addOutput(slot.name, slot.type);
+            for (const name of [...keep].sort((a, b) => typedSlotIndex(a) - typedSlotIndex(b))) {
+                const index = typedSlotIndex(name);
+                if (index !== undefined && !node.outputs.some(o => o.name === name))
+                    node.addOutput(name, typedSlot(index).type);
+            }
             for (const output of node.outputs) {
                 const label = labels.get(output.name) || output.name;
                 output.label = label;
@@ -187,7 +207,8 @@ registerFeature({
         if (typeof node.configure === "function") hookNode(node, "configure", {
             before(info) {
                 const saved = info?.outputs;
-                if (!Array.isArray(saved) || !saved.every(o => slotIndex.has(o.name)) ||
+                if (!Array.isArray(saved) || !saved.every(o => typedSlotIndex(o.name) !== undefined ||
+                    (o.name === "fields" && o.type === "LLM_EXTRACTED_FIELDS")) ||
                     new Set(saved.map(o => o.name)).size !== saved.length) return;
                 // Restore the saved native output order before the host restores
                 // links by index; never use the newly created node's defaults.
@@ -205,16 +226,28 @@ registerFeature({
         } });
         context.typedMapping?.add(node, refresh);
         refresh();
+        attachPromptAutoGrow(node, getWidget, setTimeout, ["text", "patterns"]);
     },
 });
 
 }
 
 const types = ["STRING", "INT", "FLOAT", "BOOLEAN"];
-const typedSlots = Array.from({ length: 12 }, (_, index) => ({
+function typedSlot(index) {
+    return {
     type: types[index % 4], name: types[index % 4].toLowerCase() + (index < 4 ? "" : `_${Math.floor(index / 4) + 1}`),
-}));
-const slotIndex = new Map(typedSlots.map((slot, index) => [slot.name, index]));
+    };
+}
+
+function typedSlotIndex(name) {
+    const match = /^(string|int|float|boolean)(?:_([1-9]\d*))?$/.exec(name);
+    if (!match) return undefined;
+    const occurrence = match[2] ? Number(match[2]) : 1;
+    const index = (occurrence - 1) * 4 + types.indexOf(match[1].toUpperCase());
+    // Valid declarations already fit in the backend's 8 KiB pattern budget.
+    if ((match[2] && occurrence < 2) || !Number.isSafeInteger(index) || index >= 8192 * 4) return undefined;
+    return index;
+}
 
 export function typedPatternSlots(text) {
     const counts = new Map(), labels = new Map();
@@ -224,14 +257,15 @@ export function typedPatternSlots(text) {
         const [, label, kind] = match;
         const count = (counts.get(kind) || 0) + 1;
         counts.set(kind, count);
-        if (count <= 3) labels.set(kind.toLowerCase() + (count === 1 ? "" : `_${count}`), label.trim());
+        labels.set(kind.toLowerCase() + (count === 1 ? "" : `_${count}`), label.trim());
     }
     return labels;
 }
 
 // The frontend display index is not the fixed backend return index. Map by
 // canonical socket name at the prompt boundary; workflow links remain native
-// display indices. Direct HTTP API callers keep the established fixed indices.
+// display indices. Extended fields use an execution-only, genuinely typed router
+// rather than weakening the backend's fixed RETURN_TYPES validation.
 export function remapTypedPrompt(prompt) {
     if (!prompt?.workflow || !prompt?.output) return prompt;
     const mappings = new Map();
@@ -240,8 +274,11 @@ export function remapTypedPrompt(prompt) {
     const visit = (graph, prefix = "", ancestors = new Set()) => {
         for (const node of graph.nodes || []) {
             const id = prefix + String(node.id);
-            if (node.type === "LLMTypedPatternExtract") {
-                mappings.set(id, (node.outputs || []).map(output => slotIndex.get(output.name)));
+            if (["LLMTypedPatternExtract", "LLMPatternExtract"].includes(node.type)) {
+                let legacyIndex = 0;
+                mappings.set(id, (node.outputs || []).map(output => output.type === "LLM_EXTRACTED_FIELDS"
+                    ? { bundle: true }
+                    : { index: node.type === "LLMTypedPatternExtract" ? typedSlotIndex(output.name) : legacyIndex++ }));
             } else {
                 const child = definitions.get(String(node.type));
                 if (child && !ancestors.has(child)) visit(child, id + ":", new Set([...ancestors, child]));
@@ -250,13 +287,37 @@ export function remapTypedPrompt(prompt) {
     };
     visit(root);
     const changes = [];
+    const routers = new Map();
     for (const node of Object.values(prompt.output)) for (const [name, link] of Object.entries(node.inputs || {})) {
-        if (!Array.isArray(link) || link.length !== 2 || prompt.output[link[0]]?.class_type !== "LLMTypedPatternExtract") continue;
+        if (!Array.isArray(link) || link.length !== 2) continue;
+        const source = prompt.output[link[0]]?.class_type;
+        if (!["LLMTypedPatternExtract", "LLMPatternExtract"].includes(source)) continue;
+        const typed = source === "LLMTypedPatternExtract", directCount = typed ? 16 : 12;
         const mapping = mappings.get(String(link[0]));
-        const index = mapping?.[link[1]];
-        if (!Number.isInteger(index)) throw new Error(`LLMClient cannot safely resolve typed output ${link[0]}:${link[1]}. Reopen the workflow before queuing.`);
-        changes.push([node.inputs, name, [link[0], index]]);
+        const output = mapping?.[link[1]];
+        if (output?.bundle) {
+            changes.push([node.inputs, name, [link[0], directCount]]);
+            continue;
+        }
+        const index = output?.index;
+        if (!Number.isSafeInteger(index) || index < 0)
+            throw new Error(`LLMClient cannot safely resolve extract output ${link[0]}:${link[1]}. Reopen the workflow before queuing.`);
+        if (index < directCount) {
+            changes.push([node.inputs, name, [link[0], index]]);
+            continue;
+        }
+        const key = JSON.stringify([String(link[0]), index]);
+        if (!routers.has(key)) {
+            const base = `${link[0]}:llmclient-field:${index}`;
+            let id = base, suffix = 0;
+            while (Object.hasOwn(prompt.output, id) || [...routers.values()].some(router => router.id === id))
+                id = `${base}:${++suffix}`;
+            routers.set(key, { id, node: { class_type: "LLMExtractOutput",
+                inputs: { fields: [link[0], directCount], index } } });
+        }
+        changes.push([node.inputs, name, [routers.get(key).id, typed ? index % 4 : 0]]);
     }
+    for (const { id, node } of routers.values()) prompt.output[id] = node;
     for (const [inputs, name, link] of changes) inputs[name] = link;
     return prompt;
 }
@@ -267,7 +328,8 @@ export function installTypedPromptMapping({ app, api }) {
     let importing = 0;
     const normalize = prompt => {
         if (!prompt?.workflow || !prompt?.output || mapped.has(prompt.output) || prompt.llmclientTypedSlotsMapped === true) return prompt;
-        if (!Object.values(prompt.output).some(node => node.class_type === "LLMTypedPatternExtract")) return prompt;
+        if (!Object.values(prompt.output).some(node =>
+            ["LLMTypedPatternExtract", "LLMPatternExtract"].includes(node.class_type))) return prompt;
         remapTypedPrompt(prompt);
         mapped.add(prompt.output);
         // Also survives callers that clone the entire generated prompt object.

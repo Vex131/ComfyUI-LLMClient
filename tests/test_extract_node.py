@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 import types
 import unittest
@@ -15,6 +16,9 @@ class ExecutionBlocker:
 
 def load_node_module():
     io = types.SimpleNamespace(ComfyNode=object, Schema=object,
+                               Custom=lambda name: types.SimpleNamespace(
+                                   Input=lambda name, **kwargs: types.SimpleNamespace(name=name, **kwargs),
+                                   Output=lambda name, **kwargs: types.SimpleNamespace(name=name, **kwargs)),
                                NodeOutput=lambda *values: values)
     modules = {
         "extract_test": types.ModuleType("extract_test"),
@@ -68,6 +72,27 @@ class ExtractNodeTests(unittest.TestCase):
         self.assertEqual(result[0], "socket")
         result = node.execute('{"positive":"box"}', "json", "positive =", text_input="")
         self.assertEqual(result[0], "")
+
+    def test_eighty_outputs_and_missing_policies_reach_extended_fields(self):
+        module = load_node_module()
+        patterns = "\n".join("v{} =".format(i) for i in range(80))
+        data = {"v{}".format(i): str(i) for i in range(80)}
+        result = module.LLMPatternExtract.execute(json.dumps(data), "json", patterns)
+        self.assertEqual(result[:12], tuple(str(i) for i in range(12)))
+        self.assertEqual(module.LLMExtractOutput.execute(result[-1], 79)[0], "79")
+        data.pop("v79")
+        continued = module.LLMPatternExtract.execute(json.dumps(data), "json", patterns, "continue")
+        self.assertEqual(module.LLMExtractOutput.execute(continued[-1], 79)[0], "")
+        self.assertEqual(continued[0], "0")
+        blocked = module.LLMPatternExtract.execute(json.dumps(data), "json", patterns, "block")
+        self.assertTrue(all(isinstance(value, ExecutionBlocker) for value in blocked))
+
+    def test_extended_regex_fields_are_routed_as_text(self):
+        module = load_node_module()
+        patterns = "\n".join("v{} = key{}:(\\d+)".format(i, i) for i in range(24))
+        text = " ".join("key{}:{}".format(i, i + 100) for i in range(24))
+        result = module.LLMPatternExtract.execute(text, "regex", patterns)
+        self.assertEqual(module.LLMExtractOutput.execute(result[-1], 23)[0], "123")
 
 
 if __name__ == "__main__":

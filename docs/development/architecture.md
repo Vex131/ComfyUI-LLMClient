@@ -64,6 +64,24 @@ startup diagnosis.
 `web/shared/lifecycle.mjs` composes Generate lifecycle hooks while preserving
 the original callback and its return value. Feature implementations remain in
 `web/modules/`.
+
+`web/modules/misc.mjs` grows both pattern-extract editors from their declarations.
+At the prompt boundary it preserves the normal node's first twelve and typed
+node's first sixteen direct output indices. Further fields are rewritten to
+registered, dev-only `LLMExtractOutput` adapters with fixed, genuine output types.
+The source node parses once and carries all values in an immutable
+`LLM_EXTRACTED_FIELDS` bundle. Adapters select a value and block unused types;
+missing-field policies apply to direct and routed outputs alike. No global
+schema mutation, wildcard types, or executor-validation overrides are used.
+Workflow JSON keeps the editor's native sockets; exported API prompts include
+the execution-only adapters.
+
+Native Node Help pages live in `web/docs/<registered-node-ID>.md`, under the
+extension's `WEB_DIRECTORY`. ComfyUI loads and renders these Markdown files;
+the extension adds no help widgets, custom dialogs or alert handlers.
+Keep node-level help focused on practical in-editor usage and maintain schema
+input/output tooltips alongside it.
+
 Preserve current node IDs, sockets and ordering when editing node schemas. Only current schema inputs are supported; do not add historical aliases or workflow migration code. Practical
 extension steps are maintained here so the architecture guide remains useful
 without separate how-to documents.
