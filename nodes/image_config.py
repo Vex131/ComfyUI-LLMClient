@@ -16,14 +16,14 @@ class LLMImageConfig(io.ComfyNode):
                                tooltip="Maximum pixel area of each image, in megapixels (1 MP = 1,000,000 pixels). 0 preserves original dimensions; 0.5 limits each image to half a million pixels. Preserves aspect ratio without upscaling or padding; does not affect video frames."),
                 io.Boolean.Input("image_labels", default=True,
                                  tooltip="Add Image 1, Image 2 and similar text labels when sending multiple images, so the model can refer to each one. Image order is unchanged; a single image needs no label."),
-                io.Boolean.Input("include_metadata", default=False,
+                io.Boolean.Input("include_metadata", default=True,
                                  tooltip="Send saved PNG generation metadata as text beside each image. Supports standard Load Image sources, directly or through Image Batch. Other sources report unavailable. Metadata may contain private prompts or workflow settings and is sent to your provider."),
             ],
             outputs=[LLMImageConfigType.Output("image_config",
                                                tooltip="Connect to LLM Model Config to apply these settings to Generate's IMAGE input.")])
 
     @classmethod
-    def execute(cls, max_megapixels=0.0, image_labels=True, include_metadata=False):
+    def execute(cls, max_megapixels=0.0, image_labels=True, include_metadata=True):
         value = dict(max_megapixels=max_megapixels, image_labels=image_labels,
                      include_metadata=include_metadata)
         return io.NodeOutput(resolve_image_config(value).as_dict())

@@ -31,9 +31,10 @@ class ImageConfigTests(unittest.TestCase):
         self.assertEqual(schema.node_id, "LLMImageConfig")
         self.assertEqual([item.name for item in schema.inputs], ["max_megapixels", "image_labels", "include_metadata"])
         self.assertEqual(schema.inputs[0].default, 0.0)
-        self.assertEqual(node.execute()[0], {"max_megapixels": 0.0, "image_labels": True, "include_metadata": False})
-        self.assertTrue(node.execute(include_metadata=True)[0]["include_metadata"])
-        self.assertFalse(resolve_image_config({"max_megapixels": 0.0, "image_labels": True}).include_metadata)
+        self.assertEqual(schema.inputs[2].default, True)
+        self.assertEqual(node.execute()[0], {"max_megapixels": 0.0, "image_labels": True, "include_metadata": True})
+        self.assertFalse(node.execute(include_metadata=False)[0]["include_metadata"])
+        self.assertTrue(resolve_image_config({"max_megapixels": 0.0, "image_labels": True}).include_metadata)
         model_schema = nodes["config"].LLMModelConfig.define_schema()
         names = [item.name for item in model_schema.inputs]
         self.assertEqual(names.index("image_config") + 1, names.index("video_config"))
@@ -85,7 +86,7 @@ class ImageConfigTests(unittest.TestCase):
 
     def test_portrait_arbitrary_cap_and_singleton_labels(self):
         source = np.ones((1, 23, 7, 4), dtype=np.float32)
-        parts, metadata = images.encode_batch(source, {"image_config": settings(max_megapixels=0.00009)})
+        parts, metadata = images.encode_batch(source, {"image_config": settings(max_megapixels=0.00009, include_metadata=False)})
         self.assertEqual([p["type"] for p in parts], ["image_url"])
         self.assertEqual(decode(parts)[1].size, (5, 17))
         self.assertEqual(metadata[0]["original"], [7, 23])

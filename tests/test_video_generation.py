@@ -463,7 +463,8 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(body["messages"][0]["content"], "CUSTOM SYSTEM")
         self.assertIn("DOCUMENT EVIDENCE", json.dumps(body))
         parts = body["messages"][-1]["content"]
-        labels = [part["text"] for part in parts if part["type"] == "text"]
+        labels = [part["text"] for part in parts if part["type"] == "text" and
+                  " metadata (" not in part["text"]]
         self.assertEqual(labels[:4], ["compare", "Reference images:", "Image 1", "Image 2"])
         self.assertEqual([f.getpixel((0, 0))[0] for f in self.frames(body)], [51, 204, 0, 85, 170, 255])
 

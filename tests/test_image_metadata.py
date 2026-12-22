@@ -57,7 +57,9 @@ class MetadataFixture:
 
 class ImageMetadataTests(unittest.TestCase):
     def settings(self, **kwargs):
-        return {"image_config": dict(DEFAULT_SETTINGS.as_dict(), include_metadata=True, **kwargs)}
+        value = DEFAULT_SETTINGS.as_dict()
+        value.update(kwargs)
+        return {"image_config": value}
 
     def test_real_png_text_variants_exact_seed_and_unicode(self):
         fields = {"prompt": '{"seed":18446744073709551615}',
@@ -70,10 +72,15 @@ class ImageMetadataTests(unittest.TestCase):
                     records = image_metadata.image_metadata(fixture.hidden([name]), 1)
                     self.assertEqual(records, [{"status": "present", "fields": values}])
 
-    def test_opt_in_only_no_disk_access_default(self):
+    def test_metadata_default_fails_closed_without_disk_access_and_can_be_disabled(self):
         source = np.zeros((1, 2, 4, 3), np.float32)
-        with patch.object(images, "image_metadata", side_effect=AssertionError("not opted in")):
-            self.assertEqual(images.encode_batch(source)[0][0]["type"], "image_url")
+        with patch.object(image_metadata, "_read_png", side_effect=AssertionError("must not open")):
+            parts, _ = images.encode_batch(source)
+        self.assertEqual([part["type"] for part in parts], ["text", "image_url"])
+        self.assertIn('"status":"unavailable"', parts[0]["text"])
+        with patch.object(images, "image_metadata", side_effect=AssertionError("disabled")):
+            parts, _ = images.encode_batch(source, self.settings(include_metadata=False))
+        self.assertEqual([part["type"] for part in parts], ["image_url"])
 
     def test_batch_order_labels_toggle_resize_and_single_image(self):
         with MetadataFixture() as fixture:

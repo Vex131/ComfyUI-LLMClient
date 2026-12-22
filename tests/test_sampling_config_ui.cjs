@@ -180,3 +180,83 @@ test("sampling input menu exposes only real numeric sockets and preserves select
     assert.equal(reopened.node.inputs[0].widget.name, "top_k");
     assert.equal(reopened.get(row("top_k")).type, "custom");
 });
+
+function recordingCanvas() {
+    const ops = [];
+    const ctx = {
+        fillStyle: "", strokeStyle: "", lineWidth: 1, font: "", textAlign: "left", textBaseline: "alphabetic",
+        save() { ops.push(["save"]); },
+        restore() { ops.push(["restore"]); },
+        beginPath() { ops.push(["beginPath"]); },
+        roundRect(...args) { ops.push(["roundRect", ...args]); },
+        moveTo(...args) { ops.push(["moveTo", ...args]); },
+        lineTo(...args) { ops.push(["lineTo", ...args]); },
+        fill() { ops.push(["fill", ctx.fillStyle]); },
+        stroke() { ops.push(["stroke", ctx.strokeStyle, ctx.lineWidth]); },
+        fillText(text, x, y) {
+            ops.push(["fillText", text, x, y, ctx.textAlign, ctx.fillStyle, ctx.font, ctx.textBaseline]);
+        },
+        measureText(text) { return { width: String(text).length * 6 }; },
+    };
+    return { ctx, ops };
+}
+
+test("sampling rows match native ComfyUI capsule, arrows and typography", () => {
+    const f = fixture(), { ctx, ops } = recordingCanvas();
+    f.get(row("temperature")).draw(ctx, f.node, 300, 40, 20);
+    assert.deepEqual(ops.find(op => op[0] === "roundRect"), ["roundRect", 15, 40, 270, 20, [10]]);
+    assert.deepEqual(ops.filter(op => op[0] === "fill"), [["fill", "#222"], ["fill", "#ddd"], ["fill", "#ddd"]]);
+    assert.deepEqual(ops.find(op => op[0] === "stroke"), ["stroke", "#666", 1]);
+    assert.deepEqual(ops.filter(op => op[0] === "moveTo" || op[0] === "lineTo").map(op => op.slice(1)),
+        [[31, 45], [21, 50], [31, 55], [269, 45], [279, 50], [269, 55]]);
+    assert.deepEqual(ops.filter(op => op[0] === "fillText"), [
+        ["fillText", "temperature", 35, 54, "left", "#999", "normal 12px Inter", "alphabetic"],
+        ["fillText", "Default", 250, 54, "right", "#ddd", "normal 12px Inter", "alphabetic"],
+    ]);
+    assert.deepEqual(ops.at(-1), ["restore"]);
+});
+
+test("penalties disclosure uses aligned label and larger responsive chevron", () => {
+    const f = fixture();
+    f.get("frequency_penalty_use_provider_default").value = false;
+    const collapsed = recordingCanvas();
+    f.get("__sampling_penalties").draw(collapsed.ctx, f.node, 300, 40, 20);
+    assert.deepEqual(collapsed.ops.filter(op => op[0] === "fill"),
+        [["fill", "#222"], ["fill", "#ddd"]]);
+    assert.deepEqual(collapsed.ops.filter(op => op[0] === "moveTo" || op[0] === "lineTo").map(op => op.slice(1)),
+        [[21, 44], [31, 50], [21, 56]]);
+    assert.deepEqual(collapsed.ops.filter(op => op[0] === "fillText"), [
+        ["fillText", "Penalties", 35, 54, "left", "#999", "normal 12px Inter", "alphabetic"],
+        ["fillText", "1 active", 250, 54, "right", "#ddd", "normal 12px Inter", "alphabetic"],
+    ]);
+    f.click("__sampling_penalties");
+    const expanded = recordingCanvas();
+    f.get("__sampling_penalties").draw(expanded.ctx, f.node, 300, 40, 20);
+    assert.deepEqual(expanded.ops.filter(op => op[0] === "moveTo" || op[0] === "lineTo").map(op => op.slice(1)),
+        [[21, 44], [31, 44], [26, 56]]);
+    assert.deepEqual(expanded.ops.filter(op => op[0] === "fillText").map(op => [op[1], op[2], op[3]]), [
+        ["Penalties", 35, 54],
+        ["", 250, 54],
+    ]);
+});
+
+test("row drawing follows LiteGraph theme constants and truncates long labels", () => {
+    const previous = globalThis.LiteGraph;
+    globalThis.LiteGraph = {
+        WIDGET_BGCOLOR: "#111", WIDGET_OUTLINE_COLOR: "#222",
+        WIDGET_TEXT_COLOR: "#333", WIDGET_SECONDARY_TEXT_COLOR: "#444",
+        NODE_SUBTEXT_SIZE: 13, NODE_FONT: "TestFont",
+    };
+    try {
+        const f = fixture(), { ctx, ops } = recordingCanvas();
+        f.get(row("temperature")).draw(ctx, f.node, 140, 0, 20);
+        assert.deepEqual(ops.find(op => op[0] === "fill"), ["fill", "#111"]);
+        assert.deepEqual(ops.find(op => op[0] === "stroke"), ["stroke", "#222", 1]);
+        const texts = ops.filter(op => op[0] === "fillText");
+        assert.deepEqual(texts[0].slice(1), ["…", 35, 14, "left", "#444", "normal 13px TestFont", "alphabetic"]);
+        assert.deepEqual(texts[1].slice(1), ["Default", 90, 14, "right", "#333", "normal 13px TestFont", "alphabetic"]);
+    } finally {
+        if (previous === undefined) delete globalThis.LiteGraph;
+        else globalThis.LiteGraph = previous;
+    }
+});

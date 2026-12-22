@@ -108,3 +108,51 @@ test("Agent exposes only seven ordered tool controls, with local web following w
     web.value = false; web.callback();
     assert.equal(node.size[1], 200);
 });
+
+test("Config layout normalizes saved height on every reload without accumulating growth", () => {
+    const create = autoCompaction => {
+        const names = ["max_context", "include_workflow_context", "auto_compaction", "buffer", "keep_recent_tokens"];
+        const values = [-1, true, autoCompaction, "15%", 2048];
+        const widgets = names.map((name, i) => ({ name, value: values[i], type: "text",
+            element: { style: { display: "" } }, computeSize: () => [120, 20] }));
+        const node = { comfyClass: "LLMContextManagement", widgets, properties: {}, inputs: [],
+            size: [320, 520], setSize(size) { this.size = size; }, setDirtyCanvas() {},
+            computeSize() { return [320, 100 + this.widgets.reduce((sum, w) =>
+                sum + (w.type === "hidden" ? 0 : w.computeSize()[1] + 4), 0)]; } };
+        require("../web/shared/lifecycle.mjs").installCurrentValues(node);
+        configLayout.nodeCreated(node);
+        return node;
+    };
+    const visible = create(true);
+    for (let i = 0; i < 3; i++) {
+        visible.onConfigure({});
+        assert.equal(visible.size[1], 100 + 5 * 24, `reload ${i}`);
+    }
+    const collapsed = create(false);
+    for (let i = 0; i < 3; i++) {
+        collapsed.onConfigure({});
+        assert.equal(collapsed.size[1], 100 + 3 * 24, `collapsed reload ${i}`);
+    }
+    collapsed.widgets.find(w => w.name === "auto_compaction").value = true;
+    collapsed.widgets.find(w => w.name === "auto_compaction").callback();
+    assert.equal(collapsed.size[1], 100 + 5 * 24);
+});
+
+test("Agent layout normalizes saved height on reload and toggling without blank space", () => {
+    const widgets = names.map((name, i) => ({ name, value: defaults[i], type: "text",
+        computeSize: () => [100, 20] }));
+    const node = { comfyClass: "LLMAgentConfig", widgets, properties: {}, inputs: [],
+        size: [300, 520], setSize(size) { this.size = size; }, setDirtyCanvas() {},
+        computeSize() { return [300, 100 + this.widgets.reduce((sum, w) =>
+            sum + (w.type === "hidden" ? 0 : w.computeSize()[1] + 4), 0)]; } };
+    layout.nodeCreated(node);
+    for (let i = 0; i < 3; i++) {
+        node.onConfigure({});
+        assert.equal(node.size[1], 100 + 6 * 24, `hidden local web reload ${i}`);
+    }
+    const web = node.widgets.find(w => w.name === "web_tool");
+    web.value = true; web.callback();
+    assert.equal(node.size[1], 100 + 7 * 24);
+    web.value = false; web.callback();
+    assert.equal(node.size[1], 100 + 6 * 24);
+});

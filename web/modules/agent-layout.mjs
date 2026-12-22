@@ -18,26 +18,30 @@ registerFeature({
         const local = getWidget(node, "allow_local_web");
         if (!web || !local) return;
         const localField = captureVisibility(local);
-        const originalSize = local.computeSize;
-        let visible = !!web.value;
+        const originalSize = localField.size;
         const refresh = () => {
-            visible = (!!web.value || linkedWidget(node, "web_tool")) && !linkedWidget(node, "allow_local_web");
-            setVisible(localField, visible);
+            const next = (!!web.value || linkedWidget(node, "web_tool")) && !linkedWidget(node, "allow_local_web");
+            const changed = setVisible(localField, next);
+            const height = (originalSize?.call(local, node.size?.[0])?.[1] ?? 20) + 4;
+            const delta = changed ? (next ? 1 : -1) * height : 0;
             node.setDirtyCanvas?.(true, true);
+            return delta;
+        };
+        const resize = delta => {
+            if (!node.size || !node.setSize) return;
+            const computed = node.computeSize?.()?.[1];
+            const height = Number.isFinite(computed) ? computed : node.size[1] + delta;
+            if (Number.isFinite(height) && Math.abs(height - node.size[1]) > 0.5)
+                node.setSize([node.size[0], height]);
         };
         const callback = web.callback;
         web.callback = function (...args) {
             const result = callback?.apply(this, args);
-            const changed = visible !== !!web.value;
-            refresh();
-            if (changed && node.size && node.setSize) {
-                const height = originalSize?.call(local, node.size[0])?.[1] ?? 20;
-                node.setSize([node.size[0], node.size[1] + (visible ? 1 : -1) * (height + 4)]);
-            }
+            resize(refresh());
             return result;
         };
-        hookNode(node, "onConfigure", { after: refresh });
-        hookNode(node, "onConnectionsChange", { after: refresh });
+        hookNode(node, "onConfigure", { after: () => resize(refresh()) });
+        hookNode(node, "onConnectionsChange", { after: () => resize(refresh()) });
         refresh();
     },
 });

@@ -93,9 +93,10 @@ node --test tests/test_image_config_ui.cjs
 ```
 
 These use real synthetic PNG text chunks and a loopback HTTP provider to check
-opt-in behavior, batch association, exact seed text, unsupported sources,
-bounded parsing/path containment, direct and agent requests, and session
-inheritance. They do not certify real-provider behavior or editor interaction.
+default behavior and explicit opt-out, batch association, exact seed text,
+unsupported sources, bounded parsing/path containment, direct and agent
+requests, and session inheritance. They do not certify real-provider behavior or
+editor interaction.
 
 Persistent attachment deduplication and inherited-only recall:
 

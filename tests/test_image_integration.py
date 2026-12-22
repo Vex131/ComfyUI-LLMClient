@@ -77,7 +77,11 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                    for part in m["content"]]
         attached = [part for part in content if part["type"] == "image_url"]
         self.assertEqual(len(attached), 3 * batches)
-        self.assertEqual([part["text"] for part in content if part["type"] == "text"],
+        text = [part["text"] for part in content if part["type"] == "text"]
+        metadata = [item for item in text if " metadata (" in item]
+        self.assertEqual(len(metadata), 3 * batches)
+        self.assertTrue(all('"status":"unavailable"' in item for item in metadata))
+        self.assertEqual([item for item in text if " metadata (" not in item],
                          ["COMPARE", "Image 1", "Image 2", "Image 3"] * batches)
         for i, part in enumerate(attached):
             picture = Image.open(io.BytesIO(base64.b64decode(part["image_url"]["url"].split(",")[1])))
@@ -93,7 +97,9 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         body = self.requests[-1]
         self.assertNotIn("reasoning_effort", body)
         parts = body["messages"][-1]["content"]
-        self.assertEqual([p["text"] for p in parts if p["type"] == "text"], ["compare"])
+        text = [p["text"] for p in parts if p["type"] == "text"]
+        self.assertEqual([item for item in text if " metadata (" not in item], ["compare"])
+        self.assertEqual(len([item for item in text if " metadata (" in item]), 9)
         attached = [p for p in parts if p["type"] == "image_url"]
         self.assertEqual(len(attached), 9)
         for item in attached:
@@ -126,7 +132,8 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_image_config_generate_propagation_and_exact_inheritance(self):
         node = self.nodes["generate"].LLMGenerate
-        image_cfg = dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.000128, image_labels=False)
+        image_cfg = dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.000128, image_labels=False,
+                         include_metadata=False)
         for agent in (None, {"assets_tool": False, "web_tool": False,
                              "inspect_workflow_tool": False, "tool_mode": "native",
                              "max_iterations": 2}):
@@ -142,7 +149,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("image_config", self.requests[-1])
             self.assertNotIn("Image 1", json.dumps(sent))
             original, _ = session_transport.unpack(first[2])
-            future = dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.000008)
+            future = dict(IMAGE_DEFAULTS.as_dict(), max_megapixels=0.000008, include_metadata=False)
             with patch.object(images, "encode_batch", wraps=images.encode_batch) as encoder:
                 second = await node.execute(self.model, prompt="follow", session=first[2],
                                             model_config={"image_config": future}, agent_config=agent)
@@ -151,7 +158,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(inherited["messages"][:len(original["messages"])], original["messages"])
             self.assertEqual(inherited["generate_signature"], original["generate_signature"])
 
-    async def test_opt_in_png_metadata_reaches_direct_and_agent_requests_and_history(self):
+    async def test_png_metadata_reaches_direct_and_agent_requests_and_history(self):
         node = self.nodes["generate"].LLMGenerate
         image_config = self.nodes["image_config"].LLMImageConfig
         model_config = self.nodes["config"].LLMModelConfig
@@ -190,6 +197,21 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                                 self.assertEqual(inherited["messages"][:len(original["messages"])],
                                                  original["messages"])
 
+    async def test_default_png_metadata_is_sent_without_image_config(self):
+        node = self.nodes["generate"].LLMGenerate
+        batch = np.zeros((1, 2, 4, 3), np.float32)
+        with MetadataFixture() as fixture:
+            name = fixture.png("default.png", {"prompt": '{"seed":4242}'})
+            hidden = fixture.hidden([name])
+            with patch.object(node, "hidden", hidden, create=True):
+                await node.execute(self.model, prompt="describe", image=batch)
+        parts = self.requests[-1]["messages"][-1]["content"]
+        text = [part["text"] for part in parts if part["type"] == "text"]
+        metadata = [item for item in text if item.startswith("Image 1 metadata")]
+        self.assertEqual(len(metadata), 1)
+        self.assertIn('{\\"seed\\":4242}', metadata[0])
+        self.assertNotIn("include_metadata", self.requests[-1])
+
     async def test_image_packaging_does_not_change_video_frames(self):
         from tests.test_video_preparation import tensor_video
         from services.video_config import DEFAULT_SETTINGS as VIDEO_DEFAULTS
@@ -209,7 +231,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(context.image_dimensions(part["image_url"]), (12, 8))
         self.assertEqual(config["image_config"]["max_megapixels"], 0.00005)
         text = [p["text"] for p in self.requests[-1]["messages"][-1]["content"] if p["type"] == "text"]
-        self.assertFalse(any(item.startswith("Image ") for item in text))
+        self.assertFalse(any(item.startswith("Image ") and " metadata (" not in item for item in text))
         self.assertEqual([item for item in text if item.startswith("Video frame at ")],
                          ["Video frame at {} seconds".format(t) for t in ("0", "0.5", "1", "1.5")])
 

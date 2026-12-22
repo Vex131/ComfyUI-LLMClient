@@ -22,12 +22,13 @@ inherited media behavior are unchanged.
 | --- | --- | --- |
 | `max_megapixels` | `0` | Maximum pixel area per transmitted image, in millions of pixels. Zero preserves original dimensions; positive values preserve aspect ratio without upscaling. |
 | `image_labels` | true | Retains labels for multiple explicit images, in original batch order. |
-| `include_metadata` | false | Sends saved PNG generation metadata as text beside each image, numbered in the same batch order. |
+| `include_metadata` | `true` | Sends saved PNG generation metadata as text beside each image, numbered in the same batch order. |
 
 ### Saved image metadata
 
-Enable **include_metadata** in LLM Image Config to send the PNG text fields
-`prompt`, `workflow`, and `parameters` to the model. The metadata block is
+**include_metadata** is enabled by default when LLM Image Config is
+disconnected. It sends the PNG text fields `prompt`, `workflow`, and
+`parameters` to the model. Disable it in LLM Image Config to omit them. The metadata block is
 immediately before its image and identifies **Image 1**, **Image 2**, etc.,
 including single images and when visual image labels are disabled. Large seed
 numbers are preserved as source text, without floating-point conversion.
@@ -56,11 +57,11 @@ and 1,024 source-graph visits. Oversized, malformed or duplicate selected text
 fields report `unavailable`, not partially extracted settings. Compressed text
 is bounded during decompression; request payload and context checks still apply.
 
-**Privacy:** enabling this option sends the selected metadata to your provider.
-It can include private prompts, workflow text or secrets saved in node settings.
-Keep it off for untrusted/private files. Included text remains in conversation
-history and saved sessions just like other user content; turning the option
-off does not remove metadata already sent or saved.
+**Privacy:** metadata is sent by default, so it can include private prompts,
+workflow text or secrets saved in node settings. Disable **include_metadata**
+for untrusted/private files. Included text remains in conversation history and
+saved sessions just like other user content; turning the option off does not
+remove metadata already sent or saved.
 
 The shared image service always encodes lossless PNG and preserves alpha from
 IMAGE tensors, regardless of source format. It does not add image formats or

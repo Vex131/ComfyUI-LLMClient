@@ -239,9 +239,15 @@ function register(context) {
                 let delta = 0;
                 for (const field of fields) {
                     const visible = (!!enabled.value || linkedWidget(node, enabled.name)) && !linkedWidget(node, field.widget.name);
-                    if (setVisible(field, visible)) delta += (visible ? 1 : -1) * ((field.size?.call(field.widget, node.size?.[0])?.[1] ?? 20) + 4);
+                    if (setVisible(field, visible))
+                        delta += (visible ? 1 : -1) * ((field.size?.call(field.widget, node.size?.[0])?.[1] ?? 20) + 4);
                 }
-                if (resize && delta && node.size && node.setSize) node.setSize([node.size[0], node.size[1] + delta]);
+                if (resize && node.size && node.setSize) {
+                    const computed = node.computeSize?.()?.[1];
+                    const height = Number.isFinite(computed) ? computed : node.size[1] + delta;
+                    if (Number.isFinite(height) && Math.abs(height - node.size[1]) > 0.5)
+                        node.setSize([node.size[0], height]);
+                }
                 node.setDirtyCanvas?.(true, true);
             };
             const callback = enabled.callback;
@@ -281,26 +287,30 @@ registerFeature({
         const local = getWidget(node, "allow_local_web");
         if (!web || !local) return;
         const localField = captureVisibility(local);
-        const originalSize = local.computeSize;
-        let visible = !!web.value;
+        const originalSize = localField.size;
         const refresh = () => {
-            visible = (!!web.value || linkedWidget(node, "web_tool")) && !linkedWidget(node, "allow_local_web");
-            setVisible(localField, visible);
+            const next = (!!web.value || linkedWidget(node, "web_tool")) && !linkedWidget(node, "allow_local_web");
+            const changed = setVisible(localField, next);
+            const height = (originalSize?.call(local, node.size?.[0])?.[1] ?? 20) + 4;
+            const delta = changed ? (next ? 1 : -1) * height : 0;
             node.setDirtyCanvas?.(true, true);
+            return delta;
+        };
+        const resize = delta => {
+            if (!node.size || !node.setSize) return;
+            const computed = node.computeSize?.()?.[1];
+            const height = Number.isFinite(computed) ? computed : node.size[1] + delta;
+            if (Number.isFinite(height) && Math.abs(height - node.size[1]) > 0.5)
+                node.setSize([node.size[0], height]);
         };
         const callback = web.callback;
         web.callback = function (...args) {
             const result = callback?.apply(this, args);
-            const changed = visible !== !!web.value;
-            refresh();
-            if (changed && node.size && node.setSize) {
-                const height = originalSize?.call(local, node.size[0])?.[1] ?? 20;
-                node.setSize([node.size[0], node.size[1] + (visible ? 1 : -1) * (height + 4)]);
-            }
+            resize(refresh());
             return result;
         };
-        hookNode(node, "onConfigure", { after: refresh });
-        hookNode(node, "onConnectionsChange", { after: refresh });
+        hookNode(node, "onConfigure", { after: () => resize(refresh()) });
+        hookNode(node, "onConnectionsChange", { after: () => resize(refresh()) });
         refresh();
     },
 });
@@ -884,19 +894,101 @@ function register(context) {
             if (size && node.size) node.setSize?.([node.size[0], size[1]]);
             redraw();
         };
-        const drawRow = (ctx, width, y, height, label, value) => {
+        const nativeStyle = () => {
+            const lite = globalThis.LiteGraph;
+            let theme;
+            const css = (name, fallback) => {
+                if (typeof document === "undefined" || typeof getComputedStyle !== "function")
+                    return fallback;
+                theme ??= getComputedStyle(document.documentElement);
+                return theme?.getPropertyValue(name).trim() || fallback;
+            };
+            return {
+                background: lite?.WIDGET_BGCOLOR || css("--comfy-input-bg", "#222"),
+                outline: lite?.WIDGET_OUTLINE_COLOR || css("--border-color", "#666"),
+                text: lite?.WIDGET_TEXT_COLOR || css("--input-text", "#ddd"),
+                secondary: lite?.WIDGET_SECONDARY_TEXT_COLOR || css("--descrip-text", "#999"),
+                fontSize: lite?.NODE_SUBTEXT_SIZE ?? 12,
+                fontFamily: lite?.NODE_FONT || "Inter",
+            };
+        };
+        const fitText = (ctx, text, maxWidth) => {
+            text = String(text);
+            if (!(maxWidth > 0)) return "";
+            if (ctx.measureText(text).width <= maxWidth) return text;
+            const ellipsis = "…";
+            if (ctx.measureText(ellipsis).width > maxWidth) return "";
+            let low = 0, high = text.length;
+            while (low < high) {
+                const mid = Math.ceil((low + high) / 2);
+                if (ctx.measureText(text.slice(0, mid) + ellipsis).width <= maxWidth) low = mid;
+                else high = mid - 1;
+            }
+            return low ? text.slice(0, low) + ellipsis : ellipsis;
+        };
+        const drawRow = (ctx, width, y, height, label, value, { arrows = false, expanded } = {}) => {
+            const style = nativeStyle(), margin = 15;
             ctx.save();
-            const theme = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
-            ctx.fillStyle = theme?.getPropertyValue("--comfy-input-bg").trim() || "#222";
-            ctx.beginPath();
-            ctx.roundRect(15, y, width - 30, height, 8);
-            ctx.fill();
-            ctx.fillStyle = theme?.getPropertyValue("--input-text").trim() || "#ddd";
-            ctx.font = "14px sans-serif";
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = style.outline;
+            ctx.fillStyle = style.background;
             ctx.textAlign = "left";
-            ctx.fillText(label, 25, y + height * .7);
-            ctx.textAlign = "right";
-            ctx.fillText(value, width - 25, y + height * .7);
+            ctx.beginPath();
+            ctx.roundRect(margin, y, width - margin * 2, height, [height * 0.5]);
+            ctx.fill();
+            ctx.stroke();
+            ctx.font = `normal ${style.fontSize}px ${style.fontFamily}`;
+            ctx.textBaseline = "alphabetic";
+            if (arrows) {
+                const tip = margin + 6, inner = tip + 10;
+                const arrow = (innerX, tipX) => {
+                    ctx.beginPath();
+                    ctx.moveTo(innerX, y + 5);
+                    ctx.lineTo(tipX, y + height * 0.5);
+                    ctx.lineTo(innerX, y + height - 5);
+                    ctx.fill();
+                };
+                ctx.fillStyle = style.text;
+                arrow(inner, tip);
+                arrow(width - inner, width - tip);
+            }
+            if (expanded !== undefined) {
+                ctx.fillStyle = style.text;
+                ctx.beginPath();
+                if (expanded) {
+                    ctx.moveTo(margin + 6, y + 4);
+                    ctx.lineTo(margin + 16, y + 4);
+                    ctx.lineTo(margin + 11, y + height - 4);
+                } else {
+                    ctx.moveTo(margin + 6, y + 4);
+                    ctx.lineTo(margin + 16, y + height * 0.5);
+                    ctx.lineTo(margin + 6, y + height - 4);
+                }
+                ctx.fill();
+            }
+            const left = margin * 2 + 5, right = width - margin * 2 - 20;
+            const available = right - left, gap = 5, baseline = y + height * 0.7;
+            const labelWidth = ctx.measureText(label).width;
+            const valueWidth = ctx.measureText(value).width;
+            if (labelWidth + gap + valueWidth <= available) {
+                ctx.fillStyle = style.secondary;
+                ctx.textAlign = "left";
+                ctx.fillText(label, left, baseline);
+                ctx.fillStyle = style.text;
+                ctx.textAlign = "right";
+                ctx.fillText(value, right, baseline);
+            } else {
+                const cappedValue = Math.min(valueWidth, Math.max(available, 0));
+                const labelArea = Math.max(available - gap - cappedValue, 0);
+                ctx.fillStyle = style.secondary;
+                ctx.textAlign = "left";
+                const fittedLabel = fitText(ctx, label, labelArea);
+                if (fittedLabel) ctx.fillText(fittedLabel, left, baseline);
+                ctx.fillStyle = style.text;
+                ctx.textAlign = "right";
+                const fittedValue = fitText(ctx, value, cappedValue);
+                if (fittedValue) ctx.fillText(fittedValue, right, baseline);
+            }
             ctx.restore();
         };
         const disclosure = {
@@ -905,8 +997,8 @@ function register(context) {
             computeSize: width => [width, 20],
             draw(ctx, _node, width, y, height) {
                 const count = penalties.filter(name => !byName.get(flag(name)).value).length;
-                drawRow(ctx, width, y, height, `${expanded ? "▾" : "▸"} Penalties`,
-                    !expanded && count ? `${count} active` : "");
+                drawRow(ctx, width, y, height, "Penalties",
+                    !expanded && count ? `${count} active` : "", { expanded });
             },
             mouse(event) {
                 if (event.type !== "pointerdown" && event.type !== "mousedown") return false;
@@ -923,7 +1015,8 @@ function register(context) {
                 tooltip: number.tooltip || `${name}: click Default to enter a value; click ↺ to restore Default.`,
                 computeSize: width => [width, 20],
                 draw(ctx, _node, width, y, height) {
-                    drawRow(ctx, width, y, height, name, useDefault.value ? "Default" : `${number.value}   ↺`);
+                    drawRow(ctx, width, y, height, name,
+                        useDefault.value ? "Default" : `${number.value}   ↺`, { arrows: true });
                 },
                 mouse(event, pos) {
                     if (event.type !== "pointerdown" && event.type !== "mousedown") return false;
@@ -3435,7 +3528,7 @@ function registerFrontend(context) {
 return { featureCatalog, registerFrontend };
 })();
 
-const diagnostics = { revision: "50b3a02bfc75f8b6", initialized: false, errors: [] };
+const diagnostics = { revision: "53f65cec54c9aaf0", initialized: false, errors: [] };
 globalThis.__LLMClientFrontend = diagnostics;
 function report(message, error) {
     diagnostics.errors.push({ message, error: error?.message || String(error ?? "") });
