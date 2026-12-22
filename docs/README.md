@@ -6,6 +6,7 @@ workflow. These guides describe current behavior.
 ## User guides
 
 - [Node reference](nodes.md) — public nodes, sockets, defaults, and compatibility
+- [Migration guide](migrations/migration-guide.md) — 0.1.0 → 1.0.0 workflow conversion, widget mapping, and compatibility notes
 - [Agent tools](agent-tools.md) — tool setup and permissions
 - [Context and memory](context-and-memory.md) — sessions, context planning, and continuation
 - [Execution status](execution-status.md) — live status and execution-local diagnostics
