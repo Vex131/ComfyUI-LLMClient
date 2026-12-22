@@ -1,11 +1,84 @@
 """Execution-local sampled-frame content and pre-decode request budgeting."""
 
 import base64
+import hashlib
+import io
 import json
+import os
+from fractions import Fraction
 
 from . import images
-from .media_resources import available_memory, check_payload
+from .media_resources import available_memory, check_payload, check_allocation
 from .video_config import resolve_video_config
+
+
+def source_identity(source, settings, interrupt=None):
+    """Hash built-in sources without decoding files or retaining tensor storage."""
+    from comfy_api.latest._input_impl.video_types import VideoFromFile, VideoFromComponents, VideoFromList
+
+    def check():
+        if interrupt:
+            interrupt()
+
+    def tensor(value):
+        if value is None:
+            return None
+        shape = tuple(value.shape)
+        digest = hashlib.sha256()
+        for frame in value:
+            check()
+            check_allocation(frame.numel() * max(4, frame.element_size()), "video reuse fingerprint", copies=3)
+            import torch
+            array = frame.detach().to(device="cpu", dtype=torch.float32).numpy()
+            digest.update(array.tobytes(order="C"))
+        return shape, str(value.dtype), digest.hexdigest()
+
+    def file(value):
+        digest = hashlib.sha256()
+        if isinstance(value, io.BytesIO):
+            with value.getbuffer() as view:
+                for start in range(0, len(view), 1024 * 1024):
+                    check()
+                    digest.update(view[start:start + 1024 * 1024])
+            return digest.hexdigest()
+        path = os.fspath(value)
+        with open(path, "rb") as handle:
+            before = os.fstat(handle.fileno())
+            remaining = before.st_size
+            while remaining:
+                check()
+                block = handle.read(min(remaining, 1024 * 1024))
+                if not block:
+                    raise ValueError("Video changed during fingerprinting")
+                remaining -= len(block)
+                digest.update(block)
+            after = os.fstat(handle.fileno())
+            if handle.read(1) or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                    after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise ValueError("Video changed during fingerprinting")
+        return digest.hexdigest()
+
+    def chunk(value):
+        check()
+        if type(value) is VideoFromComponents:
+            components = value._VideoFromComponents__components
+            return ("tensor", str(Fraction(components.frame_rate)), value._VideoFromComponents__color_space,
+                    tensor(components.images), tensor(components.alpha))
+        if type(value) is VideoFromFile:
+            return ("file", file(value._VideoFromFile__file),
+                    str(value._VideoFromFile__start_time), str(value._VideoFromFile__duration),
+                    value._VideoFromFile__crop)
+        raise ValueError("Unknown video source")
+
+    try:
+        video_settings = resolve_video_config(settings.get("video_config")).as_dict()
+        chunks = source.videos if type(source) is VideoFromList else [source]
+        if type(chunks) is not list or not chunks:
+            return None
+        identity = [video_settings, [chunk(value) for value in chunks]]
+        return hashlib.sha256(json.dumps(identity, sort_keys=True).encode("utf-8")).hexdigest()
+    except (AttributeError, TypeError, ValueError, RuntimeError, OSError, OverflowError):
+        return None
 
 
 def image_count(messages):

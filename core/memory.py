@@ -1,4 +1,4 @@
-"""Persistent conversations; session IDs are scoped to a node owner."""
+"""Persistent conversations stored by kind, owner and session ID."""
 import json
 import hashlib
 import math
@@ -55,40 +55,66 @@ def _session_path(kind, identifier):
     owner, session = parse_session(identifier)
     if kind not in ("chat", "agent", "generate"):
         raise ValueError("Invalid session type.")
-    return session_directory() / kind / owner / (session + ".json")
+    root = session_directory() / kind
+    path = root / owner / (session + ".json")
+    if any(item.is_symlink() for item in (root, path.parent, path,
+                                          path.with_suffix(".deleted"), Path(str(path) + ".lock"))):
+        raise ValueError("Invalid session path.")
+    return path
+
+
+def _session_size(path, stat):
+    size = stat.st_size
+    directory = session_media.media_directory(path)
+    if directory.is_symlink():
+        raise ValueError("Invalid session media directory.")
+    if directory.is_dir():
+        for item in directory.iterdir():
+            if item.is_symlink():
+                raise ValueError("Invalid session media file.")
+            if item.is_file():
+                size += item.stat().st_size
+    return size
 
 
 def list_sessions(kind, identifier):
     path = _session_path(kind, identifier)
-    if not path.parent.is_dir():
+    root = path.parent.parent
+    if not root.is_dir():
         return []
     result = []
-    for item in path.parent.glob("*.json"):
-        if not re.fullmatch(r"[0-9a-f]{32}", item.stem):
+    owners = root.iterdir() if kind == "generate" else (path.parent,)
+    for owner in owners:
+        if not re.fullmatch(r"[0-9a-f]{32}", owner.name) or owner.is_symlink() or not owner.is_dir():
             continue
-        if item.with_suffix(".deleted").exists():
-            continue
-        try:
-            stat = item.stat()
-            _check_size(item)
-            with item.open("r", encoding="utf-8") as handle:
-                data = json.load(handle)
-            if not isinstance(data, dict) or not isinstance(data.get("messages"), list):
+        for item in owner.glob("*.json"):
+            if not re.fullmatch(r"[0-9a-f]{32}", item.stem):
                 continue
-            created = data.get("created_at")
-            if not _valid_timestamp(created):
-                created = stat.st_ctime
-            result.append({"id": identifier.split(":")[0] + ":" + item.stem,
-                           "created_at": created, "updated_at": stat.st_mtime})
-        except (OSError, ValueError):
-            continue
+            try:
+                _session_path(kind, owner.name + ":" + item.stem)
+                if item.with_suffix(".deleted").exists():
+                    continue
+                stat = item.stat()
+                _check_size(item)
+                with item.open("r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+                if not isinstance(data, dict) or not isinstance(data.get("messages"), list):
+                    continue
+                created = data.get("created_at")
+                if not _valid_timestamp(created):
+                    created = stat.st_ctime
+                result.append({"id": owner.name + ":" + item.stem,
+                               "created_at": created, "updated_at": stat.st_mtime,
+                               "size_bytes": _session_size(item, stat)})
+            except (OSError, ValueError):
+                continue
     return sorted(result, key=lambda item: (item["updated_at"], item["id"]), reverse=True)
 
 
 async def delete_session(kind, identifier, target):
     owner, _ = parse_session(identifier)
     target_owner, _ = parse_session(target)
-    if owner != target_owner:
+    if kind != "generate" and owner != target_owner:
         raise ValueError("Cannot delete a session belonging to a different node.")
     path = _session_path(kind, target)
     if not path.parent.is_dir():
@@ -116,34 +142,51 @@ def fingerprint(memory=False, seed=-1):
     return False
 
 
+def _read_session(path):
+    if path.with_suffix(".deleted").exists():
+        raise ValueError("This session was deleted. Select or create a different session.")
+    if not path.exists():
+        return None, set()
+    _check_size(path)
+    with path.open("r", encoding="utf-8") as handle:
+        with execution_events.profile("memory_json_load"):
+            entry = json.load(handle)
+    if not isinstance(entry, dict) or not isinstance(entry.get("messages"), list):
+        raise ValueError("Session file is invalid: {}".format(path))
+    refs = set()
+    if "_session_media_format" in entry:
+        version = entry.pop("_session_media_format")
+        if type(version) is not int or version != 1:
+            raise ValueError("Invalid session media format.")
+        refs = session_media.references(entry)
+        entry = session_media.restore(entry, session_media.read_media(path, refs))
+    if not _valid_timestamp(entry.get("created_at")):
+        entry["created_at"] = path.stat().st_ctime
+    return entry, refs
+
+
+async def load_session(kind, identifier):
+    """Read an existing session without saving it; return None for an unsaved selection."""
+    path = _session_path(kind, identifier)
+    if not path.exists():
+        if path.with_suffix(".deleted").exists():
+            raise ValueError("This session was deleted. Select or create a different session.")
+        return None
+    async with AsyncFileLock(str(path) + ".lock", timeout=300):
+        entry, _ = _read_session(path)
+        return entry
+
+
 @asynccontextmanager
 async def conversation(kind, identifier, expected_revision=_NO_REVISION_CHECK, expected_digest=None):
     execution_events.stage("loading_session")
     path = _session_path(kind, identifier)
     path.parent.mkdir(parents=True, exist_ok=True)
     async with AsyncFileLock(str(path) + ".lock", timeout=300):
-        old_refs = set()
-        if path.with_suffix(".deleted").exists():
-            raise ValueError("This session was deleted. Select or create a different session.")
-        if expected_revision is not _NO_REVISION_CHECK and not path.exists():
+        entry, old_refs = _read_session(path)
+        if expected_revision is not _NO_REVISION_CHECK and entry is None:
             raise ValueError("This inherited session no longer exists. Re-run the upstream Generate node.")
-        if path.exists():
-            _check_size(path)
-            with path.open("r", encoding="utf-8") as handle:
-                with execution_events.profile("memory_json_load"):
-                    entry = json.load(handle)
-            if not isinstance(entry, dict) or not isinstance(entry.get("messages"), list):
-                raise ValueError("Session file is invalid: {}".format(path))
-            if "_session_media_format" in entry:
-                version = entry.pop("_session_media_format")
-                if type(version) is not int or version != 1:
-                    raise ValueError("Invalid session media format.")
-                refs = session_media.references(entry)
-                old_refs = refs
-                entry = session_media.restore(entry, session_media.read_media(path, refs))
-            if not _valid_timestamp(entry.get("created_at")):
-                entry["created_at"] = path.stat().st_ctime
-        else:
+        if entry is None:
             entry = {"created_at": time.time(), "messages": []}
         if expected_revision is not _NO_REVISION_CHECK and entry.get("_session_revision") != expected_revision:
             raise ValueError("This inherited session is stale. Re-run the upstream Generate node.")

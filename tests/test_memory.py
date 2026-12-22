@@ -113,6 +113,86 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(result[0]["updated_at"], float)
         self.assertTrue(all(item["id"].startswith(owner + ":") for item in result))
 
+    async def test_generate_listing_is_global_and_counts_actual_session_media(self):
+        other = memory.new_session()
+        url = "data:image/png;base64," + "abc" * 100
+        async with memory.conversation("generate", self.session):
+            pass
+        async with memory.conversation("generate", other) as entry:
+            entry["messages"] = [{"type": "image_url", "image_url": {"url": url}}]
+        path = memory._session_path("generate", other)
+        blob = next(path.with_suffix(".media").iterdir())
+        result = memory.list_sessions("generate", memory.new_session())
+        self.assertEqual({item["id"] for item in result}, {self.session, other})
+        sizes = {item["id"]: item["size_bytes"] for item in result}
+        self.assertEqual(sizes[other], path.stat().st_size + blob.stat().st_size)
+        self.assertEqual(sizes[self.session], memory._session_path("generate", self.session).stat().st_size)
+
+        invalid_owner = path.parent.parent / "invalid"
+        invalid_owner.mkdir()
+        (invalid_owner / path.name).write_text('{"messages":[]}')
+        (path.parent / ("a" * 32 + ".json")).write_text("{")
+        (path.parent / ("b" * 32 + ".json")).write_text('{"messages":[]}')
+        (path.parent / ("b" * 32 + ".deleted")).touch()
+        self.assertEqual({item["id"] for item in memory.list_sessions("generate", self.session)},
+                         {self.session, other})
+
+    async def test_generate_cross_owner_delete_waits_and_tombstones(self):
+        other = memory.new_session()
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def run():
+            async with memory.conversation("generate", other) as entry:
+                entered.set()
+                await release.wait()
+                entry["messages"].append({"role": "user", "content": "saved"})
+
+        task = asyncio.create_task(run())
+        await entered.wait()
+        deleting = asyncio.create_task(memory.delete_session("generate", self.session, other))
+        await asyncio.sleep(0.1)
+        self.assertFalse(deleting.done())
+        release.set()
+        await asyncio.gather(task, deleting)
+        self.assertEqual(memory.list_sessions("generate", self.session), [])
+        with self.assertRaisesRegex(ValueError, "deleted"):
+            await memory.load_session("generate", other)
+        with self.assertRaisesRegex(ValueError, "deleted"):
+            async with memory.conversation("generate", other):
+                pass
+
+    async def test_load_session_is_read_only_and_restores_media(self):
+        self.assertIsNone(await memory.load_session("generate", self.session))
+        self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
+        url = "data:image/png;base64," + "abc" * 100
+        async with memory.conversation("generate", self.session) as entry:
+            entry["messages"] = [{"type": "image_url", "image_url": {"url": url}}]
+        path = memory._session_path("generate", self.session)
+        files = [path, *path.with_suffix(".media").iterdir()]
+        before = [(item.read_bytes(), item.stat().st_mtime_ns) for item in files]
+        loaded = await memory.load_session("generate", self.session)
+        self.assertEqual(loaded["messages"][0]["image_url"]["url"], url)
+        self.assertEqual(before, [(item.read_bytes(), item.stat().st_mtime_ns) for item in files])
+        self.assertIsNone(await memory.load_session("generate", memory.new_session()))
+        with self.assertRaises(ValueError):
+            await memory.load_session("generate", "../../outside")
+
+    async def test_generate_listing_and_delete_reject_symlinks(self):
+        other = memory.new_session()
+        path = memory._session_path("generate", other)
+        path.parent.parent.mkdir(parents=True)
+        outside = Path(self.tmp.name) / "outside"
+        outside.mkdir()
+        try:
+            path.parent.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            self.skipTest("Directory symlinks unavailable")
+        (outside / path.name).write_text('{"messages":[]}')
+        self.assertEqual(memory.list_sessions("generate", self.session), [])
+        with self.assertRaisesRegex(ValueError, "Invalid session path"):
+            await memory.delete_session("generate", self.session, other)
+        self.assertTrue((outside / path.name).exists())
+
     async def test_sessions_listed_by_last_activity(self):
         owner = self.session.split(":")[0]
         other = owner + ":" + memory.new_session().split(":")[1]

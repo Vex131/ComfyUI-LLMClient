@@ -65,7 +65,7 @@ class SessionPromotionTests(unittest.IsolatedAsyncioTestCase):
                         self.assertFalse(path.exists())
                     else:
                         stored = json.loads(path.read_text())
-                        expected_turns = (2 if modes == (False, True) else sum(modes))
+                        expected_turns = len(modes) if modes[-1] else len(modes) - 1
                         self.assertEqual(len(stored["messages"]), 2 * expected_turns)
 
     async def test_instruction_provenance_across_memory_matrix(self):
@@ -179,7 +179,7 @@ class SessionPromotionTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("context_usage_anchor", self.seen[-1])
             self.assertEqual(len(json.loads(second[2])["entry"]["messages"]), 6)
 
-    async def test_mixed_memory_excludes_temporary_only_metadata_from_disk(self):
+    async def test_mixed_memory_promotes_pending_turns_to_disk(self):
         with tempfile.TemporaryDirectory() as temp, \
              patch.object(memory, "session_directory", return_value=Path(temp)), \
              patch.object(self.nodes["chat"], "run", side_effect=self.direct):
@@ -189,7 +189,7 @@ class SessionPromotionTests(unittest.IsolatedAsyncioTestCase):
             third = await self.node.execute(self.model, prompt="saved next", memory=True, session=second[2])
             stored = json.loads(memory._session_path("generate", identifier).read_text())
             self.assertEqual([m["content"] for m in stored["messages"] if m["role"] == "user"],
-                             ["saved", "saved next"])
+                              ["saved", "temporary", "saved next"])
             self.assertNotIn("context_checkpoint", stored)
             self.assertNotIn("context_usage_anchor", stored)
             self.assertIn("context_checkpoint", json.loads(third[2])["entry"])

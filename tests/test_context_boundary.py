@@ -182,7 +182,7 @@ class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("context_checkpoint", stored)
             self.assertNotIn("context_usage_anchor", stored)
             self.assertEqual([m["content"] for m in stored["messages"] if m["role"] == "user"],
-                             ["OLD " * 40, "NEXT"])
+                              ["OLD " * 40, "ACTIVE", "NEXT"])
             self.assertEqual([m["content"] for m in json.loads(third[2])["entry"]["messages"]
                                if m["role"] == "user"], ["OLD " * 40, "ACTIVE", "NEXT"])
 

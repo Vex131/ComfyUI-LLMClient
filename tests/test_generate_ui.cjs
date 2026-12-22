@@ -114,7 +114,7 @@ test("upstream runtime sentinels never overwrite or serialize Generate local dra
     assert.ok(node.widgets.slice(0, 3).every(w => w.type === "text"));
 });
 
-test("Generate session requests isolate owners while reload and separate tabs retain identity", async () => {
+test("Generate sessions are global and duplicate nodes preserve selection with distinct owners", async () => {
     const registered = [];
     let random = 0;
     const owner = "a".repeat(32), saved = owner + ":" + "b".repeat(32);
@@ -134,7 +134,8 @@ test("Generate session requests isolate owners while reload and separate tabs re
     const sessionExtension = registered.find(e => e.name === "LLMClient.Sessions");
     function make(graph) {
         const node = { comfyClass: "LLMGenerate", graph,
-            widgets: [{ name: "memory", value: true }, { name: "sessions", value: saved }],
+            widgets: [{ name: "memory", value: true }, { name: "sessions", value: saved },
+                { name: "session_owner", value: "f".repeat(32) }],
             setDirtyCanvas() {}, addWidget(type, name, value, callback, options) {
                 const w = { type, name, value, callback, options }; this.widgets.push(w); return w;
             }, addCustomWidget(w) { this.widgets.push(w); } };
@@ -147,13 +148,19 @@ test("Generate session requests isolate owners while reload and separate tabs re
     assert.equal(first.widgets[1].value, saved);
     assert.equal(secondTab.widgets[1].value, saved);
     assert.ok(requests.every(request => request.kind === "generate"));
-    assert.equal(first.widgets.find(w => w.name === "session_menu").options.values.length, 3);
+    assert.equal(first.widgets.find(w => w.name === "session_menu").options.values.length, 4);
     first.onConfigure({});
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(first.widgets[1].value, saved);
     const duplicate = make(graph);
     await new Promise(resolve => setTimeout(resolve, 10));
-    assert.notEqual(duplicate.widgets[1].value.split(":")[0], owner);
+    assert.equal(duplicate.widgets[1].value, saved);
+    assert.notEqual(duplicate.widgets[2].value, first.widgets[2].value);
+    const picker = duplicate.widgets.find(w => w.name === "session_menu");
+    picker.callback(picker.options.values[3]);
+    assert.equal(duplicate.widgets[1].value, foreign);
+    picker.callback("New Session");
+    assert.equal(duplicate.widgets[1].value.split(":")[0], duplicate.widgets[2].value);
     assert.equal(first.widgets[1].value, saved);
     assert.ok(requests.every(request => request.kind === "generate"));
     first.onRemoved(); secondTab.onRemoved(); duplicate.onRemoved();
@@ -163,7 +170,7 @@ test("distinct native workflow tabs fork copied owners and notify the change tra
     const registered = [], calls = [];
     let random = 0;
     const owner = "a".repeat(32), id = owner + ":" + "b".repeat(32);
-    const snapshot = { nodes: [{ type: "LLMGenerate", widgets_values_named: { sessions: id } }] };
+    const snapshot = { nodes: [{ type: "LLMGenerate", widgets_values_named: { sessions: id, session_owner: owner } }] };
     const original = { path: "workflows/original.json", activeState: snapshot };
     const copy = { path: "workflows/copy.json", activeState: snapshot };
     const manager = { activeWorkflow: copy, openWorkflows: [original, copy] };
@@ -176,7 +183,8 @@ test("distinct native workflow tabs fork copied owners and notify the change tra
     const ext = registered.find(e => e.name === "LLMClient.Sessions");
     function make() {
         const node = { comfyClass: "LLMGenerate", graph,
-            widgets: [{ name: "memory", value: true }, { name: "sessions", value: id }],
+            widgets: [{ name: "memory", value: true }, { name: "sessions", value: id },
+                { name: "session_owner", value: owner }],
             setDirtyCanvas() {}, addWidget(type, name, value, callback, options) {
                 const w = { type, name, value, callback, options }; this.widgets.push(w); return w;
             }, addCustomWidget(w) { this.widgets.push(w); } };
@@ -184,14 +192,16 @@ test("distinct native workflow tabs fork copied owners and notify the change tra
     }
     const node = make();
     await new Promise(resolve => setTimeout(resolve, 10));
-    const forked = node.widgets[1].value;
-    assert.notEqual(forked.split(":")[0], owner);
+    const forked = node.widgets[2].value;
+    assert.notEqual(forked, owner);
+    assert.equal(node.widgets[1].value, id);
     assert.deepEqual(calls, ["before", "after"]);
     // Reloading the copy uses its own persisted reference and does not fork again.
-    copy.activeState = { nodes: [{ type: "LLMGenerate", widgets_values_named: { sessions: forked } }] };
+    copy.activeState = { nodes: [{ type: "LLMGenerate", widgets_values_named: { sessions: id, session_owner: forked } }] };
     node.onConfigure({});
     await new Promise(resolve => setTimeout(resolve, 10));
-    assert.equal(node.widgets[1].value, forked);
+    assert.equal(node.widgets[1].value, id);
+    assert.equal(node.widgets[2].value, forked);
     assert.deepEqual(calls, ["before", "after"]);
     node.onRemoved();
     // The first-open workflow keeps its existing reference even if a later snapshot is stale.
@@ -207,6 +217,40 @@ test("distinct native workflow tabs fork copied owners and notify the change tra
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(samePath.widgets[1].value, id);
     samePath.onRemoved();
+});
+
+test("blank Generate owner initializes independently while memory is disabled and survives configure", async () => {
+    const registered = [];
+    let random = 0;
+    loadUI({ app: { registerExtension: e => registered.push(e) },
+        api: { fetchApi: async () => ({ ok: true, json: async () => ({ sessions: [] }) }) }, console, setTimeout,
+        crypto: { getRandomValues: array => { array.fill(++random); return array; } } });
+    const graph = { _nodes: [] };
+    const owner = { name: "session_owner", value: "", type: "text" };
+    const session = { name: "sessions", value: "" };
+    const node = { comfyClass: "LLMGenerate", graph,
+        widgets: [{ name: "memory", value: false }, session, owner],
+        setDirtyCanvas() {}, addWidget(type, name, value, callback, options) {
+            const w = { type, name, value, callback, options }; this.widgets.push(w); return w;
+        } };
+    graph._nodes.push(node);
+    registered.find(e => e.name === "LLMClient.Sessions").nodeCreated(node);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    const savedOwner = owner.value;
+    assert.match(savedOwner, /^[0-9a-f]{32}$/);
+    assert.equal(owner.type, "hidden");
+    const savedSession = session.value;
+    assert.equal(savedSession.split(":")[0], savedOwner);
+    assert.notEqual(savedSession.split(":")[1], savedOwner);
+    node.onConfigure({});
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(owner.value, savedOwner);
+    assert.equal(session.value, savedSession);
+    node.widgets[0].value = true;
+    node.widgets[0].callback();
+    assert.equal(session.value.split(":")[0], savedOwner);
+    assert.notEqual(session.value.split(":")[1], savedOwner);
+    node.onRemoved();
 });
 
 // Metadata from a previously migrated workflow must not recreate UI notices.

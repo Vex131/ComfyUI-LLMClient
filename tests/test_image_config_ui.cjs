@@ -6,7 +6,7 @@ function fixture(saved) {
     const extensions = [];
     registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api: {} });
     const node = { comfyClass: "LLMImageConfig", inputs: [], size: [360, 100],
-        widgets: Object.entries({ max_megapixels: 0, image_labels: true }).map(([name, value]) => ({
+        widgets: Object.entries({ max_megapixels: 0, image_labels: true, include_metadata: false }).map(([name, value]) => ({
             name, value, type: name === "max_megapixels" ? "number" : "toggle", options: {},
         })),
         configure(info) { this.onConfigure(info); } };
@@ -15,20 +15,22 @@ function fixture(saved) {
     return { node, get: name => node.widgets.find(w => w.name === name) };
 }
 
-test("Image Config has only a megapixel limit and labels; no legacy sizing controls", () => {
+test("Image Config has megapixels, labels and opt-in metadata; no legacy sizing controls", () => {
     const { node, get } = fixture();
-    assert.deepEqual(node.widgets.map(w => w.name), ["max_megapixels", "image_labels"]);
+    assert.deepEqual(node.widgets.map(w => w.name), ["max_megapixels", "image_labels", "include_metadata"]);
     assert.equal(get("max_megapixels").value, 0);
     assert.equal(get("max_megapixels").type, "number");
     assert.equal(get("max_megapixels").options.values, undefined);
     assert.equal(get("max_resolution"), undefined);
     assert.equal(get("image_labels").value, true);
+    assert.equal(get("include_metadata").value, false);
 });
 
 test("Image Config named save/reload and duplication preserve independent settings", () => {
     const a = fixture(), independent = fixture();
     a.get("max_megapixels").value = 0.5;
     a.get("image_labels").value = false;
+    a.get("include_metadata").value = true;
     const saved = {};
     a.node.onSerialize(saved);
     const b = fixture(JSON.parse(JSON.stringify(saved)));
@@ -36,4 +38,5 @@ test("Image Config named save/reload and duplication preserve independent settin
         a.node.widgets.map(w => [w.name, w.value]));
     assert.equal(independent.get("max_megapixels").value, 0);
     assert.equal(independent.get("image_labels").value, true);
+    assert.equal(independent.get("include_metadata").value, false);
 });

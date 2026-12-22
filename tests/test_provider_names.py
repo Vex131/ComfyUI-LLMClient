@@ -44,6 +44,33 @@ def load_routes(store):
 
 
 class ProviderNameTests(unittest.TestCase):
+    def test_generate_session_routes_list_and_delete_across_owners(self):
+        routes = load_routes(SimpleNamespace())
+        first, other = memory.new_session(), memory.new_session()
+
+        async def run():
+            async with memory.conversation("generate", other):
+                pass
+
+            async def listing_body():
+                return {"kind": "generate", "session": first}
+
+            async def delete_body():
+                return {"kind": "generate", "session": first, "target": other}
+
+            listing = await routes.list_sessions(SimpleNamespace(json=listing_body))
+            deleted = await routes.delete_session(SimpleNamespace(json=delete_body))
+            return listing, deleted
+
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(memory, "session_directory", return_value=Path(directory)):
+            listing, deleted = asyncio.run(run())
+        sessions = json.loads(listing.text)["sessions"]
+        self.assertEqual([item["id"] for item in sessions], [other])
+        self.assertGreater(sessions[0]["size_bytes"], 0)
+        self.assertEqual(deleted.status, 200)
+        self.assertEqual(json.loads(deleted.text), {"ok": True})
+
     def test_session_delete_route_validates_owner(self):
         routes = load_routes(SimpleNamespace())
         first, other = memory.new_session(), memory.new_session()

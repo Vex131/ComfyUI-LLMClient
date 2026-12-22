@@ -141,7 +141,7 @@ class VideoSessionQualification(unittest.IsolatedAsyncioTestCase):
                         stored_messages = stored["messages"]
                     # In ON/OFF/ON, the video from OFF turn 1 is in-flight only;
                     # only the first and third video turns are committed.
-                    saved_turns = ([0, 2] if sequence == (True, False, True) else
+                    saved_turns = ([0, 1, 2] if sequence == (True, False, True) else
                                    [0] if sequence in ((True, False), (True, True), (False, True)) else [])
                     expected = [digest for index in saved_turns for digest in requested_media[index]]
                     persistent_hashes = media_observation(stored_messages)["ordered_png_sha256"]

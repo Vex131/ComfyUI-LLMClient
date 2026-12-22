@@ -7,9 +7,10 @@ from PIL import Image
 from .media_resources import check_allocation, check_payload
 from .image_config import resolve_image_config
 from .media_resize import fit_dimensions
+from .image_metadata import image_metadata, metadata_text
 
 
-def encode_batch(image, settings=None, interrupt=None):
+def encode_batch(image, settings=None, interrupt=None, *, hidden=None):
     """Encode one source image at a time, preserving default PNG bytes."""
     settings = settings or {}
     config = resolve_image_config(settings.get("image_config"))
@@ -27,6 +28,7 @@ def encode_batch(image, settings=None, interrupt=None):
             getattr(dtype, "is_floating_point", False) or getattr(dtype, "kind", None) == "f"):
         raise ValueError("IMAGE must use a floating-point dtype.")
     target = fit_dimensions(width, height, config.max_megapixels)
+    source_metadata = image_metadata(hidden, count, interrupt) if config.include_metadata else None
     parts, metadata, total = [], [], 0
     for index in range(count):
         if interrupt:
@@ -55,6 +57,11 @@ def encode_batch(image, settings=None, interrupt=None):
         check_payload(total, "encoded image payload")
         if config.image_labels and count > 1:
             parts.append({"type": "text", "text": "Image {}".format(index + 1)})
+        if source_metadata is not None:
+            text = metadata_text(index, source_metadata[index])
+            total += len(text.encode("utf-8"))
+            check_payload(total, "encoded image and metadata payload")
+            parts.append({"type": "text", "text": text})
         mime = "image/png"
         image_url = {"url": "data:{};base64,".format(mime) + encoded}
         parts.append({"type": "image_url", "image_url": image_url})
@@ -67,7 +74,7 @@ def encode_batch(image, settings=None, interrupt=None):
     return parts, metadata
 
 
-def user_content(prompt, image, settings, vision, models, model_id, interrupt=None, base_url=""):
+def user_content(prompt, image, settings, vision, models, model_id, interrupt=None, base_url="", *, hidden=None):
     if image is None:
         return prompt, []
     if vision not in ("auto", "enabled", "disable"):
@@ -82,5 +89,5 @@ def user_content(prompt, image, settings, vision, models, model_id, interrupt=No
     if isinstance(known_limit, int) and not isinstance(known_limit, bool) and count > known_limit:
         raise ValueError("Selected model permits {} images; received {}. Select another model or reduce the batch.".format(
             known_limit, count))
-    parts, metadata = encode_batch(image, settings, interrupt)
+    parts, metadata = encode_batch(image, settings, interrupt, hidden=hidden)
     return [{"type": "text", "text": prompt}] + parts, metadata

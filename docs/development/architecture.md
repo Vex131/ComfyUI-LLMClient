@@ -12,7 +12,7 @@ api/routes.py
 core/
   generation/{preparation.py,direct.py,agent.py}
   agent/{engine.py,policy.py}
-  context.py, memory.py, stats.py, execution_events.py, security/credstore.py
+  context.py, memory.py, session_runtime.py, stats.py, execution_events.py, security/credstore.py
   workflow/{workflow.py,schemas.py,graph.py,traversal.py,reporting.py,configured.py,
             context.py,frontend.py,profiles.py}
   protocol.py
@@ -76,8 +76,10 @@ without separate how-to documents.
 meaning, even when persistence is disabled. `core/session_transport.py` owns the
 versioned allowlisted entry envelope and process-local authentication. Transport
 provenance is separate from saved canonical data and tracks persistent revision,
-initial temporary promotion and explicitly omitted post-identity turns. There is
-no alternate conversation node, active client state or unbounded snapshot registry.
+pending temporary turns eligible for promotion. `core/session_runtime.py` holds
+bounded process-local temporary snapshots keyed by the stable hidden node owner
+and local selection, with per-owner serialization. Successful persistent commits
+release the temporary snapshot. There is no disk recovery-draft store.
 
 `core/memory.py` retains async lock/atomic replacement/deletion semantics and checks
 expected revisions before persistent continuation. Generation appends only after
@@ -94,8 +96,13 @@ not lossy media processing. The signed runtime envelope scopes continuation
 provenance and persistent identity; graph-level session references are not used
 as authority.
 
+Generate listing/deletion is global within the current user storage, retaining
+legacy owner/session paths and identifiers. Read-only loading restores media
+without rewriting history. Legacy chat/agent listings remain owner-scoped.
+
 `web/modules/sessions.mjs` owns pending graph hints and bounded confirmed runtime
-metadata, separately from the serialized local selector. Session data is never
+metadata, separately from the serialized global selection and stable node owner.
+Duplicate node-owner repair never changes that selection. Session data is never
 included in execution-status events. Saved workflows gain the optional input
 without shifting existing links. Generate fingerprints conservatively invalidate:
 the installed host supplies no complete graph or linked output values at that

@@ -190,16 +190,22 @@ sessions use lossless content-addressed sidecars; they are unencrypted under
 `ComfyUI/user/llmclient/sessions`. Signed runtime session outputs do not survive a
 ComfyUI restart; saved sessions remain available through the selector.
 
-With memory enabled and no connected session input, Generate can reuse an
-unchanged connected tensor video already represented in the selected session.
-The new user turn is text-only while those frames remain in the projected
-request. If compaction removes them, their canonical parts are attached to the
-current turn instead. Reuse is process-local and bounded, and currently requires
-the same live CPU-contiguous component video and unchanged
-active video settings. Its tensor bytes are checked for changes; this adds a
-full tensor read. File, composed, GPU, noncontiguous and otherwise unverifiable
-sources are prepared again. Explicit session inputs and memory-off calls always
-retain their normal attachment behavior.
+With memory enabled and a stable hidden node owner, the same Generate node can reuse an unchanged connected
+video already saved in its persistent conversation, including through an
+up-to-date persistent session input. Built-in file, buffered, component and
+composed sources are compared by content and active Video Config settings,
+not Python object identity. Hashing reads source bytes or tensor frames but does
+not decode video files; tensor checks use bounded per-frame CPU transfers.
+Unknown or changing sources are prepared normally.
+
+The new turn carries a short attachment reference while the exact earlier
+frames remain in the projected request. If compaction removes them, their
+canonical parts are attached to the current turn instead. Ownership and reuse
+records persist with the saved conversation, without retaining source tensors.
+Memory-off calls retain normal new-attachment behavior. A receiver with no video
+input still sees inherited video frames without rereading or decoding the source;
+normal compaction can limit exact historical recall. See
+[repeated connected attachments](context-and-memory.md#repeated-connected-attachments).
 
 ## Qualification
 

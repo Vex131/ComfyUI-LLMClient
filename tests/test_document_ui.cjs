@@ -274,7 +274,7 @@ test("sessions are generated per node and the menu hides when memory is off", as
     second.widgets[1].value = first.widgets[1].value;
     second.widgets[0].value = true;
     second.widgets[0].callback();
-    assert.notEqual(second.widgets[1].value.split(":")[0], first.widgets[1].value.split(":")[0]);
+    assert.equal(second.widgets[1].value, first.widgets[1].value);
     first.widgets[0].value = false;
     first.widgets[0].callback();
     assert.equal(menu.type, "hidden");
@@ -414,10 +414,10 @@ test("current starter model config restores named limits rather than swapped pos
 test("session menu confirms deletion and replaces only the active session", async () => {
     const extensions = [];
     const owner = "a".repeat(32), active = owner + ":" + "b".repeat(32);
-    const other = owner + ":" + "c".repeat(32);
+    const other = "d".repeat(32) + ":" + "c".repeat(32);
     let entries = [
         { id: active, created_at: 1700000000, updated_at: 20 },
-        { id: other, created_at: 1699999999, updated_at: 10 },
+        { id: other, created_at: 1699999999, updated_at: 10, size_bytes: 2048 },
     ];
     let confirmed = false;
     const deleted = [];
@@ -472,6 +472,7 @@ test("session menu confirms deletion and replaces only the active session", asyn
     assert.match(menu.children[2].children[1].title, /Permanently delete/);
     assert.equal(menu.children[1].children[0].textContent, "New Session");
     assert.equal(menu.children[2].children[0].textContent, "2023-11-14T22:13:20.000Z");
+    assert.match(menu.children[3].children[0].textContent, /2048 bytes/);
     menu.children[0].value = "22:13:19";
     menu.children[0].oninput();
     assert.equal(menu.children[2].style.display, "none");

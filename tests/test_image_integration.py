@@ -22,6 +22,7 @@ from providers import client
 from services import documents, images
 from services.image_config import DEFAULT_SETTINGS as IMAGE_DEFAULTS
 from tests.test_timeouts import load_nodes
+from tests.test_image_metadata import MetadataFixture
 
 
 class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -149,6 +150,45 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             inherited, _ = session_transport.unpack(second[2])
             self.assertEqual(inherited["messages"][:len(original["messages"])], original["messages"])
             self.assertEqual(inherited["generate_signature"], original["generate_signature"])
+
+    async def test_opt_in_png_metadata_reaches_direct_and_agent_requests_and_history(self):
+        node = self.nodes["generate"].LLMGenerate
+        image_config = self.nodes["image_config"].LLMImageConfig
+        model_config = self.nodes["config"].LLMModelConfig
+        batch = np.zeros((2, 2, 4, 3), np.float32)
+        with MetadataFixture() as fixture:
+            names = [fixture.png("first.png", {"prompt": '{"seed":18446744073709551615}'}),
+                     fixture.png("second.png", {"parameters": "Seed: 22, Steps: 30"})]
+            hidden = fixture.hidden(names)
+            with patch.object(node, "hidden", hidden, create=True):
+                for agent in (None, {"assets_tool": False, "web_tool": False,
+                                     "inspect_workflow_tool": False, "tool_mode": "native",
+                                     "max_iterations": 2}):
+                    for enabled in (False, True):
+                        with self.subTest(agent=agent is not None, metadata=enabled):
+                            cfg = model_config.execute(image_config=image_config.execute(
+                                include_metadata=enabled)[0])[0]
+                            result = await node.execute(self.model, prompt="compare", image=batch,
+                                                        model_config=cfg, agent_config=agent)
+                            parts = self.requests[-1]["messages"][-1]["content"]
+                            self.assertEqual([p["type"] for p in parts],
+                                             ["text", "text", "text", "image_url", "text", "text", "image_url"]
+                                             if enabled else ["text", "text", "image_url", "text", "image_url"])
+                            serialized = json.dumps(parts)
+                            self.assertEqual("18446744073709551615" in serialized, enabled)
+                            self.assertEqual("Seed: 22" in serialized, enabled)
+                            self.assertNotIn("include_metadata", self.requests[-1])
+                            self.assertNotIn("18446744073709551615", result[3])
+                            if enabled:
+                                original, _ = session_transport.unpack(result[2])
+                                # Disabling affects future attachments, not prior saved text.
+                                with patch.object(images, "image_metadata",
+                                                  side_effect=AssertionError("must not reread")):
+                                    follow = await node.execute(self.model, prompt="follow", session=result[2],
+                                                                agent_config=agent)
+                                inherited, _ = session_transport.unpack(follow[2])
+                                self.assertEqual(inherited["messages"][:len(original["messages"])],
+                                                 original["messages"])
 
     async def test_image_packaging_does_not_change_video_frames(self):
         from tests.test_video_preparation import tensor_video

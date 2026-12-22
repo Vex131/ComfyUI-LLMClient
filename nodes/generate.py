@@ -1,12 +1,9 @@
 """Unified direct and tool-enabled LLM generation node."""
-from collections import OrderedDict
 import asyncio
-import hashlib
-import weakref
 
 from comfy_api.latest import io
 
-from ..core import context, memory, stats, execution_events, session_transport, continuation, instructions
+from ..core import context, memory, stats, execution_events, session_transport, session_runtime, continuation, instructions
 from ..core.generation import agent, direct, preparation
 from urllib.parse import urlsplit
 from ..services import structured_output
@@ -16,96 +13,6 @@ from .context import LLMContextManagementType
 from .provider import LLMProviderType
 from .rag import LLMDocumentsType
 from .debug_config import LLMDebugConfigType, resolve_debug
-
-
-class _VideoReuse:
-    """Bounded process-local provenance; never retains a source or its pixels."""
-    records = OrderedDict()
-
-    @staticmethod
-    def identity(video, sampling):
-        from comfy_api.latest._input_impl.video_types import VideoFromComponents
-        if type(video) is not VideoFromComponents:
-            return None
-        try:
-            components = video._VideoFromComponents__components
-            tensors = (components.images, components.alpha)
-            refs = tuple(weakref.ref(item) if item is not None else None for item in (video,) + tensors)
-            fingerprints = []
-            for item in tensors:
-                if item is None:
-                    fingerprints.append(None)
-                    continue
-                if item.device.type != "cpu" or not item.is_contiguous():
-                    return None
-                array = item.detach().numpy()
-                fingerprints.append((tuple(item.shape), str(item.dtype),
-                                     hashlib.sha256(memoryview(array).cast("B")).digest()))
-            settings = preparation.resolve_video_config(sampling.get("video_config")).as_dict()
-            return refs, (str(components.frame_rate), video._VideoFromComponents__color_space,
-                          settings, tuple(fingerprints))
-        except (AttributeError, TypeError, RuntimeError, ValueError, BufferError):
-            return None
-
-    @staticmethod
-    def same(left, right):
-        if left is None or right is None or left[1:] != right[1:]:
-            return False
-        return all(a is None and b is None or
-                   a is not None and b is not None and a() is not None and a() is b()
-                   for a, b in zip(left[0], right[0]))
-
-    @classmethod
-    def lookup(cls, identifier, revision, source, entry):
-        record = cls.records.get(identifier)
-        if not record or record[0] != revision or not cls.same(record[1], source):
-            return None
-        index = record[2]
-        messages = entry.get("messages", [])
-        if not isinstance(index, int) or not 0 <= index < len(messages):
-            return None
-        message = messages[index]
-        content = message.get("content") if message.get("role") == "user" else None
-        if not isinstance(content, list):
-            return None
-        if memory.entry_digest(message) != record[3]:
-            return None
-        for pos in range(len(content) - 1, 0, -1):
-            part = content[pos]
-            if (isinstance(part, dict) and part.get("type") == "text"
-                    and str(part.get("text", "")).startswith("Sampled video segment ")
-                    and any(p.get("type") == "image_url" for p in content[pos + 1:] if isinstance(p, dict))):
-                return cls(message, content[pos:], index)
-        return None
-
-    @classmethod
-    def commit(cls, identifier, revision, source, index, messages):
-        if source is None or index is None:
-            cls.records.pop(identifier, None)
-            return
-        cls.records[identifier] = (revision, source, index, memory.entry_digest(messages[index]))
-        cls.records.move_to_end(identifier)
-        while len(cls.records) > 128:
-            cls.records.popitem(last=False)
-
-    def __init__(self, historical, parts, index):
-        self.historical, self.parts, self.index = historical, parts, index
-        self.attached = False
-
-    def apply(self, projected, current):
-        if not self.attached and any(message == self.historical for message in projected):
-            return projected
-        matches = [message for message in projected if message == current]
-        if not matches:
-            raise ValueError("Cannot preserve connected video in the projected current turn.")
-        self.attached = True
-        for message in [current] + ([matches[-1]] if matches[-1] is not current else []):
-            content = message["content"]
-            if isinstance(content, str):
-                content = [{"type": "text", "text": content}]
-            if content[-len(self.parts):] != self.parts:
-                message["content"] = list(content) + self.parts
-        return projected
 
 
 class LLMGenerate(io.ComfyNode):
@@ -148,10 +55,12 @@ class LLMGenerate(io.ComfyNode):
                                tooltip="auto uses provider-enforced JSON when available, with local fallback. native requires provider support. local relies on instructions and local validation. All modes validate the result locally."),
                 io.Int.Input("json_retries", default=1, min=0, max=3,
                              tooltip="Maximum extra requests to repair invalid JSON after the first answer. 0 disables repair requests; retries may add time and provider cost."),
-                io.Boolean.Input("memory", default=False,
-                                 tooltip="Save successful turns to the selected conversation on the ComfyUI server and load it on later runs. OFF does not save this turn; connected session history can still be used."),
-                io.String.Input("sessions", default="", advanced=True,
-                                tooltip="Identifier of this node's saved conversation, managed by the session menu. Choose a conversation or create a new one there instead of entering an ID manually."),
+                 io.Boolean.Input("memory", default=False,
+                                  tooltip="ON saves successful turns, including pending temporary history, to the selected session. OFF keeps this node's conversation temporarily until server restart; it does not write history to disk."),
+                 io.String.Input("sessions", default="", advanced=True,
+                                 tooltip="Selected global saved conversation, managed by the session menu. Selecting the same session explicitly shares its history across nodes."),
+                 io.String.Input("session_owner", default="", advanced=True, optional=True,
+                                 tooltip="Stable node identity for temporary history and attachment reuse. Managed automatically; independent of the selected saved session."),
                 io.Boolean.Input("live_stats", default=True, optional=True, socketless=True,
                                  tooltip="Show execution progress and available token, speed and cache measurements below the node. OFF hides live monitoring; the final stats output remains available."),
                 LLMDebugConfigType.Input("debug", optional=True,
@@ -173,17 +82,49 @@ class LLMGenerate(io.ComfyNode):
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default",
                       system_prompt_input=None, prompt_input=None, session=None,
-                      live_stats=True, debug=None, video=None):
+                      live_stats=True, debug=None, video=None, session_owner=""):
+        options = locals().copy()
+        options.pop("cls")
+        async with session_runtime.conversation(session_owner, sessions) as temporary:
+            return await cls._execute(**options, temporary=temporary)
+
+    @classmethod
+    async def _execute(cls, model, model_config=None, context_management=None, agent_config=None,
+                       system_prompt="", prompt="", image=None, files=None, output_format="text",
+                       json_schema="", json_enforcement="auto", json_retries=1,
+                       seed=-1, memory=False, sessions="", reasoning_effort="default",
+                       system_prompt_input=None, prompt_input=None, session=None,
+                       live_stats=True, debug=None, video=None, session_owner="", temporary=None):
         debug = resolve_debug(debug)
         console_logs = bool(debug and debug["console_logs"])
+        explicit_session = session is not None
+        if session is None and temporary.encoded is not None:
+            session = temporary.encoded
         inherited = session is not None
         if inherited:
             with execution_events.profile("session_unpack"):
                 inherited_entry, provenance = session_transport.unpack(session)
         else:
-            inherited_entry, provenance = session_transport.empty(), {
-                "persistent": False, "turns": [], "omitted": False}
-        inherited_persistent = inherited and provenance.get("persistent") is True
+            saved = await memory_module_load_session(sessions) if not memory and sessions else None
+            if saved is not None:
+                inherited_entry = session_transport.snapshot(saved)
+                provenance = {"persistent": True, "identifier": sessions,
+                              "revision": saved.get("_session_revision"),
+                              "digest": memory_module_digest(saved), "turns": [], "omitted": False}
+                inherited = True
+            else:
+                inherited_entry, provenance = session_transport.empty(), {
+                    "persistent": False, "turns": [], "omitted": False}
+        inherited_persistent = explicit_session and provenance.get("persistent") is True
+        if not memory and provenance.get("persistent"):
+            current = await memory_module_load_session(provenance["identifier"])
+            if current is None:
+                raise ValueError("This inherited session no longer exists. Select a different "
+                                 "session or re-run the upstream Generate node.")
+            if (current.get("_session_revision") != provenance["revision"]
+                    or memory_module_digest(current) != provenance["digest"]):
+                raise ValueError("This inherited session is stale. Select a different session "
+                                 "or re-run the upstream Generate node.")
         if system_prompt_input is not None:
             system_prompt = system_prompt_input
         if prompt_input is not None:
@@ -222,7 +163,10 @@ class LLMGenerate(io.ComfyNode):
         sig = preparation.signature(model, sampling, management, agent_config, system_prompt,
                                     output_format, json_schema, json_enforcement, json_retries)
         hidden = getattr(cls, "hidden", None)
-        reuse = None
+        # Temporary snapshots keep direct-file references as well as visual media;
+        # no persistent reuse index is consulted or committed while memory is OFF.
+        reuse = (None if memory else preparation.attachments.AttachmentMemory(
+            None, {}, inherited_entry, temporary=True))
 
         async def run(entry):
             previous_agent_signature = entry.get("agent_representation_signature")
@@ -235,7 +179,8 @@ class LLMGenerate(io.ComfyNode):
                     reasoning, seed, entry, management, run_stats,
                     management.get("include_workflow_context", False), files=files, schema=schema,
                      json_enforcement=json_enforcement, json_retries=json_retries, hidden=hidden,
-                     session_output=True, video=None if reuse else video, video_reuse=reuse)
+                     session_output=True, video=None if reuse and reuse.video_reused else video,
+                     attachment_reuse=reuse)
             else:
                 cfg = dict(agent_config)
                 cfg["_previous_representation_signature"] = previous_agent_signature
@@ -246,7 +191,8 @@ class LLMGenerate(io.ComfyNode):
                 result = await agent.run(
                     model, prompt, cfg, sampling, reasoning, seed, image,
                      sampling.get("vision", "auto"), entry, files, management, run_stats, hidden=hidden,
-                      session_output=True, video=None if reuse else video, video_reuse=reuse)
+                      session_output=True, video=None if reuse and reuse.video_reused else video,
+                      attachment_reuse=reuse)
             if entry is not None:
                 entry["generate_signature"] = sig
             return result
@@ -304,6 +250,15 @@ class LLMGenerate(io.ComfyNode):
             async with memory_module_conversation(identifier, **options) as stored:
                 if persistent:
                     entry = inherited_entry
+                    # OFF turns remain temporary until ON explicitly promotes them.
+                    seen = stored.setdefault("_session_turn_ids", [])
+                    for turn in provenance.get("turns", []):
+                        if turn["id"] not in seen:
+                            stored["messages"].extend(entry["messages"][
+                                turn["message_start"]:turn["message_end"]])
+                            stored.setdefault("runs", []).extend(entry.get("runs", [])[
+                                turn["run_start"]:turn["run_end"]])
+                            seen.append(turn["id"])
                 else:
                     entry = session_transport.snapshot(stored)
                     # A complete temporary history promoted into an empty target
@@ -325,11 +280,14 @@ class LLMGenerate(io.ComfyNode):
                             seen.append(turn["id"])
                     stored["messages"] = list(entry["messages"])
                     stored["runs"] = list(entry.get("runs", []))
-                source_identity = (await asyncio.to_thread(_VideoReuse.identity, video, sampling)
-                                   if not inherited and video is not None else None)
-                if source_identity is not None:
-                    reuse = _VideoReuse.lookup(identifier, stored.get("_session_revision"), source_identity, entry)
+                reuse = preparation.attachments.AttachmentMemory(hidden, stored, entry, owner=session_owner)
+                source_identity = (await asyncio.to_thread(
+                    preparation.video_content.source_identity, video, sampling,
+                    preparation.comfy.model_management.throw_exception_if_processing_interrupted)
+                    if video is not None else None)
+                reuse.reuse_video(source_identity)
                 result, turn = await execute_turn(entry)
+                saved_turn_start = len(stored["messages"])
                 stored["messages"].extend(entry["messages"][turn["message_start"]:turn["message_end"]])
                 stored.setdefault("runs", []).extend(entry.get("runs", [])[turn["run_start"]:turn["run_end"]])
                 stored.setdefault("_session_turn_ids", []).append(turn["id"])
@@ -344,6 +302,13 @@ class LLMGenerate(io.ComfyNode):
                         stored[key] = clean[key]
                     else:
                         stored.pop(key, None)
+                final_identity = (await asyncio.to_thread(
+                    preparation.video_content.source_identity, video, sampling,
+                    preparation.comfy.model_management.throw_exception_if_processing_interrupted)
+                    if source_identity is not None else None)
+                reuse.commit(stored, stored["messages"], saved_turn_start,
+                             video_source=source_identity if source_identity == final_identity
+                             and reuse.video_source == source_identity else None)
                 revision = session_transport.turn_id()
                 stored["_session_revision"] = revision
                 provenance = {"persistent": True, "identifier": identifier, "revision": revision,
@@ -351,35 +316,22 @@ class LLMGenerate(io.ComfyNode):
                               "turns": [], "omitted": bool(provenance.get("omitted"))}
                 with execution_events.profile("session_pack"):
                     encoded = session_transport.pack(entry, provenance)
-                video_index = None
-                final_identity = (await asyncio.to_thread(_VideoReuse.identity, video, sampling)
-                                  if source_identity is not None else None)
-                if source_identity is not None and _VideoReuse.same(source_identity, final_identity):
-                    if reuse and not reuse.attached:
-                        video_index = reuse.index
-                    else:
-                        for index in range(turn["message_start"], turn["message_end"]):
-                            message = entry["messages"][index]
-                            content = message.get("content")
-                            if message.get("role") == "user" and isinstance(content, list) and any(
-                                    isinstance(part, dict) and part.get("type") == "text"
-                                    and str(part.get("text", "")).startswith("Sampled video segment ")
-                                    for part in content):
-                                video_index = index
-                                break
-                else:
-                    source_identity = None
-            _VideoReuse.commit(identifier, revision, source_identity, video_index, entry["messages"])
             execution_events.call("memory_committed")
+            temporary.clear()
         else:
             entry = inherited_entry
             result, turn = await execute_turn(entry)
             if provenance.get("persistent"):
                 provenance["omitted"] = True
-            else:
-                provenance.setdefault("turns", []).append(turn)
+            provenance.setdefault("turns", []).append(turn)
             with execution_events.profile("session_pack"):
                 encoded = session_transport.pack(entry, provenance)
+            if explicit_session:
+                # The connected source owns continuity. Disconnecting must restore
+                # the local selection, not silently continue that upstream session.
+                temporary.clear()
+            else:
+                temporary.remember(encoded)
         values = result.result if hasattr(result, "result") else result
         ui = {"llm_session": [{"version": 1,
                                "persistent": provenance.get("persistent") is True,
@@ -405,3 +357,11 @@ def memory_module_conversation(sessions, **options):
 
 def memory_module_new_session():
     return memory.new_session()
+
+
+async def memory_module_load_session(sessions):
+    return await memory.load_session("generate", sessions)
+
+
+def memory_module_digest(entry):
+    return memory.entry_digest(entry)

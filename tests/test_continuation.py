@@ -233,10 +233,15 @@ class ContinuationTests(unittest.IsolatedAsyncioTestCase):
                     disk = json.loads(next(Path(directory).rglob("*.json")).read_text(encoding="utf-8"))
                     self.assertNotIn("live_continuation", disk)
                     self.assertEqual(calls[1]["messages"][:2], calls[0]["messages"])
+                    before = len(calls)
+                    with self.assertRaisesRegex(ValueError, "stale"):
+                        await nodes["generate"].LLMGenerate.execute(
+                            model, prompt="stale branch", session=first[2])
+                    self.assertEqual(len(calls), before)
                     for cached, expected in ((0, "miss"), (10, "reused")):
                         cache_tokens["value"] = cached
                         branch = await nodes["generate"].LLMGenerate.execute(
-                            model, system_prompt="rules", prompt="branch", session=first[2])
+                            model, system_prompt="rules", prompt="branch", session=second[2])
                         self.assertEqual(self.cache_events[-1], (expected, "provider_reported_current_request_cache_tokens"))
                     cache_tokens["value"] = 4
                     await client.unload_command(None, base, "key", "strata", "release_all", "m")

@@ -86,7 +86,8 @@ See
 tools-off answer; a truncated final answer is marked `[max iterations reached]`.
 Generate's `session` output is a versioned canonical session envelope, populated
 even with memory off. `entry.messages` preserves retained user/assistant turns and
-completed tool exchanges, not request-only system/reference/repair messages.
+completed tool exchanges and attached file text, not request-only
+system/workflow-context/repair messages.
 Connect it to another Generate's `session` input to continue the conversation;
 an empty system prompt inherits the active instruction, while a nonempty prompt
 replaces it. Each node's current mode, configuration and tool authorization remain

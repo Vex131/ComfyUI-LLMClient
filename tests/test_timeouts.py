@@ -27,6 +27,7 @@ from core import stats
 from core.workflow import context as workflow_context
 from core.agent import policy
 from core import execution_events, session_transport, continuation, instructions
+from core import attachments, session_runtime
 import tools
 from services import images, structured_output
 from services import video_config
@@ -70,8 +71,10 @@ def load_nodes():
     modules["timeout_test.core.monitoring"] = monitoring
     modules["timeout_test.core"].memory = memory
     modules["timeout_test.core"].session_transport = session_transport
+    modules["timeout_test.core"].session_runtime = session_runtime
     modules["timeout_test.core"].continuation = continuation
     modules["timeout_test.core"].instructions = instructions
+    modules["timeout_test.core"].attachments = attachments
     modules["timeout_test.core.workflow"].context = workflow_context
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
     modules["timeout_test.services"].documents = rag

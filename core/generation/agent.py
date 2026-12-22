@@ -34,7 +34,7 @@ DEFAULT_AGENT_CONFIG = {
 
 async def run(model, prompt, agent_config, model_config, reasoning_effort,
                    seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
-                   session_output=False, video=None, video_reuse=None):
+                   session_output=False, video=None, attachment_reuse=None):
     cfg = dict(DEFAULT_AGENT_CONFIG)
     if agent_config:
         cfg.update(agent_config)
@@ -49,7 +49,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     include_context = wc.include_context(cfg.get("include_workflow_context"))
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
-                                           entry, run_stats, hidden, include_context, tool_enabled, video=video)
+                                           entry, run_stats, hidden, include_context, tool_enabled, video=video,
+                                           attachment_reuse=attachment_reuse)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     api_key = client.resolve_key(base_url)
     run_stats.visual_estimator = client.accounting.visual_estimator(base_url, api_key, model_id)
@@ -87,6 +88,9 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             runner = rag.run_cpu_task if str(device).upper() == "CPU" else asyncio.to_thread
             index = await runner(rag.load_index, path, rag_config["embedding_model_path"], device)
             top_k = rag_config["top_k"]
+    if attachment_reuse:
+        content = attachment_reuse.files(content, reference)
+        reference = None
     permissions = {key: value for key, value in cfg.items() if isinstance(value, bool)}
     permissions["inspect_workflow_tool"] = tool_enabled
     permissions["workflow_tool"] = tool_enabled
@@ -269,8 +273,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                 preflight_react()
                 react_preflight_done = True
             prepared = await ordinary_prepare(full_messages, tools) if ordinary_prepare else full_messages
-            if video_reuse:
-                video_reuse.apply(prepared, current_user)
+            if attachment_reuse:
+                attachment_reuse.apply(prepared, current_user)
                 preparation.validate_reused_video_limit(model, prepared)
             preparation.validate_projected_images(model, vision, prepared)
             return prepared
@@ -283,8 +287,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
                     prepared = context.attach_files(policy.outbound(execution_context.attach(view), active_policy), reference)
                 else:
                     prepared = await ordinary_prepare(full_messages, tools, force=True)
-                if video_reuse:
-                    video_reuse.apply(prepared, current_user)
+                if attachment_reuse:
+                    attachment_reuse.apply(prepared, current_user)
                     preparation.validate_reused_video_limit(model, prepared)
                 preparation.validate_projected_images(model, vision, prepared)
                 return prepared
@@ -333,7 +337,12 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             content = await preparation.attach_video_request(
                 session, api_key, prepared_run, video, prompt, budget_payload, model,
                 context_management)
+            if attachment_reuse:
+                await preparation.confirm_video_reuse(attachment_reuse, video, prepared_run.sampling)
+                content = attachment_reuse.video(content)
+                content = attachment_reuse.files_content(content)
             messages[-1] = {"role": "user", "content": content}
+            current_user = messages[-1]
         result = await agent.run_loop(
             session, base_url, api_key, model_id, messages,
             sampling=sampling,

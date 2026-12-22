@@ -38,10 +38,14 @@ search. Connected images are sent together, in batch order, for joint analysis
 in the same request; they are not processed as separate runs. JSON output or
 schema validation applies to the final generation and does not replace or remove
 the current image or file references. The current request
-retains its prompt, image, and conversation history;
-files neither replace them nor become a saved user turn. During compaction,
-complete attachment content is excluded from summary calls and reattached to
-the final request. Agent RAG indexes the supplied collection and exposes
+retains its prompt, image, and conversation history; files do not replace them.
+With memory OFF, new direct file references are retained in the temporary
+conversation, not written to disk. Enabling memory later promotes them along
+with the pending conversation. With memory ON, extracted
+file text is retained in the successful user turn and identical references
+from the same node are deduplicated; older retained text can be summarized.
+Still-connected references are restored if compaction removes their earlier
+copy. Agent RAG indexes the supplied collection and exposes
 `search_documents`; only the matching passages and source identifiers are
 added to generation context. Embedding computation is local, but a remote
 generation provider receives those passages. RAG indexes are limited to
@@ -104,10 +108,16 @@ index compatibility. The index cache is capped at two and changing any of
 those inputs invalidates reuse. RAG vectors may remain cached, but model
 weights do not.
 
-Direct attachment text is not appended to saved Generate user messages.
-Prompts, assistant replies, and tool results can still persist; retrieved
+With memory ON, direct attachment text is appended once to the saved Generate
+user message. Identical extracted collections from the same node in the same
+conversation use a short reference instead of another full copy. Extraction
+still runs to establish current contents; changed collections attach normally.
+Memory OFF keeps new direct attachments in the temporary session snapshot;
+later promotion saves their extracted text without rereading the source.
+Prompts, assistant replies, and tool results can also persist; retrieved
 passages returned by a search tool may therefore be in the Agent transcript.
-Disconnecting files does not erase existing session history.
+Disconnecting files does not erase existing session history, and inherited
+retained file text remains available without rereading the source.
 
 ## Privacy and troubleshooting
 

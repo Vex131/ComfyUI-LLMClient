@@ -52,6 +52,45 @@ git diff --cached --check
 
 ## Focused coverage by contract
 
+Image metadata has focused offline coverage:
+
+```text
+python -m unittest tests.test_image_metadata tests.test_image_config tests.test_image_integration -q
+node --test tests/test_image_config_ui.cjs
+```
+
+These use real synthetic PNG text chunks and a loopback HTTP provider to check
+opt-in behavior, batch association, exact seed text, unsupported sources,
+bounded parsing/path containment, direct and agent requests, and session
+inheritance. They do not certify real-provider behavior or editor interaction.
+
+Persistent attachment deduplication and inherited-only recall:
+
+```text
+python -m unittest tests.test_attachment_memory tests.test_memory_video_reuse -q
+```
+
+Captured HTTP checks cover same-node image/file/video reuse, partial image
+changes and reversion, node/session isolation, memory-OFF behavior, source-file
+video reuse, image metadata identity, direct/agent modes, session-only recall,
+compaction reattachment and failure rollback. Reuse records persist in local
+session storage rather than process-local source-object caches.
+
+Global saved sessions and same-node temporary continuity:
+
+```text
+python -m unittest tests.test_memory tests.test_session_runtime tests.test_session_promotion tests.test_attachment_memory tests.test_provider_names -q
+node --test tests/test_generate_ui.cjs tests/test_document_ui.cjs
+python tools/build_frontend.py --check
+```
+
+These cover cross-owner Generate listing/deletion, legacy storage compatibility,
+read-only media restoration, stable reload selection, duplicate node owners,
+OFF→ON and ON→OFF→ON promotion, selection/socket precedence, shared-session stale
+checks, temporary storage limits, serialized updates and rollback. Loopback HTTP
+fixtures verify media and file recall without a connected session socket. This
+is not live-editor or real-provider certification.
+
 Public editor templates have a focused offline check:
 
 ```text

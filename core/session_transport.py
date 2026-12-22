@@ -188,12 +188,13 @@ def _validate(entry, provenance):
     if persistent:
         keys |= {"identifier", "revision", "digest"}
         memory.parse_session(provenance["identifier"])
-        if not all(isinstance(provenance.get(key), str) and re.fullmatch(pattern, provenance[key])
-                   for key, pattern in (("revision", r"[0-9a-f]{32}"), ("digest", r"[0-9a-f]{64}"))):
+        revision = provenance.get("revision")
+        if ((revision is not None and (not isinstance(revision, str)
+                                      or not re.fullmatch(r"[0-9a-f]{32}", revision)))
+                or not isinstance(provenance.get("digest"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", provenance["digest"])):
             raise ValueError
     if set(provenance) != keys or not isinstance(provenance["turns"], list):
-        raise ValueError
-    if persistent and provenance["turns"]:
         raise ValueError
     prior_messages = prior_runs = 0
     for turn in provenance["turns"]:

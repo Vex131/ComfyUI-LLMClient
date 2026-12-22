@@ -164,12 +164,15 @@ registerFeature({
         if (node._llmSessionWidgetInstalled) return;
         const memory = getWidget(node, "memory");
         const session = getWidget(node, "sessions");
+        const ownerWidget = getWidget(node, "session_owner");
         if (!memory || !session) return;
         node._llmSessionWidgetInstalled = true;
         const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
                                           value => value.toString(16).padStart(2, "0")).join("");
         const valid = value => /^[0-9a-f]{32}:[0-9a-f]{32}$/.test(value || "");
+        const validOwner = value => /^[0-9a-f]{32}$/.test(value || "");
         setVisible(captureVisibility(session), false);
+        if (ownerWidget) setVisible(captureVisibility(ownerWidget), false);
         const ownerInEarlierWorkflow = owner => {
             const manager = app.extensionManager?.workflow;
             const active = manager?.activeWorkflow;
@@ -183,26 +186,28 @@ registerFeature({
                     if (saved.type !== "LLMGenerate") return false;
                     const named = saved.widgets_values_named ??
                         (!Array.isArray(saved.widgets_values) ? saved.widgets_values : undefined);
-                    return valid(named?.sessions) && named.sessions.startsWith(owner + ":");
+                    return named?.session_owner === owner;
                 });
             });
         };
         const ensureSession = () => {
-            const owner = valid(session.value) ? session.value.split(":")[0] : null;
+            const owner = ownerWidget?.value;
             const nodes = node.graph?._nodes || [];
             const index = nodes.indexOf(node);
-            const duplicate = owner && index >= 0 && nodes.slice(0, index).some(other =>
+            const duplicate = validOwner(owner) && index >= 0 && nodes.slice(0, index).some(other =>
                 other.comfyClass === "LLMGenerate"
-                && getWidget(other, "sessions")?.value?.startsWith(owner + ":"));
-            if (!owner || duplicate || ownerInEarlierWorkflow(owner)) {
-                // Notify Comfy's change tracker so an isolated owner survives drafts and reload.
+                && getWidget(other, "session_owner")?.value === owner);
+            const needsOwner = ownerWidget && (!validOwner(owner) || duplicate || ownerInEarlierWorkflow(owner));
+            const needsSession = !valid(session.value);
+            if (needsOwner || needsSession) {
                 const canvas = app.canvas;
                 const notify = node.graph && app.graph === node.graph &&
                     typeof canvas?.emitBeforeChange === "function" &&
                     typeof canvas?.emitAfterChange === "function";
                 if (notify) canvas.emitBeforeChange();
                 try {
-                    session.value = randomId() + ":" + randomId();
+                    if (needsOwner) ownerWidget.value = randomId();
+                    if (needsSession) session.value = (ownerWidget?.value || randomId()) + ":" + randomId();
                 } finally {
                     if (notify) canvas.emitAfterChange();
                 }
@@ -255,7 +260,7 @@ registerFeature({
             for (const item of entries) {
                 if (!item.saved) continue;
                 const stamp = new Date(item.created_at * 1000).toISOString();
-                names.set(item.id, counts.get(stamp) > 1 ? `${stamp} | ${item.id.split(":")[1]}` : stamp);
+                names.set(item.id, counts.get(stamp) > 1 ? `${stamp} | ${item.id}` : stamp);
             }
         };
         const setOptions = () => {
@@ -268,7 +273,7 @@ registerFeature({
         const selector = node.addWidget("combo", "session_menu", "", value => {
             if (!memory.value || !["local", "promotion", "pending"].includes(mode)) return;
             if (value === newSession) {
-                session.value = session.value.split(":")[0] + ":" + randomId();
+                session.value = (ownerWidget?.value || session.value.split(":")[0]) + ":" + randomId();
                 entries = entries.filter(item => item.saved);
                 entries.unshift(localEntry(session.value));
                 setOptions();
@@ -302,9 +307,7 @@ registerFeature({
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || "HTTP " + response.status);
                 if (version !== refreshVersion || session.value !== selected) return;
-                const owner = selected.split(":")[0];
                 entries = (data.sessions || []).filter(item => valid(item.id)
-                    && item.id.startsWith(owner + ":")
                     && Number.isFinite(item.created_at) && item.created_at > 0 && item.created_at < 253402300800
                     && Number.isFinite(item.updated_at)).map(item => ({ ...item, saved: true }));
                 if (!entries.some(item => item.id === selected)) {
@@ -376,6 +379,8 @@ registerFeature({
                 const choose = document.createElement("button");
                 choose.type = "button";
                 choose.textContent = text;
+                if (entry && Number.isFinite(entry.size_bytes) && entry.size_bytes >= 0)
+                    choose.textContent += ` (${entry.size_bytes} bytes)`;
                 choose.title = entry ? "Use this saved conversation session." : "Start a new conversation session.";
                 Object.assign(choose.style, { flex: "1", textAlign: "left", background: "transparent",
                                                color: "inherit", border: "0", cursor: "pointer" });
@@ -446,7 +451,7 @@ registerFeature({
             if (connected && runtime) mode = runtime.persistent && runtime.inherited ? "inherited"
                 : runtime.persistent ? "promotion" : "temporary";
             const editable = mode === "local" || mode === "promotion" || mode === "pending";
-            if (memory.value) ensureSession();
+            ensureSession();
             if (memory.value && editable) {
                 if (!entries.some(item => item.id === session.value)) {
                     entries = [localEntry(session.value)];

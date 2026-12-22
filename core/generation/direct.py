@@ -19,10 +19,11 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                    reasoning_effort, seed, entry, context_management=None, run_stats=None,
                    workflow_context="disabled", target_model="", files=None, schema=None,
                    json_enforcement="auto", json_retries=1, hidden=None, session_output=False, video=None,
-                   video_reuse=None):
+                   attachment_reuse=None):
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
-                                           entry, run_stats, hidden, workflow_context, direct=True, video=video)
+                                           entry, run_stats, hidden, workflow_context, direct=True, video=video,
+                                           attachment_reuse=attachment_reuse)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     original_system_prompt = system_prompt
     schema_signature = hashlib.sha256(schema.schema_text.encode("utf-8")).hexdigest() if schema else None
@@ -55,6 +56,10 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                                         run_stats.visual_estimator)
 
     reference = await preparation.full_document_reference(files)
+    if attachment_reuse:
+        content = attachment_reuse.files(content, reference)
+        messages[-1]["content"] = content
+        reference = None
     checkpoint = None
     if context_management and context_management.get("enabled") and entry and schema_checkpoint_compatible:
         checkpoint = (wc.checkpoint_for(entry) if aware or historical
@@ -132,11 +137,16 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         if video is not None:
             content = await preparation.attach_video_request(
                 session, api_key, prepared_run, video, prompt, payload, model, context_management)
+            if attachment_reuse:
+                await preparation.confirm_video_reuse(attachment_reuse, video, prepared_run.sampling)
+                content = attachment_reuse.video(content)
+                # Video preparation rebuilds reference parts; retain attached files.
+                content = attachment_reuse.files_content(content)
             messages[-1] = {"role": "user", "content": content}
             payload["messages"][-1] = messages[-1]
         async def validate_payload():
-            if video_reuse:
-                video_reuse.apply(payload["messages"], messages[-1])
+            if attachment_reuse:
+                attachment_reuse.apply(payload["messages"], messages[-1])
                 preparation.validate_reused_video_limit(model, payload["messages"])
             execution_events.stage("counting")
             preparation.validate_projected_images(model, vision, payload["messages"])
@@ -215,7 +225,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                     execution_events.stage("repairing", repair_attempt=attempt + 1, repair_limit=json_retries)
                     text, reasoning = await generate()
     comfy.model_management.throw_exception_if_processing_interrupted()
-    if video_reuse:
+    if attachment_reuse:
         content = messages[-1]["content"]
     execution_events.stage("finalizing")
     if entry is not None:

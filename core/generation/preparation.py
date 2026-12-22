@@ -11,6 +11,7 @@ from ... import config
 from ...services import documents, images, video_content
 from ...providers import capabilities, client
 from .. import context, memory, stats, execution_events
+from .. import attachments
 from ..agent import engine, policy
 from ..workflow import context as wc
 from ...services import assets
@@ -60,13 +61,14 @@ def invalidate_incompatible(entry, signature):
             entry.pop(key, None)
 
 
-def user_content(model, prompt, image, sampling, run_stats):
+def user_content(model, prompt, image, sampling, run_stats, hidden=None):
     if image is not None:
         execution_events.stage("images")
     content, run_stats.images = images.user_content(
         prompt, image, sampling, sampling.get("vision", "auto"),
         config.cached_models(model["base_url"]), model["model"],
-        comfy.model_management.throw_exception_if_processing_interrupted, base_url=model["base_url"])
+        comfy.model_management.throw_exception_if_processing_interrupted, base_url=model["base_url"],
+        hidden=hidden)
     return content
 
 
@@ -102,7 +104,8 @@ def validate_reused_video_limit(model, messages):
 
 
 def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
-            run_stats, hidden, include_context, tool_enabled=False, direct=False, video=None):
+            run_stats, hidden, include_context, tool_enabled=False, direct=False, video=None,
+            attachment_reuse=None):
     sampling = copy_model_settings(model_config)
     sampling["reasoning_effort"] = (reasoning_effort or "").strip() or "medium"
     image_settings = dict(sampling)
@@ -132,13 +135,16 @@ def prepare(model, prompt, image, model_config, vision, reasoning_effort, entry,
     automatic = wc.automatic_context(inspection, include_context) if aware else None
     execution_context = wc.RequestContext(automatic, tool=tool_enabled, historical=historical)
     history_view = wc.historical_messages(history) if aware or historical else history
+    content = user_content(model, prompt, image, image_settings, run_stats, hidden)
+    if attachment_reuse:
+        content = attachment_reuse.images(content)
     return SimpleNamespace(base_url=model["base_url"], model_id=model["model"],
                            sampling=sampling, stats=run_stats, history=history,
                            usage_anchor=entry.get("context_usage_anchor") if entry else None,
                            history_view=history_view, history_compactable=history_compactable,
                            historical=historical, aware=aware, inspection=inspection,
                            automatic=automatic, execution_context=execution_context,
-                           content=user_content(model, prompt, image, image_settings, run_stats))
+                           content=content)
 
 
 def attach_video(prepared, video, prompt, projected_history, request_without_video, model):
@@ -457,6 +463,14 @@ async def full_document_reference(descriptor):
     execution_events.stage("documents")
     extracted = await asyncio.to_thread(documents.extract_documents, documents.descriptor_path(descriptor))
     return context.file_reference(extracted)
+
+
+async def confirm_video_reuse(reuse, source, sampling):
+    if reuse is not None and reuse.video_source is not None:
+        identity = await asyncio.to_thread(
+            video_content.source_identity, source, sampling,
+            comfy.model_management.throw_exception_if_processing_interrupted)
+        reuse.confirm_video(identity)
 
 
 def _fingerprint_files(memory_enabled, seed, files, agent_config):

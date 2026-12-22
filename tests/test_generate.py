@@ -82,7 +82,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
                                             sessions=other, session=off[2])
             disk = json.loads(memory._session_path("generate", owner).read_text(encoding="utf-8"))
             self.assertEqual([m["content"] for m in disk["messages"] if m["role"] == "user"],
-                             ["first", "third"])
+                              ["first", "off", "third"])
             self.assertFalse(memory._session_path("generate", other).exists())
             history = json.loads(third[2])["entry"]["messages"]
             self.assertEqual([m["content"] for m in history if m["role"] == "user"],
@@ -225,7 +225,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([m["content"] for m in entry["messages"]], [str(i) for i in range(20)])
             disk = json.loads(memory._session_path("generate", identifier).read_text(encoding="utf-8"))
             self.assertEqual([m["content"] for m in disk["messages"]],
-                             ["0", "1", "2", "5", "8", "11", "14", "17"])
+                              [str(i) for i in range(18)])
             self.assertNotIn("context_checkpoint", disk)
             self.assertNotIn("context_usage_anchor", disk)
 
@@ -359,7 +359,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         for config in (None, {}):
             target = self.nodes["chat"] if config is None else self.nodes["agent"]
             with patch.object(target, "run", new_callable=AsyncMock, return_value=("ok", "", "", "")) as run:
-                image_config = {"max_megapixels": 0, "image_labels": False}
+                image_config = {"max_megapixels": 0, "image_labels": False, "include_metadata": False}
                 await self.node.execute(self.model, agent_config=config, reasoning_effort="high",
                                         model_config={"image_config": image_config})
                 args = run.call_args.args

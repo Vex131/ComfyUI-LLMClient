@@ -254,11 +254,13 @@ model, output format, tools and permissions remain authoritative; Agent mode is
 never enabled by an upstream connection. Historical completed tools are not executed again. Agent history
 is preserved canonically, with request-only projection for direct providers.
 
-**Session connections control continuity; memory controls persistence.**
+**Session connections explicitly transfer continuity; memory controls persistence.**
+Without a connection, the same Generate node also retains its latest temporary
+conversation in server memory, using its hidden stable `session_owner`.
 
 | First memory | Second memory | Result |
 | --- | --- | --- |
-| OFF | OFF | One temporary conversation; no session files are read or written. |
+| OFF | OFF | One temporary conversation; no history is written to disk. |
 | ON | OFF | Both turns appear in the output; only the first is saved. |
 | OFF | ON | The second node promotes the temporary history and saves both turns. |
 | ON | ON | Both turns append to the first node's persistent identity. |
@@ -266,9 +268,8 @@ is preserved canonically, with request-only projection for direct providers.
 Temporary instruction changes follow the active session even with memory OFF.
 They do not write persistent storage. If a later memory-ON node successfully
 saves a turn using those instructions, it stores the current instruction
-representation with that saved turn. In ON → OFF → ON, the intermediate turn
-remains omitted from storage, and its active-history checkpoints/usage anchors
-are not saved as though the omitted messages were present. Persistent identity,
+representation with that saved turn. In ON → OFF → ON, the intermediate turns
+are promoted into storage when the final ON turn succeeds. Persistent identity,
 instruction provenance and provider cache state are separate.
 
 Without a connected session, loading an existing persistent selection retains
@@ -284,11 +285,22 @@ for disconnecting. A temporary input with memory enabled can choose a promotion
 target. Existing saved history is retained first, followed by inherited temporary
 turns and the current turn; turn identifiers, not text, prevent duplicate imports.
 
-In **ON → OFF → ON**, all three turns reach the last provider, but only the
-first and third turns are saved. A later memory toggle never retroactively saves
-an OFF turn made after identity was established. An entirely temporary prefix
-is the explicit exception at its first promotion. A saved assistant answer may
-still refer to information from an omitted temporary turn.
+In **ON → OFF → ON**, all three turns reach the last provider and are saved
+after the final successful turn. While memory is OFF, the saved file is unchanged.
+This also works across repeated runs of one node without a session socket.
+If a saved session is selected when temporary history starts, its saved history
+is loaded read-only first. Connected session inputs override local temporary
+state; disconnecting restores the independent local selection.
+
+Temporary state survives a node/workflow reload on the same running server when
+its hidden owner and selection are preserved, but not a server restart. There
+are no disk recovery drafts. Selecting a different session does not import the
+previous selection's temporary history. The temporary store is bounded to 256
+node owners and 128 MiB of encoded snapshots; resource checks also apply. A full
+store rejects the new temporary result without evicting prior history. Enable
+memory to promote retained history and release that node's temporary snapshot.
+Headless clients must supply a stable 32-hex `session_owner` for implicit
+same-node continuity, or explicitly pass the previous `session` output.
 
 Inherited persistent selectors show the timestamp name and are read-only even
 with memory off. Before execution, graph-derived names are marked pending rather
@@ -335,23 +347,68 @@ Authentication uses a process-local signing key, not a session registry or
 credential-store key. A server restart invalidates exported runtime envelopes:
 re-run the upstream Generate node. Persistent saved sessions remain usable through
 the normal selector after restart. Possession of a valid envelope grants
-continuation of that exact persistent identity, not arbitrary owner access.
+continuation of that exact persistent identity. Saved Generate sessions can
+also be explicitly selected through the global session menu.
 
 Generate deliberately re-executes even with a fixed seed. The supported host
 fingerprinting lifecycle does not provide full graph/linked values, so it cannot
 reliably identify disconnected roots that feed session consumers. Reusing a root's
 cached snapshot risks stale revisions or repeated promotion. This conservative
 policy applies only to Generate, not other nodes or provider prompt/KV caching.
-Each queued run starts a fresh temporary root or loads current selected memory;
-node-output caches do not replay persistence.
+Each queued run continues this node's temporary snapshot, loads current selected
+memory, or starts a new conversation when neither exists. Node-output caches do
+not replay persistence.
 
 Context planning includes inherited history actually sent, including temporary
 history with memory off. Statistics describe only the current node's inference,
 not upstream generation totals. Compatibility checks still govern checkpoints
 and anchors. Metadata derived from omitted temporary turns is not saved as if it
 described the shorter on-disk conversation. Compaction changes the request view,
-not canonical history. Direct file attachments, workflow context, repairs and
-rejected outputs remain request-only under the existing retention policies.
+not canonical history. Workflow context, repairs and rejected outputs remain
+request-only. Direct file text is retained in successful conversation snapshots;
+with memory off it stays temporary and is saved only on later promotion.
+
+### Repeated connected attachments
+
+With **memory ON** and a stable hidden node owner, Generate tracks
+attachments owned by that node in the selected persistent
+conversation. Identical submitted images and optional metadata are not appended
+again. Each image in a batch is checked separately, independently of its current
+batch position or display label; reordering a batch or selecting one image from
+it does not retransmit identical media. The selected direct-file collection is
+checked as one complete extracted reference, including source/coverage text.
+Built-in tensor, file, buffered and composed videos are compared by source
+content and active Video Config settings; matching sources reuse their saved
+sampled frames without decoding again. Changed inputs are attached normally.
+
+Saved attachments receive stable reference labels. A repeated current input
+uses a short reference to its earlier attachment, so reverting to an older image
+does not ambiguously select a more recent image with the same display label.
+This removes duplicate **history entries**, not the historical data required in
+outgoing requests. The provider may still receive the original image, frames,
+metadata or file text as part of each request's retained conversation.
+
+Reuse is scoped to the same node owner and persistent conversation, not another node
+that happens to supply equal media. It also works when that node receives an
+up-to-date persistent session input. Memory-OFF turns do not add reuse records.
+Unknown ownership or unverifiable records fall back to attaching the data.
+API workflows can supply `session_owner` to enable this optimization; workflow
+paths, names and metadata IDs are not ownership keys.
+The persisted index stores digests and positions in retained history, not another
+copy of attachment contents. Normal session/resource limits still apply. Older
+sessions without records remain readable and acquire records on successful new turns.
+Failed requests never commit new attachment records.
+
+A receiving Generate node with **no connected image/video** still receives
+inherited images, frames and image metadata through session history; reconnecting
+the original media is unnecessary. Persisted direct-file text is available the
+same way. This works with receiving memory ON or OFF. Normal history compaction
+can replace older media with summaries, so exact recall is not guaranteed after
+compaction. If the media/files are still connected, reuse checks the final
+request projection and reattaches exact canonical parts when their earlier copy
+has been removed. No metadata or source files are reread for inherited-only media.
+RAG search remains retrieval-based; its completed tool results are ordinary
+history, not an automatically attached full collection.
 
 ### Active provider-cache continuity
 
@@ -429,10 +486,22 @@ fork/branch operation and does not copy the selected transcript. To preserve an
 alternative, keep the source session and start a fresh one; there is no
 automatic transcript branch.
 
-Session IDs combine an owner ID and session ID. Duplicate Generate nodes sharing
-an owner are assigned a new owner to avoid ambiguous ownership. Listing and
-deletion are scoped to the node owner and session kind; a node cannot delete
-another owner's session. Session file operations use an async file lock. After
+Saved Generate sessions are global within the current ComfyUI user storage.
+Every Generate node can browse/select them, see their JSON-plus-media size, or
+explicitly delete one after confirmation. Existing IDs and storage locations
+remain unchanged: `generate/<owner>/<session>.json`. The owner prefix is a
+storage namespace, not a restriction on Generate session visibility. Legacy
+chat/agent session operations remain owner-scoped.
+
+The selected saved ID survives reloads and duplicate workflows. Workflow rename,
+move or deletion never deletes its sessions. Nodes normally start with different
+selections; selecting the same saved ID intentionally shares history. A separate
+hidden `session_owner` isolates temporary state and attachment reuse. Duplicate
+node owners are reassigned without changing the selected saved conversation.
+Automatic retention, disk quotas, pinning and workflow-driven cleanup are not
+implemented; cleanup is explicit. Compaction does not reclaim saved history.
+
+Session file operations use an async file lock. After
 the conversation context exits normally, the updated entry is serialized to a
 temporary file, flushed, fsynced, and atomically replaced. An exception or
 cancellation before normal exit does not perform that commit. A successful turn

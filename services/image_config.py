@@ -7,6 +7,7 @@ import math
 class ImageSettings:
     max_megapixels: float = 0.0
     image_labels: bool = True
+    include_metadata: bool = False
 
     def as_dict(self):
         return asdict(self)
@@ -20,6 +21,10 @@ def resolve_image_config(value=None):
         return DEFAULT_SETTINGS
     if isinstance(value, ImageSettings):
         value = value.as_dict()
+    if isinstance(value, dict):
+        # Existing saved configurations predate the opt-in metadata setting.
+        value = dict(value)
+        value.setdefault("include_metadata", False)
     if not isinstance(value, dict) or set(value) != set(DEFAULT_SETTINGS.as_dict()):
         raise ValueError("Invalid LLM Image Config: unexpected or missing settings. Recreate obsolete configuration nodes.")
     value = dict(value)
@@ -34,4 +39,6 @@ def resolve_image_config(value=None):
     value["max_megapixels"] = float(limit)
     if type(value["image_labels"]) is not bool:
         raise ValueError("Image image_labels must be a boolean.")
+    if type(value["include_metadata"]) is not bool:
+        raise ValueError("Image include_metadata must be a boolean.")
     return ImageSettings(**value)

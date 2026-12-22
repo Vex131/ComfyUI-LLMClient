@@ -2,6 +2,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
@@ -22,10 +23,11 @@ class MemoryVideoReuseTests(unittest.IsolatedAsyncioTestCase):
         self.directory_patch.start()
         self.identifier = memory.new_session()
         self.node_module = self.nodes["generate"]
-        self.node_module._VideoReuse.records.clear()
+        self.node.hidden = SimpleNamespace(unique_id="generate",
+                                          session_owner="f" * 32,
+                                          extra_pnginfo={"workflow": {"id": "video-reuse-test-workflow"}})
 
     async def asyncTearDown(self):
-        self.node_module._VideoReuse.records.clear()
         self.directory_patch.stop()
         self.directory.cleanup()
         await test_video_sessions.VideoSessionQualification.asyncTearDown(self)
@@ -54,25 +56,25 @@ class MemoryVideoReuseTests(unittest.IsolatedAsyncioTestCase):
                     async with memory.conversation("generate", self.identifier) as stored:
                         self.assertEqual(len(image_parts(stored["messages"])), 4)
                     await self.generate(tensor_video(), agent=agent)
-                    self.assertEqual(prepare.call_count, 2)
+                    self.assertEqual(prepare.call_count, 1)
                     last = await self.generate(source, agent=agent, settings=video_settings(sample_fps=1.0))
-                    self.assertEqual(prepare.call_count, 3)
+                    self.assertEqual(prepare.call_count, 2)
                     components = source._VideoFromComponents__components
                     components.images.mul_(0.9)
                     await self.generate(source, agent=agent, settings=video_settings(sample_fps=1.0))
-                    self.assertEqual(prepare.call_count, 4)
+                    self.assertEqual(prepare.call_count, 3)
                     await self.generate(source, agent=agent, identifier=memory.new_session())
-                    self.assertEqual(prepare.call_count, 5)
+                    self.assertEqual(prepare.call_count, 4)
                     self.assertEqual(len(image_parts(self.requests[-1]["messages"])), 4)
                     last = await self.generate(source, agent=agent, settings=video_settings(sample_fps=1.0))
-                    self.assertEqual(prepare.call_count, 5)
+                    self.assertEqual(prepare.call_count, 4)
                     await self.generate(source, agent=agent, session=last[2],
                                         settings=video_settings(sample_fps=1.0))
-                    self.assertEqual(prepare.call_count, 6)
-                    self.assertTrue(image_parts([self.requests[-1]["messages"][-1]]))
+                    self.assertEqual(prepare.call_count, 4)
+                    self.assertFalse(image_parts([self.requests[-1]["messages"][-1]]))
                     await self.node.execute(self.model, prompt="ephemeral", video=source, memory=False,
                                             model_config={"video_config": video_settings()})
-                    self.assertEqual(prepare.call_count, 7)
+                    self.assertEqual(prepare.call_count, 5)
                     self.assertEqual(len(image_parts(self.requests[-1]["messages"])), 4)
 
     async def test_untracked_storage_mutation_is_not_reused(self):
