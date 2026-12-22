@@ -12,8 +12,8 @@ requests to the provider you configure; that provider runs the model.
 
 ## Features
 
-- **Generate text:** use Generate directly, or connect Agent Config to enable its
-  authorized tool loop.
+- **Generate text:** use Generate directly, or connect Agent Config to enable
+  its authorized tool loop and optional local document retrieval (RAG).
 - **Work with media:** submit ordered image batches and supported documents;
   inspect video through bounded sampled frames.
 - **Structure results:** validate JSON output against an optional schema and use
@@ -36,49 +36,65 @@ https://github.com/Vex131/ComfyUI-LLMClient
 ```
 
 Manager repository availability depends on its version and configured security
-policy; do not weaken that policy to install an extension. After installation,
-restart ComfyUI. A node-list refresh is not a substitute for restarting.
+policy; do not weaken that policy to install an extension. Manager installs the
+node's Python dependencies automatically during installation, so no separate
+pip step is needed on that path. After installation, restart ComfyUI. A
+node-list refresh is not a substitute for restarting.
 This repository's next Manager publication is upcoming, not yet published; a
 manual install is available below.
 
 ### Manual install
 
-Clone into the ComfyUI installation's `custom_nodes` directory. Use the same
-Python environment that runs ComfyUI:
+From your ComfyUI folder — open a terminal there, for example File Explorer →
+right-click → **Open in Terminal** — clone into `custom_nodes`:
 
 ```powershell
-cd C:\path\to\ComfyUI\custom_nodes
+cd custom_nodes
 git clone https://github.com/Vex131/ComfyUI-LLMClient.git
-cd .\ComfyUI-LLMClient
-& "C:\path\to\ComfyUI\.venv\Scripts\Activate.ps1"
-python -m pip install -r .\requirements.txt
 ```
 
-Replace the example ComfyUI path and venv location with your installation's
-actual paths. If ComfyUI uses a different environment, activate that environment
-instead. For Windows Portable, from its `ComfyUI\custom_nodes` directory:
+Then install the node's Python dependencies with the interpreter that starts
+ComfyUI — a plain `git clone` does not get them automatically the way a
+Manager install does. From that same `custom_nodes` directory, run the one
+line matching your layout; the common ones need no path editing:
+
+Windows Portable (its embedded folder is spelled `python_embeded`):
 
 ```powershell
-git clone https://github.com/Vex131/ComfyUI-LLMClient.git
 ..\..\python_embeded\python.exe -m pip install -r .\ComfyUI-LLMClient\requirements.txt
 ```
 
-The Portable distribution names its embedded folder `python_embeded`. Restart
+A virtual environment inside the ComfyUI folder (`.venv`):
+
+```powershell
+..\.venv\Scripts\python.exe -m pip install -r .\ComfyUI-LLMClient\requirements.txt
+```
+
+Any other setup: activate the environment that runs ComfyUI (on macOS/Linux
+that is usually `source ../venv/bin/activate` or
+`source ../.venv/bin/activate`) and run:
+
+```sh
+python -m pip install -r ComfyUI-LLMClient/requirements.txt
+```
+
+If your layout differs, the rule stays the same: install into the interpreter
+that actually starts ComfyUI; an unrelated system Python has no effect. Restart
 ComfyUI after installing. The extension requires the ComfyUI V3 node API
 (`comfy_api.latest`).
 
-On a shell-based installation with an existing ComfyUI virtual environment:
+### Updating
 
-```sh
-cd /path/to/ComfyUI/custom_nodes
-git clone https://github.com/Vex131/ComfyUI-LLMClient.git
-cd ComfyUI-LLMClient
-source /path/to/ComfyUI/venv/bin/activate
-python -m pip install -r requirements.txt
+Manager-installed nodes update through Manager's Update flow. For a manual
+install, pull from your ComfyUI folder, then refresh dependencies with the
+same interpreter line from the install section:
+
+```powershell
+git -C custom_nodes/ComfyUI-LLMClient pull
 ```
 
-Use the interpreter/environment that actually starts ComfyUI; installing into an
-unrelated system Python will not make the dependency available to the host.
+Upgrading from the 0.1.0 registry release also requires converting saved
+workflows; see the [migration guide](docs/migrations/migration-guide.md).
 
 ## Quick start
 
@@ -100,8 +116,9 @@ generation finishes; answer and reasoning text are not streamed.
 
 ![Provider connected to Generate and Text Preview, showing a completed cafe-name response in the actual ComfyUI editor](assets/images/quick-start.webp)
 
-Actual ComfyUI execution with a deterministic local fixture provider. This
-demonstrates the interface and wiring, not real-model quality or speed.
+Actual ComfyUI execution against a configured OpenAI-compatible provider;
+the response is real model output. Quality and speed depend on your provider
+and model.
 
 ### Provider compatibility
 
@@ -121,13 +138,14 @@ and [testing guide](docs/development/testing.md).
 
 ## Public nodes
 
-The extension registers fourteen nodes:
+The extension provides fifteen user-facing nodes:
 
 | Node | What it does |
 | --- | --- |
 | **LLM Provider** | Configure an API root, test the connection, select a model, and manage credentials separately. |
 | **LLM Generate** | Send direct or agent-enabled requests; accept prompt, image, file, video, configuration, and session inputs. |
 | **LLM Model Config** | Set model request parameters and connect optional video preparation settings. |
+| **LLM Image Config** | Control explicit image input packaging: pixel-area limits, batch labels, and PNG metadata; connect through Model Config. |
 | **LLM Context Management** | Plan context capacity and optionally compact eligible older history. |
 | **LLM Agent Config** | Choose tool registration/protocol and enable authorized tools; connect optional retrieval settings. |
 | **Load Files** | Select supported server-local files or uploaded documents for Generate. |
@@ -169,6 +187,13 @@ and limitations.
 
 ## Workflow templates
 
+**See agent mode doing real work:** [search installed models and inspect
+their metadata before recommending assets](examples/README.md#product-walkthroughs).
+The walkthrough also demonstrates free-form image requests, structured prompt
+extraction, inherited sessions, ordered image batches, and bounded visual review.
+
+![Completed agent workflow with local-model search, metadata inspection, and an evidence-based answer](assets/images/agent-tools.webp)
+
 These ten templates appear in the workflow browser. The sampled-video template
 uses V2 adaptive sampling by default; additional importable video examples cover
 common sampling and overflow-policy choices in [`examples/video/`](examples/video/README.md).
@@ -181,6 +206,7 @@ common sampling and overflow-policy choices in [`examples/video/`](examples/vide
 | Structured prompts | [04-structured-prompts.json](example_workflows/04-structured-prompts.json) |
 | Multi-stage session | [05-session-chain.json](example_workflows/05-session-chain.json) |
 | Image review and refinement | [06-render-review-refine.json](example_workflows/06-render-review-refine.json) |
+| Free-form image requests with bounded visual-review loop | [Workflow and setup](examples/README.md#product-walkthroughs) |
 | Document analysis | [07-direct-files.json](example_workflows/07-direct-files.json) |
 | Agent tools and workflow inspection | [08-agent-inspection.json](example_workflows/08-agent-inspection.json) |
 | Document RAG | [09-agent-rag.json](example_workflows/09-agent-rag.json) |
@@ -193,6 +219,8 @@ credentials are configured separately.
 ## Guides
 
 - [Documentation index](docs/README.md)
+- [Node reference](docs/nodes.md)
+- [Migration guide](docs/migrations/migration-guide.md)
 - [Agent tools](docs/agent-tools.md)
 - [Context and memory](docs/context-and-memory.md)
 - [Execution status and diagnostics](docs/execution-status.md)
@@ -206,9 +234,11 @@ credentials are configured separately.
 
 ## Compatibility and known boundaries
 
-- Earlier public Chat/Agent workflows need manual replacement with Generate;
-  there is no automatic graph conversion. Old Chat/Agent session files are not
-  automatically imported into Generate. Back up anything needed before migrating.
+- Earlier public Chat/Agent workflows need replacement with Generate; the
+  node performs no automatic graph conversion on load. Use the
+  [migration guide](docs/migrations/migration-guide.md) and its converter script
+  for the 0.1.0 path. Old Chat/Agent session files are not automatically
+  imported into Generate. Back up anything needed before migrating.
 - Video understanding uses sampled image frames, not native video transport or
   audio. Native provider video remains deferred/blocked at investigation.
 - Debug prompt tracing is opt-in and can disclose confidential system
@@ -218,4 +248,4 @@ credentials are configured separately.
   passages. See [Security and privacy](docs/security.md) before using sensitive
   content.
 
-License: [MIT](LICENSE).
+License: [MIT](LICENSE) · [Changelog](CHANGELOG.md)
