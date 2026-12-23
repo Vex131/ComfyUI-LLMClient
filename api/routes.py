@@ -237,3 +237,9 @@ async def secrets_set_search(request: web.Request) -> web.Response:
 
     state = _entry_state(_SEARCH_ID)
     return web.json_response({"search": {"set": state["set"], "preview": state["preview"]}})
+
+
+# Register versioned provider transport without enabling it or loading models.
+from .retrieval import register_routes as _register_retrieval_routes
+
+_register_retrieval_routes(PromptServer.instance.routes, getattr(PromptServer.instance, "app", None))
