@@ -223,9 +223,10 @@ all existing safety/restart gates still apply.
 partial metrics, native control ordering/position, responsive reflow, theme
 colors and measurement provenance, alongside routing, serialization and timer
 cleanup. Run the full frontend suite, not only the renderer tests. The current
-offline suite passed `node --test tests/*.cjs` (119 passed, zero failures)
-and `python -m unittest discover -s tests -q` (962 tests, one opt-in skip) on
-the development host. `tests/test_live_prompt_measurements.py` exercises the real
+offline suite passed on the development host (2026-12-23): `node --test
+tests/*.cjs` (152 passed, zero failures) and `python -m unittest discover -s
+tests -q` (1155 tests, one opt-in skip).
+`tests/test_live_prompt_measurements.py` exercises the real
 RunStats/Reporter bridge with request-scoped clocks, normalized cache accounting,
 delayed usage and unchanged final statistics. `tests/test_media_stats.py` and
 the image/video suites cover current media summaries and inherited-media exclusion.

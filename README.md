@@ -7,23 +7,21 @@ compose prompts, media, retrieval, tools, and downstream processing as workflows
 
 ![ComfyUI-LLMClient workflow connections](assets/branding/banner.svg)
 
-ComfyUI-LLMClient is an API integration, not an inference engine. It sends
-requests to the provider you configure; that provider runs the model.
+Model inference runs on your configured provider.
 
 ## Features
 
-- **Generate text:** use Generate directly, or connect Agent Config to enable
-  its authorized tool loop and optional local document retrieval (RAG).
+- **Generate text:** use Generate directly, or connect Agent Config for
+  tool calling and local document retrieval (RAG).
 - **Work with media:** submit ordered image batches and supported documents;
   inspect video through bounded sampled frames.
 - **Structure results:** validate JSON output against an optional schema and use
   bounded repair requests for invalid results.
 - **Build multi-step workflows:** connect sessions, extract typed values, and
   pass generated text to other ComfyUI nodes.
-- **Manage context:** optionally compact eligible older conversation history;
-  provider cache continuity is automatic and best-effort, not universal KV reuse.
-- **Monitor execution:** view runtime status and final output. Generated answer
-  text is final-only, not streamed.
+- **Manage context:** configure context capacity, optionally compact older
+  conversation history, and maintain provider cache continuity where supported.
+- **Monitor execution:** view runtime status and final output.
 
 ## Installation
 
@@ -35,63 +33,52 @@ Search for **ComfyUI-LLMClient** in ComfyUI Manager or enter:
 https://github.com/Vex131/ComfyUI-LLMClient
 ```
 
-Manager repository availability depends on its version and configured security
-policy; do not weaken that policy to install an extension. Manager installs the
-node's Python dependencies automatically during installation, so no separate
-pip step is needed on that path. After installation, restart ComfyUI. A
-node-list refresh is not a substitute for restarting.
-This repository's next Manager publication is upcoming, not yet published; a
-manual install is available below.
+Manager installs dependencies automatically. Restart ComfyUI after installation.
+If the repository is unavailable under your Manager configuration, use the manual
+installation below.
 
 ### Manual install
 
-From your ComfyUI folder — open a terminal there, for example File Explorer →
-right-click → **Open in Terminal** — clone into `custom_nodes`:
+From your ComfyUI folder:
 
 ```powershell
 cd custom_nodes
 git clone https://github.com/Vex131/ComfyUI-LLMClient.git
 ```
 
-Then install the node's Python dependencies with the interpreter that starts
-ComfyUI — a plain `git clone` does not get them automatically the way a
-Manager install does. From that same `custom_nodes` directory, run the one
-line matching your layout; the common ones need no path editing:
+Install dependencies using ComfyUI's Python environment. From `custom_nodes`,
+choose the command for your layout:
 
-Windows Portable (its embedded folder is spelled `python_embeded`):
+**Windows Portable**
 
 ```powershell
 ..\..\python_embeded\python.exe -m pip install -r .\ComfyUI-LLMClient\requirements.txt
 ```
 
-A virtual environment inside the ComfyUI folder (`.venv`):
+**Windows virtual environment** (`ComfyUI/.venv`)
 
 ```powershell
 ..\.venv\Scripts\python.exe -m pip install -r .\ComfyUI-LLMClient\requirements.txt
 ```
 
-Any other setup: activate the environment that runs ComfyUI (on macOS/Linux
-that is usually `source ../venv/bin/activate` or
-`source ../.venv/bin/activate`) and run:
+**Other environments:** activate ComfyUI's environment, then run:
 
 ```sh
 python -m pip install -r ComfyUI-LLMClient/requirements.txt
 ```
 
-If your layout differs, the rule stays the same: install into the interpreter
-that actually starts ComfyUI; an unrelated system Python has no effect. Restart
-ComfyUI after installing. The extension requires the ComfyUI V3 node API
+Restart ComfyUI after installation. Requires the ComfyUI V3 node API
 (`comfy_api.latest`).
 
 ### Updating
 
-Manager-installed nodes update through Manager's Update flow. For a manual
-install, pull from your ComfyUI folder, then refresh dependencies with the
-same interpreter line from the install section:
+Update through Manager, or pull a manual installation from your ComfyUI folder:
 
 ```powershell
 git -C custom_nodes/ComfyUI-LLMClient pull
 ```
+
+For manual installations, rerun the dependency command above and restart ComfyUI.
 
 Upgrading from the 0.1.0 registry release also requires converting saved
 workflows; see the [migration guide](docs/migrations/migration-guide.md).
@@ -106,35 +93,24 @@ workflows; see the [migration guide](docs/migrations/migration-guide.md).
 3. Enter a prompt, connect Generate's `output` to **LLM Text Preview** (or
    another STRING input), and queue the workflow.
 
-The connection is made by the ComfyUI server, not the browser. A loopback URL
-such as `localhost` therefore refers to the machine running ComfyUI; use an
-address reachable from that machine for a separate provider host.
+Provider addresses are resolved from the ComfyUI server; `localhost` refers to
+that machine.
 
-Try [01-basic.json](example_workflows/01-basic.json) in ComfyUI's workflow
-browser. Workflow files contain no provider credentials. Output appears when
-generation finishes; answer and reasoning text are not streamed.
+Load [01-basic.json](example_workflows/01-basic.json) from ComfyUI's workflow
+browser for a ready-made example. Answer and reasoning text appear when
+generation finishes; they are not streamed.
 
 ![Provider connected to Generate and Text Preview, showing a completed cafe-name response in the actual ComfyUI editor](assets/images/quick-start.webp)
 
-Actual ComfyUI execution against a configured OpenAI-compatible provider;
-the response is real model output. Quality and speed depend on your provider
-and model.
-
 ### Provider compatibility
 
-The client recognizes generic OpenAI-compatible APIs and provider-specific
-profiles for Strata, llama.cpp, and vLLM. These profiles accommodate differences
-such as endpoint/model discovery, vision, tool calling, JSON formatting, usage,
-and resource controls. Recognition is not a certification that every server
-version, endpoint, model, or optional capability works identically. Test the
-specific server/model combination you use; unsupported optional capabilities
-may be unavailable or use a compatible fallback. Model listing, image input,
-tool calls, and JSON formatting are each provider/model-dependent; successful
-connection testing does not guarantee every one of those features. Generic
-OpenAI compatibility does not imply native video transport, exact token counts,
-or physical KV-cache reuse. See the [provider
-qualification notes](docs/development/architecture.md#provider-capability-and-qualification-status)
-and [testing guide](docs/development/testing.md).
+Supports OpenAI-compatible APIs, with provider-specific profiles for Strata,
+llama.cpp, and vLLM. Model discovery, vision, tool calling, structured output,
+usage reporting, and resource controls depend on the server and model.
+Connection testing checks connectivity, not every optional capability.
+
+See the [provider qualification notes](docs/development/architecture.md#provider-capability-and-qualification-status)
+for tested combinations and capability limits.
 
 ## Public nodes
 
@@ -161,36 +137,27 @@ The extension provides fifteen user-facing nodes:
 See the [node reference](docs/nodes.md) for sockets, defaults, current settings,
 and limitations.
 
-## Choosing workflow behavior
+## Workflow configuration
 
-- **Direct or agent-enabled generation:** with no Agent Config, Generate sends
-  direct requests without a tool loop. Connecting Agent Config enables the
-  selected tools and their current execution-time permissions. A prompt alone
-  cannot grant a tool permission. See [Agent tools](docs/agent-tools.md).
-- **Files or retrieval:** connected files are sent as complete readable
-  references unless a valid RAG config is connected through Agent Config.
-  Embeddings run locally; retrieved passages are still sent to the configured
-  generation provider. See [Files and RAG](docs/files-and-rag.md).
-- **JSON output:** select JSON mode to parse and validate one JSON value. A
-  nonempty schema is required for schema validation; an empty schema uses strict
-  JSON parsing only. Repair requests default to one, with a supported range of
-  zero to three. Validation and native-format details are in
-  [Structured output](docs/structured-output.md).
-- **Images and video:** image batches are sent in order for joint analysis.
-  Video inputs are sampled into selected visual frames; the original video and
-  audio are not sent. See [Multiple images](docs/multiple-images.md) and
+- **Agent tools:** connect Agent Config to enable a tool loop with explicitly
+  configured permissions. See [Agent tools](docs/agent-tools.md).
+- **Files and retrieval:** send complete readable files, or connect RAG Config
+  through Agent Config for local embedding-based retrieval. Retrieved passages
+  are sent to the generation provider. See [Files and RAG](docs/files-and-rag.md).
+- **JSON output:** parse JSON, validate against an optional schema, and configure
+  repair attempts. See [Structured output](docs/structured-output.md).
+- **Images and video:** submit ordered image batches or sampled video frames.
+  See [Multiple images](docs/multiple-images.md) and
   [Sampled-frame video](docs/video-support.md).
-- **Sessions and context:** memory controls persistence, not whether connected
-  nodes inherit conversation history. Capacity estimates are planning aids, not
-  universal tokenizer results; compaction is optional. See
+- **Sessions and context:** chain conversation history, configure persistence,
+  and optionally compact older messages. See
   [Context and memory](docs/context-and-memory.md).
 
 ## Workflow templates
 
-**See agent mode doing real work:** [search installed models and inspect
-their metadata before recommending assets](examples/README.md#product-walkthroughs).
-The walkthrough also demonstrates free-form image requests, structured prompt
-extraction, inherited sessions, ordered image batches, and bounded visual review.
+The [product walkthroughs](examples/README.md#product-walkthroughs) demonstrate
+model search and metadata inspection, free-form image requests, structured prompt
+extraction, session chains, ordered image batches, and visual review.
 
 ![Completed agent workflow with local-model search, metadata inspection, and an evidence-based answer](assets/images/agent-tools.webp)
 
@@ -212,9 +179,9 @@ common sampling and overflow-policy choices in [`examples/video/`](examples/vide
 | Document RAG | [09-agent-rag.json](example_workflows/09-agent-rag.json) |
 | Sampled-frame video analysis | [10-sampled-video.json](example_workflows/10-sampled-video.json) |
 
-Examples may require a compatible provider/model, uploaded files, local embedding
-models, or other installed ComfyUI models. Review each workflow before running;
-credentials are configured separately.
+Template requirements vary: provider capabilities, input files, local embedding
+models, and installed ComfyUI models. Credentials are configured separately and
+are not included in workflow files.
 
 ## Guides
 
@@ -232,20 +199,19 @@ credentials are configured separately.
 - [Development and testing](docs/development/architecture.md)
 - [Contributing](CONTRIBUTING.md)
 
-## Compatibility and known boundaries
+## Limitations and privacy
 
-- Earlier public Chat/Agent workflows need replacement with Generate; the
-  node performs no automatic graph conversion on load. Use the
-  [migration guide](docs/migrations/migration-guide.md) and its converter script
-  for the 0.1.0 path. Old Chat/Agent session files are not automatically
-  imported into Generate. Back up anything needed before migrating.
+- Legacy Chat/Agent workflows and session files are not automatically converted
+  to Generate. The [migration guide](docs/migrations/migration-guide.md) includes
+  a workflow converter for the 0.1.0 release.
 - Video understanding uses sampled image frames, not native video transport or
   audio. Native provider video remains deferred/blocked at investigation.
+- Context capacity estimates are planning aids, not exact tokenizer results.
+  Provider cache continuity is best-effort, not universal KV reuse.
 - Debug prompt tracing is opt-in and can disclose confidential system
   instructions in local logs. Saved conversation sessions are unencrypted under
   `ComfyUI/user/llmclient/sessions`.
-- Provider requests may include prompts, selected media, files, and retrieved
-  passages. See [Security and privacy](docs/security.md) before using sensitive
-  content.
+- Prompts, selected media, files, and retrieved passages are sent to the configured
+  provider. See [Security and privacy](docs/security.md) for data handling details.
 
 License: [MIT](LICENSE) · [Changelog](CHANGELOG.md)
