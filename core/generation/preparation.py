@@ -476,6 +476,13 @@ async def confirm_video_reuse(reuse, source, sampling):
 def _fingerprint_files(memory_enabled, seed, files, agent_config):
     fingerprint = memory.fingerprint(memory_enabled, seed)
     if files is None:
+        config = (agent_config or {}).get("rag_config") if isinstance(agent_config, dict) else None
+        if isinstance(config, dict) and config.get("persistence"):
+            try:
+                from ...services.retrieval.native import fingerprint as retrieval_fingerprint
+                return fingerprint, retrieval_fingerprint(config)
+            except (OSError, ValueError, KeyError):
+                return float("nan")
         return fingerprint
     if not isinstance(files, dict):
         return float("nan")
@@ -489,11 +496,23 @@ def _fingerprint_files(memory_enabled, seed, files, agent_config):
         return fingerprint, file_fingerprint
     if not isinstance(rag_config, dict) or not isinstance(rag_config.get("embedding_model_path"), str):
         return float("nan")
+    if any(key in rag_config for key in ("retrieval", "persistence", "chunk_size")):
+        try:
+            from ...services.retrieval.native import fingerprint as retrieval_fingerprint
+            return fingerprint, file_fingerprint, retrieval_fingerprint(rag_config)
+        except (OSError, ValueError, KeyError):
+            return float("nan")
     model_fingerprint = documents.model_fingerprint(rag_config["embedding_model_path"])
     if isinstance(model_fingerprint, float):
         return float("nan")
-    return (fingerprint, file_fingerprint, model_fingerprint,
-            rag_config.get("device"), rag_config.get("top_k"))
+    # Retrieval settings affect source selection even when the source files and
+    # embedding weights are unchanged. Keep this separate from session ownership.
+    import json
+    try:
+        retrieval_settings = json.dumps(rag_config, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError):
+        return float("nan")
+    return (fingerprint, file_fingerprint, model_fingerprint, retrieval_settings)
 
 
 async def fingerprint_files(memory_enabled, seed, files, agent_config):

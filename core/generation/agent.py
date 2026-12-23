@@ -69,12 +69,25 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     index = None
     top_k = None
     reference = None
-    if documents is not None:
+    rag_config = cfg.get("rag_config")
+    retained_collection = (isinstance(rag_config, dict) and
+                           isinstance(rag_config.get("persistence"), dict) and
+                           rag_config["persistence"].get("persistence") == "collection")
+    media_sources = isinstance(rag_config, dict) and rag_config.get("media_sources") is not None
+    if documents is not None or retained_collection or media_sources:
         execution_events.stage("documents")
-        rag_config = cfg.get("rag_config")
-        path = rag.descriptor_path(documents)
+        path = rag.descriptor_path(documents) if documents is not None else None
         if rag_config is None:
             reference = await preparation.full_document_reference(documents)
+        elif any(key in rag_config for key in ("retrieval", "persistence", "chunk_size")):
+            from ...services.retrieval.native import load_native_index, normalize_config
+            normalized = normalize_config(rag_config)
+            if media_sources:
+                from ...services.retrieval.native_media import load_native_media_index
+                index = await rag.run_cpu_task(load_native_media_index, path, normalized)
+            else:
+                index = await rag.run_cpu_task(load_native_index, path, normalized)
+            top_k = normalized["top_k"]
         else:
             if (not isinstance(rag_config, dict) or
                     not isinstance(rag_config.get("embedding_model_path"), str) or
@@ -100,6 +113,11 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
         document_top_k=top_k, allow_local_web=cfg.get("allow_local_web") is True,
         webfetch=webfetch, websearch=websearch,
         interruption_exceptions=(interrupt_type,) if isinstance(interrupt_type, type) else ()))
+    retrieval_handoff = None
+    if callable(getattr(type(index), "resolve_media_evidence", None)):
+        from .. import retrieval_dispatch
+        retrieval_handoff = retrieval_dispatch.RetrievalDispatch(
+            registry.dispatch, index, model, vision, prepared_run, attachment_reuse)
     allowed = registry.available_names()
     names = tool_registration.names(registration, registry)
     schemas = registry.schemas(names)
@@ -269,6 +287,21 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
 
         async def prepare_messages(full_messages, tools):
             nonlocal react_preflight_done
+            evidence_message = await retrieval_handoff.attach(messages) if retrieval_handoff else None
+            if evidence_message is not None:
+                closing = (full_messages is not messages and messages and full_messages
+                           and full_messages[-1] is messages[-1]
+                           and len(full_messages) - 1 in getattr(full_messages, "non_turn_indices", ()))
+                if closing:
+                    messages.insert(len(messages) - 1, evidence_message)
+                    index = len(full_messages) - 1
+                    full_messages.insert(index, evidence_message)
+                    full_messages.non_turn_indices = frozenset(
+                        n + 1 if n >= index else n for n in full_messages.non_turn_indices)
+                else:
+                    messages.append(evidence_message)
+                if not closing and full_messages is not messages:
+                    full_messages.append(evidence_message)
             if not tools and not react_preflight_done:
                 preflight_react()
                 react_preflight_done = True
@@ -347,7 +380,7 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             session, base_url, api_key, model_id, messages,
             sampling=sampling,
             seed=seed,
-            dispatcher=registry.dispatch,
+            dispatcher=retrieval_handoff or registry.dispatch,
             registered_tools=schemas,
             max_iterations=cfg["max_iterations"],
             tool_mode=cfg["tool_mode"],

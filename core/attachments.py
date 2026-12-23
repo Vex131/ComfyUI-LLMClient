@@ -165,10 +165,11 @@ class AttachmentMemory:
             parts = group["parts"]
             if any(_position(_parts(message), parts) is not None for message in projected):
                 continue
-            matches = [message for message in projected if message == current]
+            target = group.get("current", current)
+            matches = [message for message in projected if message == target]
             if not matches:
                 raise ValueError("Cannot preserve connected attachments in the projected current turn.")
-            content = current["content"]
+            content = target["content"]
             content = content if isinstance(content, list) else [{"type": "text", "text": content}]
             presentation = group.get("presentation", parts)
             note = self._note(group["reference"], group.get("label"))
@@ -176,12 +177,12 @@ class AttachmentMemory:
             if position is None:
                 raise ValueError("Cannot resolve the connected attachment's current input position.")
             position += len(note)
-            current["content"] = list(content[:position]) + presentation + list(content[position:])
+            target["content"] = list(content[:position]) + presentation + list(content[position:])
             group["parts"] = presentation
             group["digest"] = memory.entry_digest(presentation)
             # Repeated prompts/reuse notes can equal older turns. Only the
             # latest matching projected turn is the current request.
-            matches[-1]["content"] = current["content"]
+            matches[-1]["content"] = target["content"]
         return projected
 
     def commit(self, stored, messages, turn_start, *, video_source=None):

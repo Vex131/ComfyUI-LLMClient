@@ -2,6 +2,7 @@
 import hashlib
 import gc
 import asyncio
+import contextvars
 import concurrent.futures
 import io
 import logging
@@ -27,10 +28,23 @@ PRESET_MODELS = {
     "Medium | MPNet-base-v2 | 109M params | ~438 MB": "sentence-transformers/all-mpnet-base-v2",
     "Multilingual | MiniLM-L12-v2 | 118M params | ~485 MB": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
 }
+if __package__:
+    from .retrieval.models import MODEL_PROFILES
+else:
+    # The executor's import-identity regression loads this facade by file path.
+    # Resolve its registry canonically rather than creating a second registry.
+    from services.retrieval.models import MODEL_PROFILES
+
+for _profile in MODEL_PROFILES.values():
+    if _profile.kind == "embedding" and _profile.id not in PRESET_MODELS.values():
+        PRESET_MODELS["{} | {} params | {}".format(
+            _profile.display_name, _profile.parameters, _profile.approximate_size)] = _profile.id
 DIRECT_MODEL = "Local path / local model"
 _index_cache = OrderedDict()
 _index_lock = threading.Lock()
-MAX_CACHED_INDEXES = 2
+MAX_CACHED_INDEXES = 128
+MAX_INDEX_CACHE_BYTES = 256 * 1024 * 1024
+_index_cache_statistics = {"hits": 0, "misses": 0, "evictions": 0}
 EXTRACTION_POLICY_VERSION = 4
 DOWNLOADED_SUFFIX = " | Downloaded"
 
@@ -47,9 +61,23 @@ async def run_cpu_task(function, *args):
     """Run bounded CPU embedding work on one reusable worker across event loops."""
     with _cpu_state.lock:
         if not hasattr(_cpu_state, "executor"):
+            try:
+                from .retrieval.settings import load_settings
+            except ImportError:
+                # This module also supports the repository's file-only test
+                # loader; production imports always have the service package.
+                configured = {"cpu_workers": 1, "cpu_admission": 16}
+            else:
+                configured = load_settings()["runtime"]
+            workers = int(os.environ.get("COMFYUI_LLMCLIENT_RETRIEVAL_CPU_WORKERS",
+                                         str(configured["cpu_workers"])))
+            admitted = int(os.environ.get("COMFYUI_LLMCLIENT_RETRIEVAL_CPU_ADMISSION",
+                                          str(configured["cpu_admission"])))
+            if not 1 <= workers <= 8 or not workers <= admitted <= 256:
+                raise ValueError("Invalid retrieval CPU worker/admission limits.")
             _cpu_state.executor = concurrent.futures.ThreadPoolExecutor(
-                max_workers=1, thread_name_prefix="llm-document-cpu")
-            _cpu_state.slots = threading.BoundedSemaphore(16)
+                max_workers=workers, thread_name_prefix="llm-document-cpu")
+            _cpu_state.slots = threading.BoundedSemaphore(admitted)
         executor, slots = _cpu_state.executor, _cpu_state.slots
     if not slots.acquire(blocking=False):
         raise RuntimeError("Too many queued CPU document embedding operations.")
@@ -58,9 +86,11 @@ async def run_cpu_task(function, *args):
     bridge = loop.create_future()
     loop_ref, bridge_ref = weakref.ref(loop), weakref.ref(bridge)
 
+    context = contextvars.copy_context()
+
     def invoke():
         if not cancelled.is_set():
-            return function(*args)
+            return context.run(function, *args)
 
     def completed(source):
         slots.release()
@@ -116,13 +146,18 @@ def model_options():
         if directory.is_dir():
             for path in sorted(directory.iterdir()):
                 if (path.is_dir() and (path / "config.json").is_file()
+                        and not path.name.endswith(".partial")
                         and not (directory == root and path.name in preset_names)):
                     installed.append("Installed: {}/{}".format(directory.name, path.name))
     presets = []
     for label, repo in PRESET_MODELS.items():
         model = root / repo.split("/")[-1]
-        complete = all((model / name).is_file() for name in ("config.json", "modules.json",
-                                                              "model.safetensors", "tokenizer_config.json"))
+        if repo.startswith("sentence-transformers/"):
+            complete = all((model / name).is_file() for name in ("config.json", "modules.json",
+                                                                  "model.safetensors", "tokenizer_config.json"))
+        else:
+            from .retrieval.models import installation_status
+            complete = installation_status(model)
         presets.append(label + (DOWNLOADED_SUFFIX if complete else ""))
     return [DIRECT_MODEL] + presets + installed
 
@@ -222,9 +257,22 @@ def model_fingerprint(model_path):
     if not model.is_dir():
         return float("nan")
     try:
-        files = tuple((str(p.relative_to(model)), p.stat().st_size, p.stat().st_mtime_ns)
-                      for p in sorted(model.rglob("*")) if p.is_file())
-        return (str(model), files)
+        files = []
+        for path in sorted(model.rglob("*")):
+            if not path.is_file():
+                continue
+            before = path.stat()
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(block)
+            after = path.stat()
+            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                    after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                return float("nan")
+            files.append((str(path.relative_to(model)), after.st_size,
+                          after.st_mtime_ns, digest.hexdigest()))
+        return (str(model), tuple(files))
     except OSError:
         return float("nan")
 
@@ -246,15 +294,35 @@ def load_index(document_path, model_path, device="GPU"):
     key = (key, device)
     with _index_lock:
         if key in _index_cache:
+            _index_cache_statistics["hits"] += 1
             _index_cache.move_to_end(key)
             return _index_cache[key]
+        _index_cache_statistics["misses"] += 1
         index = DocumentIndex(resolve_document_path(document_path), model_path, device=device)
         if (index_fingerprint(document_path, model_path), device) != key:
             raise ValueError("Documents or embedding model changed during indexing. Run again.")
+        if _index_size(index) > MAX_INDEX_CACHE_BYTES:
+            return index
         _index_cache[key] = index
-        while len(_index_cache) > MAX_CACHED_INDEXES:
+        while (len(_index_cache) > MAX_CACHED_INDEXES or
+               sum(_index_size(value) for value in _index_cache.values()) > MAX_INDEX_CACHE_BYTES):
             _index_cache.popitem(last=False)
+            _index_cache_statistics["evictions"] += 1
         return index
+
+
+def _index_size(index):
+    vectors = getattr(index, "vectors", None)
+    return (int(getattr(vectors, "nbytes", 0)) +
+            sum(sum(len(str(part).encode("utf-8")) for part in chunk) + 256
+                for chunk in getattr(index, "chunks", ())) + 512)
+
+
+def index_cache_status():
+    with _index_lock:
+        return dict(_index_cache_statistics, entries=len(_index_cache),
+                    estimated_bytes=sum(_index_size(value) for value in _index_cache.values()),
+                    max_bytes=MAX_INDEX_CACHE_BYTES, max_entries=MAX_CACHED_INDEXES)
 
 
 class DocumentFiles(list):
@@ -603,6 +671,32 @@ class DocumentIndex:
         self.chunks = []
         documents = extract_documents(path)
         self.coverage_notice = documents.coverage_notice()
+        self.model_path = model_path
+        self.device = device
+        self.model = model
+        if model is None:
+            if not Path(model_path).expanduser().is_dir():
+                raise ValueError("Embedding model directory not found. In LLM RAG Config, "
+                                 "download the selected model or choose a valid local directory.")
+            from .retrieval.native import embedding_engine
+            from .retrieval.chunking import chunk_document
+            engine = embedding_engine()
+            model_id = engine.register_local(model_path)
+            import numpy as np
+            with engine.session(model_id, device=device, purpose="document") as session:
+                for source, pages in documents:
+                    for number, (location, text) in enumerate(pages, 1):
+                        for chunk in chunk_document([{"page": number, "text": text}], session.count,
+                                                    session.max_tokens):
+                            self.chunks.append((source, location, chunk["text"]))
+                            if len(self.chunks) > MAX_CHUNKS:
+                                raise ValueError("Document collection exceeds the {} chunk limit.".format(MAX_CHUNKS))
+                vectors = []
+                for start in range(0, len(self.chunks), 128):
+                    result = session.embed(model_id, [c[2] for c in self.chunks[start:start + 128]])
+                    vectors.extend(item["embedding"] for item in result["data"])
+                self.vectors = np.asarray(vectors, dtype=np.float32)
+            return
         for source, pages in documents:
             for location, text in pages:
                 for chunk in _chunks(text):
@@ -611,35 +705,18 @@ class DocumentIndex:
                         raise ValueError("Document collection exceeds the {} chunk limit.".format(MAX_CHUNKS))
         if not self.chunks:
             raise ValueError("No extractable text found. Scanned PDFs require OCR before indexing.")
-        self.model_path = model_path
-        self.device = device
-        self.model = model
-        if model is None:
-            if not Path(model_path).expanduser().is_dir():
-                raise ValueError("Embedding model directory not found: {}. In LLM RAG Config, "
-                                 "download the selected model or choose a valid local model directory."
-                                 .format(model_path))
         import numpy as np
         self.vectors = np.asarray(self._encode([c[2] for c in self.chunks]))
 
-    def _encode(self, texts):
+    def _encode(self, texts, purpose="document"):
         if self.model is not None:
             return self.model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
-        from sentence_transformers import SentenceTransformer
-        import comfy.model_management as model_management
-        device = "cpu" if self.device == "CPU" else model_management.get_torch_device()
-        if self.device == "GPU" and getattr(device, "type", str(device).split(":")[0]) == "cpu":
-            raise RuntimeError("No GPU is available for embeddings. Select CPU in LLM RAG Config.")
-        model = None
-        try:
-            model = SentenceTransformer(str(Path(self.model_path).expanduser()), device=str(device),
-                                        local_files_only=True, trust_remote_code=False)
-            return model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
-        finally:
-            del model
-            gc.collect()
-            if self.device == "GPU":
-                model_management.soft_empty_cache()
+        from .retrieval.native import embedding_engine
+        engine = embedding_engine()
+        model = engine.register_local(self.model_path)
+        result = engine.embed(model, texts, purpose=purpose,
+                              device=self.device)
+        return [item["embedding"] for item in result["data"]]
 
     async def search_async(self, query, top_k=5):
         return await run_cpu_task(self.search, query, top_k)
@@ -648,7 +725,7 @@ class DocumentIndex:
         if not isinstance(query, str) or not query.strip():
             return "Provide a non-empty search query."
         import numpy as np
-        vector = np.asarray(self._encode([query])[0])
+        vector = np.asarray(self._encode([query], purpose="query")[0])
         scored = []
         for index, score in enumerate(self.vectors @ vector):
             if np.isfinite(score):

@@ -7,7 +7,7 @@ from .context import LLMContextManagement
 from .extract import LLMPatternExtract, LLMTypedPatternExtract, LLMExtractOutput
 from .free_models import ComfyFreeModels
 from .provider import LLMProvider
-from .rag import LoadDocuments, LLMRagConfig
+from .rag import LoadDocuments, LLMRagConfig, LLMMediaSources
 from .unload import LLMUnload
 from .text_preview import LLMTextPreview
 from .debug_config import LLMDebugConfig
@@ -32,6 +32,7 @@ NODE_CLASSES = (
     LLMVideoConfig,
     LLMImageConfig,
     LLMExtractOutput,
+    LLMMediaSources,
 )
 
 
