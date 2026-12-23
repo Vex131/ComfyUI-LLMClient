@@ -24,8 +24,47 @@ node_modules/
 # Repo packing (auto-added by generate-repo-zip.bat)
 generate-repo-zip.bat
 ComfyUI-LLMClient.zip
-# Maintained, sanitized review evidence is intentionally trackable.
-!docs/run-artifacts/
-!docs/run-artifacts/**
+# Maintained review evidence stays local and is never committed or archived.
+docs/run-artifacts/
 # Knowledge graph output (graphify)
 graphify-out/
+# Python environments and local configuration
+.venv/
+venv/
+.env
+.env.*
+*.local
+# Python build output
+build/
+dist/
+*.egg-info/
+.eggs/
+# Tool caches
+.ruff_cache/
+.mypy_cache/
+.pyright/
+.tox/
+.nox/
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+# Local runtime data, indexes, models and archives
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+*.onnx
+*.zip
+# Local agent/tool configuration
+.claude/
+.cursor/
+.codex/
+.opencode/

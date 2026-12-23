@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+Security maintenance release.
+
+- Raised the pypdf requirement to `>=7.2,<8`. Versions below 7.2.0 could
+  exhaust memory when loading CMap entries from a crafted PDF; the upstream
+  fix rejects oversized entries before splitting the input. Document
+  ingestion is otherwise unchanged.
+- Upgrading the node does not upgrade an already-installed pypdf. If your
+  ComfyUI Python environment has pypdf below 7.2, run
+  `python -m pip install -U "pypdf>=7.2,<8"` with that environment's Python.
+
 ## 1.0.0
 
 First stable release. Summarizes changes since the 0.1.0 registry release
