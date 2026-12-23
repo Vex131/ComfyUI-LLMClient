@@ -1,0 +1,56 @@
+### Configure BASE_URL and TOKEN in your HTTP client's private environment.
+### Do not save real credentials in this file.
+### For explicitly configured anonymous/proxy mode, omit Authorization lines.
+### Proxy mode requires an authenticated proxy and no direct listener access;
+### callers share one namespace, not identities supplied in headers.
+@base = http://127.0.0.1:8188/llmclient/v1
+
+### Standalone raw embeddings: no collection or workflow is created.
+POST {{base}}/embeddings
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"model":"qwen3-embedding-0.6b","input":["The physician entered the hospital.","A lantern glowed beside the reef."],"encoding_format":"float"}
+
+### Independent reranking preserves these original candidate indices.
+POST {{base}}/rerank
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"model":"bge-reranker-v2-m3","query":"medical treatment","documents":["A doctor treated a patient.","A lantern beside a reef."],"top_n":2}
+
+### Explicit retained collection; use its returned ID in subsequent requests.
+POST {{base}}/collections
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"name":"public-reference-example"}
+
+### Bounded text ingestion.
+POST {{base}}/collections/{{COLLECTION_ID}}/documents
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"source":"reference-notes.txt","text":"A physician treated the patient in a hospital."}
+
+### Submit or resume a compatible persistent index; inspect the returned job ID.
+POST {{base}}/collections/{{COLLECTION_ID}}/index
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"model":"qwen3-embedding-0.6b"}
+
+### Wait until the job completes before retrieval.
+GET {{base}}/jobs/{{JOB_ID}}
+Authorization: Bearer {{TOKEN}}
+
+### Hybrid retrieval from original source text.
+POST {{base}}/collections/{{COLLECTION_ID}}/search
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"model":"qwen3-embedding-0.6b","query":"medical care","mode":"hybrid","limit":5}
+
+### Deliberate cleanup of the retained example only.
+DELETE {{base}}/collections/{{COLLECTION_ID}}
+Authorization: Bearer {{TOKEN}}

@@ -1,0 +1,10 @@
+{
+  "prompt": {
+  "1": {"class_type": "LLMMediaSources", "inputs": {"source_path": "input:retrieval-example-media", "annotation": "Human-provided example annotation."}},
+  "2": {"class_type": "LLMRagConfig", "inputs": {"embedding_model": {"embedding_model": "Local path / local model", "embedding_model_path": "PATH_TO_INSTALLED_TEXT_EMBEDDING"}, "top_k": 5, "device": "CPU", "retrieval": {"retrieval": "hybrid"}, "persistence": {"persistence": "ephemeral"}, "media_sources": ["1", 0], "visual_model": "openai/clip-vit-base-patch32", "audio_model": "laion/clap-htsat-unfused", "media_limit": 4}},
+  "3": {"class_type": "LLMAgentConfig", "inputs": {"rag_config": ["2", 0], "assets_tool": false, "web_tool": false, "tool_mode": "auto", "max_iterations": 18}},
+  "4": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "SELECT_GENERATION_MODEL"}},
+  "5": {"class_type": "LLMGenerate", "inputs": {"model": ["4", 0], "agent_config": ["3", 0], "system_prompt": "", "prompt": "Search the configured media for evidence of a red object. Distinguish sampled frames, original media and human annotations.", "reasoning_effort": "default", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+  "6": {"class_type": "LLMTextPreview", "inputs": {"text": ["5", 0]}}
+  }
+}

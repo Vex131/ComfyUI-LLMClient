@@ -1,6 +1,6 @@
 # Node reference
 
-The registry in `nodes/registry.py` exposes fifteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
+The registry in `nodes/registry.py` exposes sixteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
 
 Each public node has a Markdown page in ComfyUI's native **Node Help** panel.
 Parameter and output hover tooltips provide shorter explanations. Help does not
@@ -226,6 +226,42 @@ ID: `LLMAgentConfig`; output `agent_config` (`LLM_AGENT_CONFIG`). It contains on
 
 ID: `LLMRagConfig`; output `rag_config` (`LLM_RAG_CONFIG`). Inputs: local `embedding_model`, `top_k` (5, range 1–20), `device` (`GPU` default or `CPU`). Connect to Agent Config. Presets are under `ComfyUI/models/llm_embeddings`.
 
+Additional controls append after the original inputs:
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `retrieval` | `semantic` | `lexical`, `semantic`, `hybrid`, `hybrid_rerank`; only reranking shows `reranking_model`. |
+| `persistence` | `ephemeral` | `automatic` explicitly retains a derived collection; `collection` shows `collection_name` for retained native content. |
+| `chunk_size` / `chunk_overlap` | 800 / 150 | Extracted-character target/overlap, separately bounded by actual model tokens. |
+| `candidate_count` | 40 | Candidates per retrieval stage before final selection. |
+| `context_bytes` | 16,000 | UTF-8 passage-text budget. |
+| `neighbor_count` | 0 | Nearby passages to consider per side without crossing section/page boundaries. |
+| `context_tokens` | 4,096 | Passage budget in embedding-tokenizer tokens; lexical-only retrieval conservatively counts UTF-8 bytes. This does not measure the generation model's tokens. |
+| `media_sources` | Optional | Typed `LLM_MEDIA_SOURCES` input from LLM Media Sources. |
+| `visual_model` / `audio_model` | CLIP / CLAP IDs | Local multimodal adapter profiles; live qualification is pending. |
+| `media_limit` | 4 | Maximum distinct media evidence candidates/references; visual dispatch is separately opted into by `search_documents.include_media`. |
+
+Custom `embedding_model_path` is visible only for the local model selection.
+`reranking_model` is a registered installed profile ID, default
+`bge-reranker-v2-m3`, not an arbitrary external path. Advanced numeric settings
+retain their saved values when hidden by the host.
+
+Example: **Load Files → Generate.files**, **RAG Config → Agent Config → Generate.agent_config**.
+For persistent hybrid retrieval, select `retrieval=hybrid`,
+`persistence=collection`, `collection_name=reference-notes`, and `device=CPU`.
+For reranking, select `hybrid_rerank` and an installed reranker. Reattaching files
+updates the named collection; without attached files, collection mode searches
+its retained contents. Explicit persistence writes extracted text and indexes;
+disconnecting the node does not erase them. API collections are separately
+owned and not selectable through a native collection name.
+
+Media retrieval is **PARTIAL**: Agent `search_documents` can opt into
+revision-checked still-image/sampled-video evidence dispatch when visual input
+is supported by the generation provider. It is not live-qualified; audio
+references are not attached. OCR, automatic captions, and temporal video
+understanding are not implemented. See
+[multimodal retrieval](multimodal-retrieval.md).
+
 ## Files and other utility nodes
 
 ### Load Files
@@ -254,4 +290,4 @@ ID: `LLMFreeComfyModels` (display name **Free ComfyUI Models**). Inputs: require
 
 ## Current workflow contract
 
-Only the current fourteen nodes and their current inputs are supported. The extension does not migrate old graphs, infer old widget positions, alias retired node inputs, or import historical Chat/Agent sessions. Recreate obsolete nodes and reconnect them using the current schema. Keep old workflow files and session backups separately; the extension does not delete them. Current workflows save their widget values by name and retain their current socket connections.
+Only the current sixteen nodes and their current inputs are supported. The extension does not migrate old graphs, infer old widget positions, alias retired node inputs, or import historical Chat/Agent sessions. Recreate obsolete nodes and reconnect them using the current schema. Keep old workflow files and session backups separately; the extension does not delete them. Current workflows save their widget values by name and retain their current socket connections.

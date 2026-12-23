@@ -466,8 +466,7 @@ against the exact pre-redesign commit reproduced 650 → 578 → 506 px in both
 versions, establishing that this reflow predates the redesign. Exact manual-height
 restoration across those operations is **PARTIAL**, not certified by this UI
 refactor. Runtime event updates and panel expansion/collapse preserve durable
-dimensions; no statistics reservation is serialized. See the
-[redesign verification report](development/live-stats-ui-redesign-report.md).
+dimensions; no statistics reservation is serialized.
 
 Cache counts describe the **most recent valid request-associated measurement**,
 retained until replaced or invalidated. Request attribution remains internal event metadata.

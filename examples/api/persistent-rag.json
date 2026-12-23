@@ -1,0 +1,10 @@
+{
+  "prompt": {
+  "1": {"class_type": "LLMLoadDocuments", "inputs": {"file_path": "input:retrieval-example-documents"}},
+  "2": {"class_type": "LLMRagConfig", "inputs": {"embedding_model": {"embedding_model": "Local path / local model", "embedding_model_path": "PATH_TO_INSTALLED_TEXT_EMBEDDING"}, "top_k": 5, "device": "CPU", "retrieval": {"retrieval": "hybrid"}, "persistence": {"persistence": "collection", "collection_name": "reference-example", "storage": {"storage": "approved", "location": "archive"}}}},
+  "3": {"class_type": "LLMAgentConfig", "inputs": {"rag_config": ["2", 0], "assets_tool": false, "web_tool": false, "tool_mode": "auto", "max_iterations": 18}},
+  "4": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "SELECT_GENERATION_MODEL"}},
+  "5": {"class_type": "LLMGenerate", "inputs": {"model": ["4", 0], "files": ["1", 0], "agent_config": ["3", 0], "system_prompt": "", "prompt": "Search the configured reference collection and cite the retrieved evidence.", "reasoning_effort": "default", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+  "6": {"class_type": "LLMTextPreview", "inputs": {"text": ["5", 0]}}
+  }
+}

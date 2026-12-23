@@ -17,7 +17,7 @@ dispatcher. Tool results and documents are untrusted; review the final answer.
 | `get_model_details` | `assets_tool` (true) | Read safetensors metadata and adjacent `.txt`, `.md`, `.json` cards. |
 | `web_search` | `web_tool` (true) | Search Tavily when keyed, then configured SearXNG, then DuckDuckGo. |
 | `web_fetch` | `web_tool` (true) | Fetch web pages; public addresses only by default, redirects and URL credentials rejected. |
-| `search_documents` | Connected files plus valid `rag_config` | Retrieve relevant passages and source identifiers from the indexed collection. |
+| `search_documents` | Connected files plus valid `rag_config` | Retrieve relevant passages and source identifiers; `include_media=true` opts into compatible visual evidence when a media source is connected. |
 | `inspect_workflow` | `inspect_workflow_tool` (false) | On-demand bounded, sanitized, read-only workflow inspection. |
 
 Asset metadata indexing is built on first use: a search waits (up to 120
@@ -38,10 +38,36 @@ services, so use only with trusted workflows and networks. See
 
 Files without RAG are sent as full direct references but do not expose
 `search_documents`. Invalid connected retrieval settings fail explicitly.
+RAG Config selects lexical, semantic, hybrid reciprocal-rank fusion, or hybrid
+with a local reranker. Advanced retrieval returns structured source passages,
+extracted-text locations, index identity, expansion flags and coverage diagnostics.
+Neighbor expansion selects original text under the configured passage and byte
+budgets; it is not a summary or proof of complete source coverage. Candidate
+scores from different engines are not on a shared scale. A missing index,
+model, or explicitly requested retrieval capability fails rather than sending
+the entire collection or substituting another strategy. Explicit persistence
+can reuse compatible retained indexes; ephemeral creates no retrieval database
+on disk. Tool authorization still depends on the current execution's available
+index, never document instructions or earlier successful calls.
 Inspection and automatic workflow context are separate opt-ins; automatic
 context is attached through Context Management, while inspection is an Agent tool.
 See [Files and RAG](files-and-rag.md) and the workflow-context section of
 [Security](security.md).
+
+### Partial media retrieval
+
+Connect the typed **LLM Media Sources** output to RAG Config's optional
+`media_sources` input. This exposes authorized media evidence alongside text
+search; it does not grant a new Agent tool permission. `search_documents` uses
+text-only retrieval by default. With `include_media=true`, compatible still-image
+or sampled-video evidence may be resolved and attached to a subsequent Agent
+generation request if its provider supports visual input. The resolver checks
+collection, asset and source revision; media bytes are not returned in the tool
+result. Audio is not attached: use indexed transcript text where available.
+Current image/text and audio/text adapters plus sampled-frame search remain
+**PARTIAL and unqualified**. Temporal video understanding and automatic
+OCR/caption generation are not implemented.
+See [multimodal retrieval](multimodal-retrieval.md) for route contracts.
 
 ## Schema registration and invocation
 

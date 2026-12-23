@@ -4,8 +4,8 @@
 the ComfyUI UI. Connect its `files` output to Generate. Without an Agent Config
 and RAG setup, Generate sends files as complete direct references; it does not
 perform retrieval.
-direct attachment. Agent uses direct attachment if files are connected and
-Agent Config has no RAG config; a valid connected RAG config selects retrieval.
+Agent uses direct attachment if files are connected and Agent Config has no
+RAG config; a valid connected RAG config selects retrieval.
 Invalid RAG configuration or retrieval failure stops the run—it never silently
 falls back to direct mode.
 
@@ -60,9 +60,9 @@ details.
 
 Select a preset or installed local embedding model in **LLM RAG Config** and
 choose `GPU` (default) or `CPU`. Preset models are stored in
-`ComfyUI/models/llm_embeddings`. The model is loaded for indexing/search and
-released afterward; a bounded cache can retain up to two indexes/vectors, not
-model weights. CPU embedding work uses one reusable worker with at most 16
+`ComfyUI/models/llm_embeddings`; existing `ComfyUI/models/embeddings` paths
+remain supported. Models are local-only and never downloaded by search.
+CPU embedding work uses one reusable worker with at most 16
 admitted operations; saturated admission fails instead of accumulating an
 unbounded queue. Cancellation cannot forcibly stop an already-running native
 operation. On GPU, cleanup deletes the model, runs garbage collection, and
@@ -101,12 +101,17 @@ restricted to that directory.
 File fingerprints hash source contents and metadata; configuration/model/device
 also affect relevant Agent/RAG fingerprints. Unknown freshness is not treated
 as a cache hit. Extraction is performed once per execution off the event loop
-and reused across request iterations. There is no persistent extracted-text
-cache. Content hashes and file metadata contribute to fingerprints; extraction
+and reused across request iterations. Ephemeral retrieval has no persistent
+extracted-text cache. Content hashes and file metadata contribute to fingerprints; extraction
 policy, file membership/content, embedding model, and device contribute to
-index compatibility. The index cache is capped at two and changing any of
-those inputs invalidates reuse. RAG vectors may remain cached, but model
-weights do not.
+index compatibility. Native ephemeral text/media indexes share an estimated-byte
+LRU with configurable entry, byte and idle limits (defaults: two entries,
+128 MiB, 300 seconds). The older direct DocumentIndex compatibility cache
+separately retains its 256 MiB/128-entry ceiling. Changing source/model identity
+invalidates incompatible reuse. Persistent retrieval scans vector
+blocks directly from SQLite instead of retaining whole indexes in RAM. Lexical
+search builds a disposable in-memory FTS5 snapshot scoped to database, owner,
+collection and immutable build; it is not persisted as an unscoped global index.
 
 With memory ON, direct attachment text is appended once to the saved Generate
 user message. Identical extracted collections from the same node in the same
@@ -131,3 +136,243 @@ formats; use explicit-file mode to make an unreadable selection fail clearly.
 Scanned PDFs require externally OCR-processed text. If CPU RAG reports too
 many queued operations, wait for work to drain before retrying. See
 [Node reference](nodes.md#files-and-other-utility-nodes).
+
+## Retrieval strategies and segmentation
+
+RAG Config preserves `embedding_model`, `top_k` and `device` and adds:
+
+- `retrieval`: `semantic`, `lexical`, `hybrid`, or `hybrid_rerank`.
+- `candidate_count`: independent candidate stage bound, default 40.
+- `chunk_size` / `chunk_overlap`: target extracted characters, default 800/150;
+  paragraph and sentence boundaries are preferred, with a separate hard
+  model-token ceiling. Long paragraphs split deterministically.
+- `context_bytes`: UTF-8 passage-text budget, default 16,000.
+- `context_tokens`: embedding-tokenizer passage budget, default 4,096.
+  Lexical-only mode counts UTF-8 bytes conservatively without loading a model;
+  neither measure is the generation model's tokenizer.
+- `neighbor_count`: neighboring passages per side, default zero.
+
+Lexical retrieval uses SQLite FTS5; it does not need an embedding model.
+Semantic retrieval uses a compatible vector index. Hybrid combines independent
+candidate ranks with reciprocal-rank fusion; it does not compare BM25 and cosine
+as a common score. Hybrid reranking scores original candidate texts, preserves
+their identities, then selects results. Reranking never rewrites evidence.
+Missing capabilities fail explicitly; there is no silent mode substitution.
+
+Passage locations refer to **extracted text**, not byte offsets in original PDF
+or DOCX binaries. Page identifiers retain original PDF page numbers. Expansion
+does not cross source/page/section boundaries and respects result-count, token and byte
+budgets. Top-k retrieval does not establish comprehensive source coverage.
+
+## Persistence and collection lifecycle
+
+`persistence=ephemeral` is the default: no dedicated retrieval database is
+written. Existing session settings may still retain retrieved tool results.
+`automatic` explicitly retains a derived collection keyed by the selected source
+location. `collection` explicitly retains a named native collection. Reusing a
+name updates that collection from the attached source set; removed files are
+removed from its manifest. A retained collection can be searched without
+reattaching files. Native and external owners cannot select each other's
+collections.
+
+Persistent storage defaults to
+`%LOCALAPPDATA%/ComfyUI-LLMClient/retrieval/collections.sqlite3` on Windows and
+`$XDG_DATA_HOME/comfyui-llmclient/retrieval/collections.sqlite3` (or
+`~/.local/share/...`) elsewhere.
+`COMFYUI_LLMCLIENT_RETRIEVAL_DIR` selects an existing writable operator-owned directory. The
+database retains extracted source text, attribution, manifests, binary vectors
+and vectors. Lexical indexes are reconstructable RAM caches or optional performance
+snapshots, not a second authoritative global index. Storage is not encrypted;
+secure the directory and its backups.
+Cache eviction does not delete retained content or original files.
+
+Index builds checkpoint completed batches atomically. Interrupted work resumes
+from committed batches, provided source and embedding compatibility match.
+Uncommitted inference may repeat; this is not exactly-once execution.
+Changed source/configuration makes an old index stale; incomplete builds are
+never searched as ready. Compatible unchanged passages can reuse earlier
+vectors. Model/encoding-space changes require a new compatible index.
+
+For external collection creation, ingestion, document deletion, index jobs,
+resume, search and collection deletion, see the [provider API](retrieval-api.md).
+The provider is disabled by default and independent of workflow submission.
+Standalone embeddings do not create collections or persist caller text.
+
+## Media retrieval status
+
+`LLM Media Sources` is a separate typed source for `LLM RAG Config`; it does not
+change Load Files' document-only contract or Generate's image/video inputs.
+Mixed text/media retrieval uses one selected-evidence count and serialized
+context budget. Each embedding search uses a compatible space; ranked lists are
+fused across modalities without comparing unrelated scores. Media references are
+revision- and collection-scoped. Agent `search_documents` can opt in to
+dispatching retrieved still images and sampled video segments when the selected
+generation provider supports visual input; audio remains a typed reference with
+transcript text as the usable path, not an audio attachment. This capability is
+**PARTIAL and unqualified** for live models. OCR, automatic caption generation
+and temporal video understanding are not built-in. See the
+[multimodal retrieval guide](multimodal-retrieval.md).
+
+Trusted operator settings are read from the JSON file named by
+`COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS`. It is separate from provider credentials.
+Missing settings use safe defaults; an explicitly named unreadable or malformed
+file fails closed. Supported top-level sections are `runtime`, `storage`,
+`quotas`, `cache`, and `media`. Runtime controls include memory budgets,
+residency/admission, CPU/GPU policy, model overrides, identity policy, and
+immutable revision pins. Storage policy supports `locations`, `custom_roots`,
+`temp_dir`, `derived_media_dir`, and ephemeral-cache limits. Quotas include
+`temporary_bytes` (default 512 MiB) and `indexing_concurrency` (default 16),
+alongside collection/document/storage limits. Omitted values use defaults.
+
+Media `source_policy` is configured under trusted `media` settings. `strict`
+(default) hashes and verifies source bytes; `metadata` uses file metadata for
+change detection and is not exact content verification; `immutable_revision`
+also requires a configured SHA-256 pin and an operator-enforced read-only
+source. These policies apply to media references, not document indexing.
+
+Persistent storage may select the default directory, an operator-approved
+location ID, or an absolute custom path within an approved root. A missing or
+unavailable configured drive fails; it never silently falls back elsewhere.
+External requests may select `?storage=id` only from configured operator-
+approved IDs, never by supplying a path. Temporary reservations are process
+accounted; they are not a hard filesystem quota. `temp_dir` and custom roots
+must be existing operator-controlled locations; cleanup remains owner-scoped.
+
+### RAM, performance and long-term tiers
+
+One drive is sufficient. Without performance storage, authoritative collections
+stay in the selected persistent directory and lexical indexes use bounded RAM.
+Native ephemeral indexes and lexical caches each use `ephemeral_cache_entries`
+(2), `ephemeral_cache_bytes` (134217728) and `ephemeral_cache_ttl` (300 seconds).
+These bound retained cache allocations, not combined process RAM, decoding,
+model residency or transient index construction.
+
+Example trusted settings; create the directories first:
+
+```json
+{
+  "storage": {
+    "long_term_dir": "D:/LLMArchive/retrieval",
+    "performance_dir": "C:/LLMCache/retrieval",
+    "temp_dir": "C:/LLMCache/staging",
+    "performance_cache_bytes": 268435456,
+    "performance_cache_ttl": 86400,
+    "minimum_free_bytes": 1073741824,
+    "cleanup_batch_size": 100,
+    "locations": {"archive": "D:/LLMArchive/retrieval"},
+    "custom_roots": ["D:/LLMArchive"]
+  }
+}
+```
+
+For one drive use disjoint directories such as `/srv/rag/archive`,
+`/srv/rag/cache` and `/srv/rag/staging`. Paths do not identify hardware type.
+Omit performance settings to disable persistent caching. Enabled staging must
+share the performance filesystem for atomic publication. Linked paths and
+overlapping archive/cache allocations are rejected; configured missing
+directories are not recreated.
+
+Performance snapshots contain only reconstructable collection/build-scoped
+lexical indexes. Admission requires repeated RAM hits and a measured reload
+advantage; oversized entries are skipped. Promotion is a separate one-time
+write, not zero-write steady-state search. Byte/free-space checks are not
+filesystem reservation guarantees. Snapshot access hints from both disk loads
+and RAM hits are coalesced to at most one timestamp refresh per TTL quarter
+(minimum one second), not persisted for every query. Admission evicts eligible
+oldest inactive snapshots in bounded batches; expired snapshots can be rebuilt.
+New writers use SQLite admission locks that recover when a process exits.
+A legacy `.lexical-cache.lock` remains fail-closed: after stopping all legacy
+writers, an operator may explicitly remove it. Do not mix old and new cache
+protocols in one directory. Only cache-root-scoped expired staging files are
+automatically removed; unrecognized/legacy temporary files are not guessed safe.
+
+Trusted maintenance callers may preview bounded snapshot expiration using
+`services.retrieval.tier_cache.cleanup(dry_run=True)` and explicitly apply it
+with `dry_run=False`. Authoritative collections and referenced originals are
+never cache eviction targets. `RetrievalStore.pin_build` protects retained build
+revisions; `preview_cleanup_builds` previews eligible inactive builds before
+`cleanup_builds`. These are administrative Python APIs, not workflow widgets.
+Optional scheduled retention uses `storage.retention_interval_seconds` (default
+0, disabled) and `storage.retention_batch_size` (default 100, maximum 1000).
+For example add `"retention_interval_seconds": 3600, "retention_batch_size": 20`
+to the existing storage object. One bounded worker per opened persistent database
+runs at the configured interval, not every query; it expires cache snapshots,
+retires obsolete ready unpinned/noncurrent revisions and removes a bounded number
+of orphan payload records. It never expires authoritative collections by age or
+deletes referenced original sources. Busy/unavailable storage retries at the next
+interval without falling back to another drive. Host shutdown stops and joins
+workers. Manual previews/cleanup remain available when scheduling is disabled.
+
+`RetrievalStore.resource_usage()` distinguishes logical document/embedded-media
+bytes, database file/sidecar bytes, precommit page estimates and filesystem
+observations. Managed media, text derivatives, immutable payloads and membership
+records are included in database pages; WAL, SHM and rollback journals count
+toward observed database usage. `filesystem_usage()` groups configured locations
+by filesystem device without recursively scanning originals. Temporary
+reservations sharing that device count against its free-space floor; cache
+staging uses the same reservation mechanism. These are application checks and
+process-local estimates, not cross-process reservations or hard OS quotas.
+File lengths are not physical allocation, cumulative I/O or process RSS.
+
+Disposable native indexes share a connection owner across cached/configured
+views. Eviction drops the cache reference without closing another live view.
+Last-owner release closes its store; host shutdown drains operation locks,
+clears caches and closes retained owners. Lexical cache eviction/clear defers
+closure for active leases. Initialization failures close opened connections.
+
+Schema 6 shares immutable owner/compatibility-scoped text/vector payloads across
+revision memberships. Membership and source-document serialization still
+require proportional writes. The `chunks` compatibility view preserves read
+columns and citation IDs. Legacy migration is transactional; back up real
+databases before upgrading. Offline qualification uses disposable fixtures only.
+
+## Model qualification and resource limits
+
+The registry includes the original MiniLM-L6, MPNet and multilingual MiniLM
+profiles plus BGE-M3, Qwen3 embedding 0.6B/4B/8B, BGE reranker v2 M3 and
+Qwen3 reranker 0.6B/4B profiles. Registration describes an adapter, **not live
+qualification**. Qwen rerankers use causal yes/no scoring rather than a generic
+cross-encoder call. Check model metadata for actual local availability and
+encoding instructions. Custom local models must match the selected backend.
+Do not enable remote model code to make an incompatible installation load.
+
+The original embedding download control remains available. For a revision-pinned
+operator installation of any registered embedding or reranking preset:
+
+```text
+python tools/download_retrieval_model.py qwen3-embedding-0.6b --models-dir PATH_TO_COMFYUI_MODELS --revision FULL_MODEL_REPOSITORY_COMMIT
+python tools/download_retrieval_model.py bge-reranker-v2-m3 --models-dir PATH_TO_COMFYUI_MODELS --revision FULL_MODEL_REPOSITORY_COMMIT
+```
+
+These commands perform network downloads and require your deliberate approval.
+Transfer progress uses the Hub client's normal progress display. Partial
+downloads stay in a `.partial` directory and can be resumed at the same pinned
+revision; complete installations are never overwritten. Validation checks local
+configuration, tokenizer and weight files, including referenced weight shards.
+Successful download does not establish model/backend qualification.
+
+Qwen3 profiles require Transformers **>=4.51.0**, as documented by the official
+[embedding](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) and
+[reranking](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B) model cards.
+The lightweight presets keep the project's existing dependency range.
+No additional GPU runtime, Flash Attention or external vector server is required.
+
+Internal query-purpose encoding may apply a profile's instructions. External
+raw embedding inputs must already contain any caller-required prefixes;
+LLMClient does not add them again. Dimensional reduction is accepted only for
+profiles which genuinely support it; unsupported dimensions, oversize token
+inputs, incomplete batches and invalid vectors fail.
+
+Resource admission and memory estimates are conservative, not hard guarantees
+of total native allocator usage. External GPU inference is not enabled by
+provider authentication. Do not run native GPU retrieval alongside rendering
+without operator coordination. Live model load/throughput, GPU coexistence and
+real retrieval quality remain separate qualification gates.
+
+Set `COMFYUI_LLMCLIENT_RETRIEVAL_CPU_WORKERS` (1–8, default 1) and
+`COMFYUI_LLMCLIENT_RETRIEVAL_CPU_ADMISSION` (workers–256, default 16) before
+starting the process to adjust the shared document worker. Native model runtime
+admission is separately configurable per device and model. SQLite quotas account for
+logical content and main/journal/WAL sizes with a conservative main-file cap;
+an OS/filesystem quota is necessary for a hard aggregate disk boundary against
+transient journal growth or unrelated writers.

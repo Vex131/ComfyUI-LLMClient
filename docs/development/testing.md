@@ -52,6 +52,118 @@ git diff --cached --check
 
 ## Focused coverage by contract
 
+### Shared retrieval provider
+
+Use disposable SQLite databases and fake model backends for ordinary checks:
+
+```text
+python -m unittest tests.test_retrieval_runtime tests.test_retrieval_storage tests.test_retrieval_native tests.test_retrieval_api tests.test_rag tests.test_document_cpu_executor -v
+python -m unittest tests.test_retrieval_corrective tests.test_retrieval_api_upgrade tests.test_retrieval_runtime_upgrade tests.test_retrieval_multimodal -v
+python -m unittest tests.test_retrieval_native_media -v
+python -W error::ResourceWarning -m unittest tests.test_retrieval_focused_media -v
+python tests/benchmark_retrieval.py
+python tests/benchmark_retrieval_runtime.py --output artifacts/retrieval-runtime-benchmark.json
+python tests/evaluate_retrieval.py --synthetic --output artifacts/retrieval-pipeline-evaluation.json
+```
+
+Runtime fixtures cover finite/nonzero complete embeddings, raw versus query
+prefixes, profile identity, batching, residency, admission and active release.
+Storage fixtures exercise persisted restart reuse, interrupted checkpoints,
+stolen leases, stale commits, unchanged vector reuse, quotas, corrupted vectors,
+transaction rollback, exact phrases, provenance and context budgets. API fixtures
+exercise authentication, permissions, owner-scoped collections/jobs, request
+bounds and indexed response contracts without loading weights. Native fixtures
+check the ephemeral privacy default and explicit persistent source updates.
+
+The benchmark uses deterministic synthetic vectors at 1,000, 10,000 and 50,000
+passages with multiple collections. It records build/search/restart/incremental
+times, storage bytes and Python traced peak allocations. Traced allocations are
+**not peak process RSS**, and synthetic vector timings are not embedding-model
+throughput or semantic-quality evidence.
+
+The runtime benchmark uses fake model backends and a synthetic 4 MiB
+installation under an explicitly pinned immutable-revision policy. It checks
+tokenizer-only counting and that validated query-cache hits do not reload a
+model. Its timings are orchestration diagnostics, not real-model latency.
+Native media regressions use real disposable PNG/WAV sources and SQLite with
+fake inference, including persistent reopen, transactional replacement at
+quota, source removal, and annotation/transcript ownership. No such fixture
+qualifies CLIP/SigLIP/CLAP/Whisper quality or actual provider attachment acceptance.
+OCR/caption runtime configuration, comprehensive long-media coverage and temporal
+video encoders remain explicitly PARTIAL.
+
+Consolidated correctness, cache, persistence and dispatch coverage:
+
+```text
+python -m unittest tests.test_retrieval_completion tests.test_retrieval_media_completion tests.test_retrieval_tiered_storage tests.test_retrieval_dispatch tests.test_retrieval_audio_preparation tests.test_retrieval_scenes -q
+python -W error::ResourceWarning -m unittest tests.test_retrieval_tiered_storage tests.test_retrieval_focused_media -q
+python tests/benchmark_incremental_storage.py --chunks 50000 --output artifacts/incremental-storage.json
+python tests/benchmark_incremental_storage.py --lexical-snapshot --chunks 5000 --output artifacts/lexical-snapshot.json
+```
+
+Schema migration tests use disposable legacy fixtures and inject rollback
+failures. Combined quotas cover both insertion orders and concurrent writes;
+payload tests distinguish immutable payload counts from per-build membership.
+Media tests cover filtered streaming candidates, selected-source verification,
+stale annotations, authenticated lifecycle handlers and media-only search.
+Audio tests use disposable PCM WAV and locally encoded AAC, including a
+125-second source; no speech model is loaded. Sampled-scene tests qualify
+deterministic visual-change selection, not semantic shot understanding.
+Dispatch capture tests exercise actual Agent request ordering with mocked
+provider transport, not live provider acceptance.
+
+Focused media fixtures cover 1/16/17/32/35 selected frames, smaller engine batch
+limits, later-batch cancellation/identity/dimension/failure rollback, and unchanged
+previous publication after failed reindexing. Evidence tests cover individual
+support admission, duplicate supports, temporal events and exact serialized-byte
+boundaries. Intent tests fail if an unrelated text branch runs. Disposable
+connection-owner tests check last-view release and shutdown waiting for a reader.
+The integrated host cleanup regression executes the callback, verifies cache
+closure, and waits for an active reader to release its shared operation lock.
+Storage fixtures cover scheduling/stop, obsolete versus current/pinned revisions,
+WAL reader snapshots, abandoned admission locks/staging, bounded eviction,
+coalesced RAM-hit access timestamps, expired-snapshot readmission, same-filesystem
+temporary reservations and disposable concurrent migration/rollback.
+Use the existing ComfyUI interpreter if system Python lacks optional media
+dependencies; do not install dependencies merely to hide a qualification failure.
+`-W error::ResourceWarning` alone is not proof of zero leaks: unraisable destructor
+warnings can be printed without failing unittest. Inspect stderr as well.
+
+Benchmarks use synthetic embeddings, not real retrieval-quality evidence.
+Traced SQL statements, changed rows, database size and sampled journal size are
+different measurements. Python tracemalloc excludes SQLite native memory and
+OS cache; none measures SSD NAND writes. Snapshot admission compares timings
+with uncontrolled OS page cache and is not HDD/SSD hardware qualification.
+
+Before live qualification, install the selected model explicitly, record the
+actual dependency versions, weight revision, tokenizer, profile identity,
+dimensions and device. On a separately authorized idle host, measure cold load,
+warm 16-input embedding requests, token/UTF-8 envelopes, response size and timeout,
+reranking batches and cancellation while native work is running. Use the
+provider-reference curl examples against the actual HTTP route, not engine-only
+helpers. Record latency distributions, throughput, process memory, storage and
+errors. No redirects or automatic downloads are acceptable.
+
+Use labelled real-text queries for names, exact phrases, synonyms, ambiguous
+terms, duplicate passages, missing evidence, revisions and multiple documents.
+Compare recall@k and reciprocal rank across lexical, semantic, hybrid and
+hybrid-reranked results using real installed models. Report failures and missing
+evidence; deterministic fake vectors cannot qualify semantic quality or a
+downstream application's recall target. GPU rendering coexistence requires
+separate operator coordination; CPU mocks do not certify it.
+
+The maintained labelled evaluation runner can be used after explicit live CPU
+inference authorization:
+
+```text
+python tests/evaluate_retrieval.py --embedding-model-path PATH_TO_INSTALLED_EMBEDDING --reranking-model-path PATH_TO_INSTALLED_RERANKER --output artifacts/retrieval-real-model-evaluation.json
+```
+
+For Qwen3 rerankers also select `--reranker-backend qwen-reranker`. The default
+cross-encoder setting is for compatible classification-head models. The
+`--synthetic` mode is deliberately labelled pipeline-only and reports misses and
+unsupported results, not genuine embedding quality.
+
 Pattern extraction has focused count-growth, missing-policy and help coverage:
 
 ```text
@@ -745,8 +857,9 @@ snapshot it was run against.
 
 ## Artifact and documentation policy
 
-Maintained review evidence belongs in `docs/run-artifacts/<descriptive-run-name>/`
-and is intended to be tracked. Keep one concise report, a verification manifest
+Local review evidence belongs in `docs/run-artifacts/<descriptive-run-name>/`
+and stays uncommitted: the folder is ignored by `.gitignore` and excluded from
+repository zips. Keep one concise report, a verification manifest
 and necessary sanitized supporting evidence per run. Keep disposable intermediates
 in ignored `artifacts/`, `.tmp/` or an external workspace. Downloads, laptop
 delivery and SSH transfer are not default gates, and their absence is not a

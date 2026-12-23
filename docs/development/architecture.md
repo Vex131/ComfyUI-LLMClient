@@ -28,7 +28,7 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers fourteen public node classes; adding an importable class alone does not
+registers sixteen public node classes (plus the internal extraction adapter); adding an importable class alone does not
 register a node. `api/routes.py` owns the ten HTTP endpoints. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
 
@@ -290,7 +290,13 @@ node IDs, sockets, widget ordering and auto-grow behavior.
 | Completed inference statistics and existing usage anchor lifecycle | `core/stats.py` |
 | Agent protocol loop and generation-boundary recovery | `core/agent/engine.py` |
 | Execution-local grants and tool dispatch | `tools/registry.py`, `tools/registration.py` |
-| Document discovery, extraction, index and embedding lifecycle | `services/documents.py` |
+| Document discovery, extraction, path checks and compatibility facade | `services/documents.py` |
+| Model profiles, embedding/reranking, residency and query cache | `services/retrieval/{models,embeddings,reranking,runtime,cache}.py` |
+| Passage segmentation, SQLite collections, leased indexing and ranked search | `services/retrieval/{chunking,storage,indexing,search}.py` |
+| Native retrieval configuration and source adaptation | `services/retrieval/native.py`, `nodes/rag.py` |
+| Trusted retrieval settings, storage policy and media processing | `services/retrieval/{settings,storage_policy,media,native_media,multimodal}.py` |
+| Shared text/media evidence selection and authorized Agent media handoff | `services/retrieval/evidence.py`, `core/retrieval_dispatch.py` |
+| External retrieval transport and trusted operator policy | `api/retrieval.py`, `services/retrieval/provider.py` |
 | Image batch preparation and bounded encoding | `services/images.py` |
 | Restricted JSON Schema parsing and response validation | `services/structured_output.py` |
 | Persistent transcript/checkpoint semantics | `core/memory.py` and node orchestration |
@@ -432,12 +438,108 @@ the executor item completes; Python's executor shutdown hook joins the thread at
 process exit. This lifecycle addresses repeated per-execution loop/thread churn;
 it does not identify native allocator ownership.
 
-GPU embedding is a separate path through ComfyUI model management. Do not route
-CPU executor changes through GPU dispatch or claim CPU measurements certify GPU
-resource behavior. Model instances are released after indexing/search. The
-two-entry LRU index cache holds vectors/chunks, keyed by source, model, extraction
-policy and device—not a reusable embedding model. Direct-file mode does not
-initialize embeddings. Cache size is bounded to two indexes.
+Native GPU inference uses an explicitly GPU-enabled retrieval runtime; external
+provider inference defaults to CPU; external GPU requires explicit operator
+exclusive-mode/model authorization. This is process-local admission,
+not host-wide coordination with rendering or other processes. Never treat
+offline CPU results as GPU qualification. Direct-file mode does not initialize
+embeddings. The compatibility facade's vector/chunk LRU has independent byte and
+entry budgets; eviction drops only its cache reference, not an active caller or
+durable collection.
+
+### Retrieval service boundary
+
+Node and HTTP adapters share model inference, segmentation, storage and search
+services. The external raw-input embedding contract does not insert native
+query instructions. Registry keys are distinct from display labels and model
+paths; only trusted operator configuration binds external keys to local models.
+Loading is local-only with remote model code disabled.
+
+External service enablement and operation categories are independent of access
+mode. Legacy configurations retain token authentication and credential references.
+Explicit anonymous/proxy modes use one nonselectable shared namespace and cannot
+grant administrative access. The inspected host does not expose a verified
+authenticated principal; its client-selected profile header is not identity.
+Proxy mode relies on an authenticating deployment boundary that prevents direct
+origin access, not trusted client headers. Embedding-only HTTP calls never open
+collection storage.
+
+SQLite schema version 6 stores collection manifests, extracted page text, build
+checkpoints, binary float vectors, media manifests/derivatives and FTS5 terms.
+Every store operation is owner-scoped; document revisions are membership-bound
+to the owning collection, and ready indexes match a collection revision.
+Build publication uses a transaction and an expiring ownership token; each batch
+checks ownership and source revision before commit. A partial build is never a
+ready index. Exact semantic search scans bounded blocks instead of loading every
+persisted collection into memory. Hybrid search combines ranks, not raw scores.
+Native context assembly and API transport preserve original passage text.
+
+Lexical FTS5 search snapshots are cached in RAM by database, owner, collection
+and immutable build identity; they are reconstructable and never persisted as
+global search state. The optional disk tier uses a persistent SQLite admission
+lock whose OS lock is released on process exit; a legacy lock file blocks
+admission and is not automatically removed. Run only processes using the same
+admission protocol against a cache directory. Disk snapshots use bounded
+oldest-first admission eviction and explicit bounded expiry cleanup; snapshot
+access timestamps are coalesced. Cleanup only removes expired staging files
+whose names identify that cache root. RAM cache readers remain valid during
+reentrant eviction or clear, and the shared cache is cleared at host/interpreter
+shutdown. Native disposable stores share a connection owner across configured
+views; last-view release closes the connection. Host cleanup stops retention,
+drops cached views and closes remaining owners under their operation locks.
+Ephemeral native retrieval keeps SQLite in memory.
+Persistent modes are explicit and retain source text independently of RAM eviction. Native collections use a
+reserved owner namespace distinct from external token namespaces. Existing
+extraction owns PDF coverage, Unicode, archive limits and path containment; the
+retrieval layer does not replace those safeguards. Query caches are in-memory
+derived data, not session storage. No generation model participates in embedding,
+ranking or index construction.
+
+Trusted operator settings are loaded from the file named by
+`COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS`; invalid explicit settings fail closed.
+Storage selectors resolve only approved IDs or custom paths inside operator-
+approved roots. An external request may select an approved storage ID using
+`?storage=id`, never an arbitrary path. Strict model identity rehashes model
+content; `immutable_revision` can use a pinned SHA-256 only when the operator
+enforces a read-only installation. The configured digest is metadata, not
+cryptographic proof that files remained immutable.
+
+Storage retention is opt-in: `storage.retention_interval_seconds` defaults to
+zero (disabled), and `retention_batch_size` defaults to 100 (maximum 1000).
+Opening a persistent store registers a worker, with at most 64 database workers
+per process. Each interval removes at most that many obsolete ready builds
+whose revision is older than the collection revision and which are neither
+active nor pinned, plus at most that many unreferenced payloads. Cascading
+membership deletion can touch more rows than the build count. SQLite read
+transactions preserve active search snapshots across processes; a busy or
+unavailable database is retried later. Workers open existing databases only,
+never delete collections or source documents, and stop through
+`maintenance.stop()` or interpreter shutdown. Cached snapshots and owned,
+expired staging files are also cleaned in bounded batches. Existing older lock
+files are not automatically removed; mixed admission protocols must not share
+a performance directory.
+
+The database quota includes observed database and SQLite sidecar files, with a
+conservative pre-commit page-plus-sidecar estimate. Logical source/document and
+vector limits cover embedded media as well as text; media derivatives are
+represented in the database. The filesystem free-space floor is checked at
+database commits, temporary reservations and cache admission. Temporary byte
+reservations are process-local estimates, not a cross-process quota. Resource
+accounting reports observed database/sidecar and snapshot sizes separately from
+page, logical media/document and temporary-reservation estimates, and groups
+configured roots by filesystem without walking or counting external originals.
+These are not complete physical allocation or cross-process reservation
+measurements; an unavailable configured root fails closed instead of being
+recreated. SQLite may reuse freed pages rather than shrink files.
+
+Media support remains **PARTIAL**: image/text and audio/text adapters,
+timestamped WAV transcription, sampled-frame retrieval, shared mixed-evidence
+selection, and opt-in visual Agent handoff exist, but live
+CLIP/SigLIP/CLAP/Whisper and provider qualification is pending. `include_media`
+is required for visual handoff; audio is a typed reference/transcript route,
+not an audio generation attachment. No automatic OCR/caption model or temporal
+video representation is built in. Full source video bytes are still read
+eagerly under a byte cap before sampled frame extraction.
 
 ## Extending the node catalog
 

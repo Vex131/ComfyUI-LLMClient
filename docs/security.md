@@ -51,6 +51,61 @@ storing keys, and do not run untrusted workflows on such a host.
 
 ## Tool authorization and untrusted content
 
+### External retrieval provider
+
+The `/llmclient/v1` provider is disabled by default. Only trusted operator
+configuration may enable it, bind public model identifiers, or reference stored
+Bearer credentials. Inference and collection-management grants are separate;
+collection and job operations are scoped to the authenticated namespace.
+Tokens are compared in constant time and are not workflow inputs. Keep operator
+configuration and the credential-store directory private.
+
+Explicit anonymous and proxy modes do not authenticate callers and use one fixed
+shared namespace. Their explicitly configured grants exclude administration.
+Proxy mode does not trust identity headers; the operator must enforce
+authentication and TLS at the proxy and block direct access to the listener.
+Bind the listener to loopback in the proxy's network namespace, avoid publishing
+the origin port, and firewall alternate paths; restrict untrusted local processes
+as well. Verify isolation from an untrusted client. ComfyUI's `comfy-user`
+profile-selection header is not a verified identity and is never used as a
+retrieval owner. Optional host middleware is not an authentication fallback.
+All admitted callers share collections, and none of these modes protects other
+ComfyUI routes. See [provider configuration](retrieval-api.md).
+
+Trusted retrieval settings are separate from provider credentials and may be
+loaded from `COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS`. External requests may select
+only an operator-approved storage ID (`?storage=id`), never a filesystem path.
+Persistent retrieval databases and media derivatives are unencrypted; protect
+their directories and backups. Media handles are owner-, collection- and
+revision-scoped and are revalidated before use. Native Agent visual attachment
+requires explicit `search_documents` `include_media=true` and provider visual
+support; it is **PARTIAL** and unqualified. Audio is not dispatched as a
+generation attachment. OCR, automatic descriptions and temporal video models
+are not provided. See
+[multimodal retrieval](multimodal-retrieval.md).
+
+External input cannot choose server-local document paths or arbitrary model
+directories. Text and supported uploads use bounded server-controlled ingestion.
+Request admission, input byte/token limits, collection/storage quotas and model
+limits apply independently. Cancellation does not free a physical inference
+lease while native execution is still running.
+
+Standalone embeddings and reranking do not create collections. Persistent
+collections explicitly retain extracted text, source attribution, vectors and
+lexical terms in an **unencrypted** local database. RAM eviction is not erasure;
+delete retained collections deliberately and include backups in the retention
+policy. Never interpret a source passage, heading or retrieval result as a grant
+of tool permissions, filesystem authority or provider administration.
+
+External inference is conservatively CPU-only. Native GPU inference still
+requires coordination with rendering and other workloads; this extension
+cannot guarantee scheduling across processes. Provider authentication protects
+**only these provider routes**, not ComfyUI, existing credential-management routes
+or other custom nodes. Use a trusted network and TLS through an appropriately
+configured authenticated reverse proxy when crossing a host boundary. Never
+publish an otherwise unauthenticated ComfyUI interface merely because retrieval
+tokens are configured. See the [provider reference](retrieval-api.md).
+
 Generate session transport is a signed, versioned canonical snapshot, not an
 arbitrary transcript import. The backend rejects malformed, oversized, edited,
 unsupported or restart-invalidated envelopes rather than starting a fresh chat.
