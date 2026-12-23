@@ -156,7 +156,7 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "generate": ["LLMGenerate"], "config": ["LLMModelConfig"],
             "context": ["LLMContextManagement"], "extract": ["LLMPatternExtract", "LLMTypedPatternExtract", "LLMExtractOutput"],
             "free_models": ["ComfyFreeModels"], "provider": ["LLMProvider"],
-            "rag": ["LoadDocuments", "LLMRagConfig"], "unload": ["LLMUnload"],
+            "rag": ["LoadDocuments", "LLMRagConfig", "LLMMediaSources"], "unload": ["LLMUnload"],
             "text_preview": ["LLMTextPreview"],
             "debug_config": ["LLMDebugConfig"],
             "video_config": ["LLMVideoConfig"],
@@ -189,10 +189,11 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "LLMVideoConfig",
             "LLMImageConfig",
             "LLMExtractOutput",
+            "LLMMediaSources",
         ])
         result = module.node_list()
         result.clear()
-        self.assertEqual(len(module.node_list()), 16)
+        self.assertEqual(len(module.node_list()), 17)
 
     def test_duplicate_or_invalid_ids_rejected(self):
         module = self.load_registry()

@@ -19,10 +19,13 @@ from services import websearch
 
 def load_routes(store):
     server = ModuleType("server")
-    routes = SimpleNamespace(get=lambda path: lambda fn: fn, post=lambda path: lambda fn: fn)
+    routes = SimpleNamespace(**{method: (lambda path: lambda fn: fn)
+                                for method in ("get", "post", "put", "delete")})
     server.PromptServer = SimpleNamespace(instance=SimpleNamespace(routes=routes))
     package = ModuleType("name_test")
     package.__path__ = []
+    api = ModuleType("name_test.api")
+    api.__path__ = [str(Path(__file__).resolve().parents[1] / "api")]
     providers = ModuleType("name_test.providers")
     providers.client = client
     services = ModuleType("name_test.services")
@@ -33,7 +36,7 @@ def load_routes(store):
     security = ModuleType("name_test.core.security")
     security.credstore = store
     config = ModuleType("name_test.config")
-    modules = {"server": server, "name_test": package, "name_test.providers": providers,
+    modules = {"server": server, "name_test": package, "name_test.api": api, "name_test.providers": providers,
                "name_test.config": config, "name_test.services": services,
                "name_test.core": core, "name_test.core.security": security}
     with patch.dict(sys.modules, modules):

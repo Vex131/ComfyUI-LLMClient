@@ -20,11 +20,43 @@ from services import documents as rag
 
 
 class FakeModel:
+    max_seq_length = 256
+
+    @staticmethod
+    def tokenizer(texts, **kwargs):
+        return {"input_ids": [[1] * (len(text.split()) + 2) for text in texts]}
+
     def encode(self, texts, **kwargs):
         return [[1.0, 0.0] if "apple" in text.lower() else [0.0, 1.0] for text in texts]
 
 
+def model_fixture(directory):
+    """Minimal local installation manifest; inference remains explicitly fake."""
+    for name in ("config.json", "tokenizer.json"):
+        Path(directory, name).write_text("{}", encoding="utf-8")
+    Path(directory, "model.safetensors").write_bytes(b"offline-fixture-not-weights")
+
+
 class DocumentSearchTests(unittest.TestCase):
+    def setUp(self):
+        # These four cases certify the explicit on-demand policy. Production
+        # defaults now retain idle models; residency reuse has separate tests.
+        if self._testMethodName in {
+                "test_embedding_model_is_released_after_index_and_query",
+                "test_model_released_when_encoding_fails",
+                "test_encode_device_and_cleanup_without_retaining_model",
+                "test_encode_cleans_cache_on_failure"}:
+            from services.retrieval import native
+            from services.retrieval.embeddings import EmbeddingEngine
+            from services.retrieval.models import ModelRegistry
+            from services.retrieval.runtime import ModelRuntime
+            runtime = ModelRuntime(allow_gpu=True, residency="on_demand")
+            isolated = patch.object(native, "_ENGINE", EmbeddingEngine(
+                registry=ModelRegistry(), runtime=runtime))
+            isolated.start()
+            self.addCleanup(isolated.stop)
+            self.addCleanup(runtime.release)
+
     def test_mixed_pdf_page_77_is_skipped_and_later_text_is_retrievable(self):
         from pypdf import PdfWriter
         from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
@@ -631,6 +663,7 @@ class DocumentSearchTests(unittest.TestCase):
 
     def test_embedding_model_is_released_after_index_and_query(self):
         with tempfile.TemporaryDirectory() as directory:
+            model_fixture(directory)
             path = Path(directory, "doc.txt")
             path.write_text("apple", encoding="utf-8")
             references = []
@@ -660,10 +693,11 @@ class DocumentSearchTests(unittest.TestCase):
 
     def test_model_released_when_encoding_fails(self):
         with tempfile.TemporaryDirectory() as directory:
+            model_fixture(directory)
             path = Path(directory, "doc.txt")
             path.write_text("apple", encoding="utf-8")
             cleanup = []
-            class Model:
+            class Model(FakeModel):
                 def __init__(self, *args, **kwargs):
                     pass
                 def encode(self, *args, **kwargs):
@@ -680,7 +714,7 @@ class DocumentSearchTests(unittest.TestCase):
     def test_encode_device_and_cleanup_without_retaining_model(self):
         instances = []
         calls = []
-        class Model:
+        class Model(FakeModel):
             def __init__(self, path, device, **kwargs):
                 calls.append((path, device, kwargs))
                 instances.append(weakref.ref(self))
@@ -693,8 +727,9 @@ class DocumentSearchTests(unittest.TestCase):
                    "comfy.model_management": management}
         index = object.__new__(rag.DocumentIndex)
         index.model = None
-        index.model_path = "model"
-        with patch.dict(sys.modules, modules):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules, modules):
+            model_fixture(directory)
+            index.model_path = directory
             for device in ("GPU", "CPU"):
                 index.device = device
                 self.assertEqual(index._encode(["query"]), [[1.0]])
@@ -710,7 +745,7 @@ class DocumentSearchTests(unittest.TestCase):
 
     def test_encode_cleans_cache_on_failure(self):
         calls = []
-        class Model:
+        class Model(FakeModel):
             def __init__(self, *args, **kwargs):
                 pass
             def encode(self, *args, **kwargs):
@@ -719,11 +754,12 @@ class DocumentSearchTests(unittest.TestCase):
                                      soft_empty_cache=lambda: calls.append("cleanup"))
         index = object.__new__(rag.DocumentIndex)
         index.model = None
-        index.model_path = "model"
         index.device = "GPU"
-        with patch.dict(sys.modules, {"sentence_transformers": SimpleNamespace(SentenceTransformer=Model),
-                                     "comfy": SimpleNamespace(model_management=management),
-                                     "comfy.model_management": management}):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules, {"sentence_transformers": SimpleNamespace(SentenceTransformer=Model),
+                                      "comfy": SimpleNamespace(model_management=management),
+                                      "comfy.model_management": management}):
+            model_fixture(directory)
+            index.model_path = directory
             with self.assertRaisesRegex(ValueError, "encode failed"):
                 index._encode(["query"])
         self.assertEqual(calls, ["cleanup"])

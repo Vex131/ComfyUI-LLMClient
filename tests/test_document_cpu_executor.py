@@ -92,6 +92,9 @@ class CpuExecutorTests(unittest.TestCase):
 
     def test_failed_model_initialization_releases_worker_for_retry(self):
         class GoodModel:
+            max_seq_length = 256
+            def tokenizer(self, texts, **kwargs):
+                return {"input_ids": [[1] for _ in texts]}
             def encode(self, texts, **kwargs):
                 return [[1.0] for _ in texts]
         calls = []
@@ -105,6 +108,8 @@ class CpuExecutorTests(unittest.TestCase):
                    "comfy": SimpleNamespace(model_management=management),
                    "comfy.model_management": management}
         with tempfile.TemporaryDirectory() as directory:
+            from tests.test_rag import model_fixture
+            model_fixture(directory)
             path = Path(directory, "synthetic.txt")
             path.write_text("synthetic", encoding="utf-8")
             with patch.dict(sys.modules, modules):

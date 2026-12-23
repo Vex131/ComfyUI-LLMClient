@@ -5,6 +5,7 @@ import importlib
 import importlib.util
 import inspect
 import math
+import json
 import os
 import sys
 import threading
@@ -90,6 +91,27 @@ class HostFileCompatibility(unittest.TestCase):
         self.assertEqual(self.loader.execute(file_path="a.txt").result[0], {"file_path": "a.txt"})
         with self.assertRaises(TypeError):
             self.loader.execute(document_path="a.txt")
+
+    def test_new_retrieval_api_workflows_validate_with_installed_host(self):
+        rag_module = importlib.import_module("file_host_fixture.nodes.rag")
+        agent_module = importlib.import_module("file_host_fixture.nodes.agent_config")
+        classes = {"LLMMediaSources": rag_module.LLMMediaSources,
+                   "LLMRagConfig": self.rag_config,
+                   "LLMAgentConfig": agent_module.LLMAgentConfig}
+        for cls in classes.values():
+            cls.GET_SCHEMA()
+        with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS, classes):
+            for name in ("mixed-media-rag.json", "persistent-rag.json"):
+                with self.subTest(recipe=name):
+                    prompt = json.loads((ROOT / "examples/api" / name).read_text(encoding="utf-8"))["prompt"]
+                    # Provider model options depend on private live connection
+                    # state; only this existing provider node is prevalidated.
+                    validated = {"4": (True, [], "4")}
+                    class Provider:
+                        RETURN_TYPES = ("LLM_PROVIDER",)
+                    with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS, {"LLMProvider": Provider}):
+                        result = asyncio.run(self.host["validate_inputs"]("recipe", prompt, "5", validated))
+                    self.assertTrue(result[0], result)
 
     def test_generate_file_link_is_host_typed_and_resolved(self):
         class Model:

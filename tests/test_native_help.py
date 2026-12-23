@@ -55,7 +55,7 @@ class NativeHelpTests(unittest.TestCase):
                                      for target in item.targets))
         self.assertEqual(web_directory, "web")
         schemas = public_schemas()
-        self.assertEqual(len(schemas), 15)
+        self.assertEqual(len(schemas), 16)
         self.assertIn("LLMLoadDocuments", schemas)
         self.assertIn("LLMFreeComfyModels", schemas)
         self.assertNotIn("LLMExtractOutput", schemas)

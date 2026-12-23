@@ -251,7 +251,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         session = MagicMock()
         session.__aenter__ = AsyncMock(return_value=session)
         session.__aexit__ = AsyncMock(return_value=False)
-        index = MagicMock()
+        index = MagicMock(spec=["search", "device"])
         index.search.return_value = "source passage"
         result = {"final": "answer", "reasoning": "", "messages": []}
         with patch.object(aiohttp, "ClientSession", return_value=session), \

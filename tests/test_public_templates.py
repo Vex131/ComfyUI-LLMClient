@@ -201,7 +201,7 @@ class PublicTemplateTests(unittest.TestCase):
         examples = ROOT.parent / "examples"
         self.assertEqual(list(examples.glob("*.json")), [])
         recipes = sorted((examples / "api").glob("*.json"))
-        self.assertEqual(len(recipes), 14)
+        self.assertEqual(len(recipes), 16)
         for path in recipes:
             with self.subTest(recipe=path.name):
                 self.assertIsInstance(json.loads(path.read_text(encoding="utf-8"))["prompt"], dict)
