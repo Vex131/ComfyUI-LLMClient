@@ -1,0 +1,3 @@
+# Optional local media adapters; install deliberately in the development host.
+# ComfyUI supplies PyTorch; the base node pack already supplies NumPy and Pillow.
+transformers>=4.51.0
