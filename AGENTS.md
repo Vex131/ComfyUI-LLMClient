@@ -7,8 +7,9 @@ These rules keep the repository clean and maintainable for public release.
    `testing.md`; user guides live under `docs/`.
 2. Development documentation describes the current implementation, not the
    chronology of how it was built.
-3. Store maintained review evidence in `docs/run-artifacts/<descriptive-run-name>/`
-   inside this project. These folders are intended to be tracked by Git.
+3. Store local review evidence in `docs/run-artifacts/<descriptive-run-name>/`
+   inside this project. This folder is ignored by Git and excluded from the
+   repository zip, so it is never committed to the public project.
 4. Keep one concise report, one verification manifest and only necessary
    supporting evidence per run. Keep disposable intermediate files outside the
    maintained evidence folder, for example in ignored `artifacts/` or `.tmp/`.
