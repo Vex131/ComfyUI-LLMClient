@@ -22,6 +22,17 @@ Model inference runs on your configured provider.
 - **Manage context:** configure context capacity, optionally compact older
   conversation history, and maintain provider cache continuity where supported.
 - **Monitor execution:** view runtime status and final output.
+- **Retrieve reusable evidence:** opt into persistent SQLite collections,
+  resumable indexing, lexical/semantic rank fusion and local reranking. Native
+  mixed retrieval can select text plus authorized media evidence; Agent visual
+  attachment remains opt-in and **PARTIAL**, with live model/provider
+  qualification pending.
+- **Serve retrieval inference:** an opt-in embedding, reranking,
+  collection and partial media API runs independently of generation workflows.
+  Choose optional tokens or explicit trusted anonymous/proxy access; no duplicate
+  credential is needed in trusted anonymous mode. See the
+  [API reference](docs/retrieval-api.md) and [Files and RAG](docs/files-and-rag.md).
+  Model profiles require local installation; live qualification is separate.
 
 ## Installation
 
@@ -114,7 +125,7 @@ for tested combinations and capability limits.
 
 ## Public nodes
 
-The extension provides fifteen user-facing nodes:
+The extension provides sixteen user-facing nodes:
 
 | Node | What it does |
 | --- | --- |
@@ -126,6 +137,7 @@ The extension provides fifteen user-facing nodes:
 | **LLM Agent Config** | Choose tool registration/protocol and enable authorized tools; connect optional retrieval settings. |
 | **Load Files** | Select supported server-local files or uploaded documents for Generate. |
 | **LLM RAG Config** | Configure local embedding-based retrieval for an Agent workflow. |
+| **LLM Media Sources** | Provide typed server-local image, video, or PCM WAV sources for partial multimodal retrieval. |
 | **LLM Pattern Extract** | Extract declared JSON paths or regex values into STRING outputs. |
 | **LLM Typed Pattern Extract** | Extract declared values into fixed STRING, INT, FLOAT, and BOOLEAN outputs. |
 | **LLM Unload** | Request supported provider resource release/offload operations. |
@@ -142,8 +154,13 @@ and limitations.
 - **Agent tools:** connect Agent Config to enable a tool loop with explicitly
   configured permissions. See [Agent tools](docs/agent-tools.md).
 - **Files and retrieval:** send complete readable files, or connect RAG Config
-  through Agent Config for local embedding-based retrieval. Retrieved passages
-  are sent to the generation provider. See [Files and RAG](docs/files-and-rag.md).
+   through Agent Config for local embedding-based retrieval. Retrieved passages
+   are sent to the generation provider. See [Files and RAG](docs/files-and-rag.md).
+- **Media retrieval:** connect LLM Media Sources to RAG Config for the current
+   partial media indexing/search path. Agent `search_documents` can opt into
+   visual evidence attachment where supported; OCR, automatic captions, and
+   temporal video understanding are not implemented.
+  See [multimodal retrieval](docs/multimodal-retrieval.md).
 - **JSON output:** parse JSON, validate against an optional schema, and configure
   repair attempts. See [Structured output](docs/structured-output.md).
 - **Images and video:** submit ordered image batches or sampled video frames.

@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Shared embedding and reranking services, explicit local model profiles and a
+  disabled-by-default `/llmclient/v1` retrieval provider with optional bearer
+  authentication or explicitly configured trusted anonymous/proxy access.
+- External embeddings work independently of workflows and collections; anonymous
+  callers share one fixed namespace and cannot perform administrative operations.
+- Sampled-video indexing splits frames into compatible inference batches.
+  Multimodal selection admits supporting captions individually after primary
+  evidence; media-only intent skips unrelated text retrieval.
+- Opt-in SQLite document collections, resumable batch indexing, compatible
+  incremental reuse, owner/build-scoped lexical search, hybrid rank fusion,
+  revision-bound evidence and bounded expansion. Mixed native text/media search
+  shares selection and serialized-context budgets.
+- RAG Config retains its existing sockets and initial widget order, with
+  additional retrieval, persistence, segmentation and context settings.
+- Added typed LLM Media Sources wiring and partial local media retrieval,
+  approved storage selectors, shared operator retrieval settings and
+  administrative provider operations. Media/model live qualification remains
+  pending; OCR, automatic captions and temporal video understanding are not
+  implemented. Agent visual evidence attachment is an explicit
+  `search_documents` opt-in and remains partial/unqualified.
+- Ephemeral remains the native privacy default. Direct attachments and session
+  ownership are unchanged. Model/backend live qualification and release gates
+  are recorded separately; model registration does not certify inference quality.
+
 ## 1.0.0
 
 First stable release. Summarizes changes since the 0.1.0 registry release
