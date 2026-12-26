@@ -11,3 +11,9 @@ docs/run-artifacts/
 # Repo agent/developer guides
 AGENTS.md
 CONTRIBUTING.md
+
+# Workstation operation and disposable/runtime data, even if accidentally staged.
+ComfyUI-Launcher-Files/
+.tmp/
+artifacts/
+.playwright-mcp/

@@ -68,3 +68,5 @@ Thumbs.db
 .cursor/
 .codex/
 .opencode/
+# Workstation-only operational helpers; never part of the node pack.
+ComfyUI-Launcher-Files/

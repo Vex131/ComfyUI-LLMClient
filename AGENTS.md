@@ -34,3 +34,22 @@ These rules keep the repository clean and maintainable for public release.
     review bundles, evidence or documentation.
 12. Release preparation never authorizes publication, registry upload or
     production modification by itself.
+13. `.tmp/` is disposable workspace, not permanent storage. Important project
+    artifacts must never exist solely there. Ignored by Git does not mean
+    disposable: establish ownership and verify retained copies before cleanup;
+    never remove uncertain user-owned material.
+14. Final qualification evidence belongs in
+    `docs/run-artifacts/<run-name>/`, including any final portable handoff ZIP.
+    Preserve historical results without rewriting their qualification status.
+15. Delete task-owned temporary scripts when their purpose is complete, or
+    promote genuinely reusable scripts into the appropriate existing tooling
+    directory. Standard tests must not depend on manually created `.tmp/`
+    runners. Prefer `TemporaryDirectory` or equivalent scoped system-temporary
+    storage for disposable test data and helpers.
+16. Avoid duplicate screenshots, logs, archives and source snapshots. Do not
+    retain copied external project source unless genuinely required. Review
+    bundles must not contain runtime credentials or sensitive configuration
+    dumps.
+17. Clean task-owned temporary artifacts before reporting completion. Temporary
+    workspace cleanup must never remove important project artifacts, permanent
+    regression tests, required fixtures or production data.
