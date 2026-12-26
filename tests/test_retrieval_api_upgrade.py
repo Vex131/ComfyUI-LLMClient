@@ -49,9 +49,11 @@ class StorageContextTests(unittest.TestCase):
         aliases = {"_retrieval_api_test.services.retrieval.provider": provider}
         with (mock.patch.dict(sys.modules, aliases),
               mock.patch.object(api, "_engines", return_value=(embedding, ranker)),
-              mock.patch.object(provider, "external_device", return_value="GPU")):
-            api._inference({}, "model", ["text"], None, None)
-            api._rerank({}, "ranker", "query", ["text"], None, None)
+              mock.patch.object(api, "_request_execution", return_value={
+                  "device": "GPU", "execution_profile": "pinned-fixture", "precision": "model-default"})):
+            allowed = {"models": ["model", "ranker"]}
+            api._inference(allowed, "model", ["text"], None, None)
+            api._rerank(allowed, "ranker", "query", ["text"], None, None)
         self.assertEqual(embedding.embed.call_args.kwargs["device"], "GPU")
         self.assertEqual(ranker.rerank.call_args.kwargs["device"], "GPU")
 
@@ -95,11 +97,14 @@ class CorrectiveHTTPTests(AioHTTPTestCase):
         from tests.test_retrieval_multimodal import FakeEngine, png
         from services.retrieval import indexing, storage
         with tempfile.TemporaryDirectory() as directory:
+            engine = FakeEngine()
+            engine.embed = mock.Mock(wraps=engine.embed)
             aliases = {"_retrieval_api_test.services.retrieval.storage": storage,
                        "_retrieval_api_test.services.retrieval.indexing": indexing}
             with (mock.patch.dict(sys.modules, aliases),
                   mock.patch.object(self.api, "_data_path", side_effect=lambda name: Path(directory) / name),
-                  mock.patch.object(self.api, "_media_engine", return_value=FakeEngine())):
+                  mock.patch.object(self.api, "_job_current_config", return_value=self.config),
+                  mock.patch.object(self.api, "_media_engine", return_value=engine)):
                 response = await self.client.post("/llmclient/v1/collections", json={"name": "media"})
                 collection = (await response.json())["id"]
                 url = "/llmclient/v1/collections/" + collection
@@ -108,16 +113,26 @@ class CorrectiveHTTPTests(AioHTTPTestCase):
                 response = await self.client.post(url + "/media", data=form)
                 self.assertEqual(response.status, 201, await response.text())
                 asset = (await response.json())["asset_id"]
-                response = await self.client.post(url + "/media/" + asset + "/index", json={"model": "org/model"})
+                response = await self.client.post(url + "/media/" + asset + "/index", json={
+                    "model": "org/model", "config": {"precision": "fp32"}})
+                self.assertEqual(response.status, 400)
+                response = await self.client.post(url + "/media/" + asset + "/index", json={
+                    "model": "org/model", "config": {"device": "CPU"}})
                 self.assertEqual(response.status, 202, await response.text())
                 job = (await response.json())["id"]
                 await asyncio.gather(*list(self.api._JOB_TASKS))
+                choices = self.api._job_options("alice", job)
+                self.assertEqual(choices["identity"], "org/model-revision")
+                self.assertEqual(choices["execution"]["device"], "CPU")
+                self.assertEqual(engine.embed.call_args.kwargs["config"]["device"], "CPU")
                 response = await self.client.get("/llmclient/v1/jobs/" + job)
                 self.assertEqual((await response.json())["state"], "completed")
                 response = await self.client.post(url + "/media-search", json={
-                    "queries": [{"model": "org/model", "modality": "text", "input": "red picture"}]})
+                    "queries": [{"model": "org/model", "modality": "text", "input": "red picture"}],
+                    "config": {"device": "CPU"}})
                 self.assertEqual(response.status, 200, await response.text())
                 self.assertEqual((await response.json())["data"][0]["asset_id"], asset)
+                self.assertEqual(engine.embed.call_args.kwargs["config"]["device"], "CPU")
                 response = await self.client.get(url + "/media/" + asset + "/content")
                 self.assertEqual(response.status, 200)
                 self.assertEqual(await response.read(), png())

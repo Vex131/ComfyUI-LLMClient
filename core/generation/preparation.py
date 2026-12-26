@@ -496,17 +496,19 @@ def _fingerprint_files(memory_enabled, seed, files, agent_config):
         return fingerprint, file_fingerprint
     if not isinstance(rag_config, dict) or not isinstance(rag_config.get("embedding_model_path"), str):
         return float("nan")
-    if any(key in rag_config for key in ("retrieval", "persistence", "chunk_size")):
+    if any(key in rag_config for key in (
+            "retrieval", "persistence", "chunk_size", "embedding_config",
+            "verification", "exact_phrase", "relevance_threshold")):
         try:
             from ...services.retrieval.native import fingerprint as retrieval_fingerprint
             return fingerprint, file_fingerprint, retrieval_fingerprint(rag_config)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             return float("nan")
     model_fingerprint = documents.model_fingerprint(rag_config["embedding_model_path"])
     if isinstance(model_fingerprint, float):
         return float("nan")
-    # Retrieval settings affect source selection even when the source files and
-    # embedding weights are unchanged. Keep this separate from session ownership.
+    # Legacy output and fingerprint shape stay compatible; inference still uses
+    # the common embedding engine.
     import json
     try:
         retrieval_settings = json.dumps(rag_config, sort_keys=True, allow_nan=False)

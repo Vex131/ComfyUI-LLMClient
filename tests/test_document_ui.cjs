@@ -133,8 +133,65 @@ test("installed preset status refreshes the current menu entry", async () => {
     };
     extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
     assert.match(node.widgets.find(w => w.name === "download_embedding").tooltip, /server.*llm_embeddings/);
+    assert.equal(node.widgets.find(w => w.name === "download_embedding").serialize, false);
+    assert.equal(node.widgets.find(w => w.name === "download_embedding").options.serialize, false);
     await new Promise(resolve => setTimeout(resolve, 10));
     assert.equal(model.value, newValue);
+});
+
+test("legacy RAG button values cannot migrate into retrieval selectors", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const widgets = [
+        ["embedding_model", "Local path / local model"], ["top_k", 5], ["device", "GPU"],
+        ["embedding_config", "model-default"], ["retrieval", "semantic"],
+        ["persistence", "ephemeral"], ["exact_phrase", false], ["verification", "disabled"],
+    ].map(([name, value]) => ({ name, value }));
+    const node = { comfyClass: "LLMRagConfig", widgets, addWidget(type, name, value, callback) {
+        const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+    } };
+    extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
+    for (const named of [undefined, { embedding_model: "MiniLM", top_k: 7, device: "CPU" }]) {
+        // Model the native positional assignment of the old fourth value.
+        widgets.find(w => w.name === "embedding_config").value = "Download selected embedding model";
+        node.onConfigure({ widgets_values: ["MiniLM", 7, "CPU", "Download selected embedding model"],
+            widgets_values_named: named });
+        assert.equal(widgets.find(w => w.name === "embedding_config").value, "model-default");
+        assert.equal(widgets.find(w => w.name === "retrieval").value, "semantic");
+        assert.equal(widgets.find(w => w.name === "device").value, "CPU");
+        assert.equal(widgets.find(w => w.name === "top_k").value, 7);
+    }
+    const saved = {};
+    node.onSerialize(saved);
+    assert.equal(saved.widgets_values_named.download_embedding, undefined);
+});
+
+test("RAG saves and restores current DynamicCombo children by name", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const node = { comfyClass: "LLMRagConfig", widgets: [],
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    const retrieval = node.addWidget("combo", "retrieval", "semantic", value => {
+        node.widgets = node.widgets.filter(w => !w.name.startsWith("retrieval."));
+        if (value === "hybrid_rerank") {
+            node.addWidget("combo", "retrieval.reranking_device", "inherit");
+            node.addWidget("combo", "retrieval.reranking_model", "default");
+        }
+    });
+    extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
+    retrieval.value = "hybrid_rerank"; retrieval.callback(retrieval.value);
+    node.widgets.find(w => w.name === "retrieval.reranking_device").value = "GPU";
+    node.widgets.find(w => w.name === "retrieval.reranking_model").value = "installed";
+    const saved = {};
+    node.onSerialize(saved);
+    assert.equal(saved.widgets_values_named["retrieval.reranking_device"], "GPU");
+    retrieval.value = "semantic"; retrieval.callback(retrieval.value);
+    node.onConfigure(saved);
+    assert.equal(retrieval.value, "hybrid_rerank");
+    assert.equal(node.widgets.find(w => w.name === "retrieval.reranking_device").value, "GPU");
+    assert.equal(node.widgets.find(w => w.name === "retrieval.reranking_model").value, "installed");
 });
 
 test("folder upload sends a basename and keeps the folder in subfolder", async () => {

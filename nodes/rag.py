@@ -7,6 +7,23 @@ from ..services import documents as rag
 LLMDocumentsType = io.Custom("LLM_DOCUMENTS")
 LLMRagConfigType = io.Custom("LLM_RAG_CONFIG")
 LLMMediaSourcesType = io.Custom("LLM_MEDIA_SOURCES")
+LLMProviderType = io.Custom("LLM_PROVIDER")
+LLMModelConfigType = io.Custom("LLM_MODEL_CONFIG")
+
+
+def _verification_controls():
+    return [
+        io.String.Input("verification_instruction", default="", multiline=True, optional=True,
+                        tooltip="Optional information-need instructions, not a universal factual-entailment rule."),
+        io.Int.Input("verification_candidates", default=16, min=1, max=32,
+                     tooltip="Maximum retrieved text candidates assessed in one bounded verification call."),
+        io.Combo.Input("evidence_selection", options=["broad", "support_or_contradict", "support_only", "classify_only"],
+                       default="broad",
+                        tooltip="Choose accepted classifications. Empty accepted evidence remains empty; failures stop the request."),
+        io.Combo.Input("evidence_policy", options=["classification", "strict"],
+                       default="classification", optional=True,
+                       tooltip="Classification preserves existing workflows. Strict requires meaningful exact source quotes for supporting and contradictory evidence; it validates text grounding, not factual truth."),
+    ]
 
 
 def _storage_options():
@@ -81,6 +98,13 @@ class LLMRagConfig(io.ComfyNode):
                              tooltip="Maximum selected evidence items per search: passages for text-only retrieval, or shared text/media evidence for mixed collections. Not the number of source files."),
                 io.Combo.Input("device", options=["GPU", "CPU"], default="GPU",
                                tooltip="Where the local embedding model runs: GPU uses graphics memory and CPU uses system memory. This setting does not change where your generation model runs."),
+                io.DynamicCombo.Input("embedding_config", optional=True, options=[
+                    io.DynamicCombo.Option("model-default", []),
+                    io.DynamicCombo.Option("custom", [
+                        io.String.Input("execution_profile", default="", optional=True,
+                                        tooltip="Optional trusted operator execution profile name."),
+                    ]),
+                ], tooltip="Optional embedding execution settings, separate from generation."),
                 io.DynamicCombo.Input("retrieval", optional=True, options=[
                     io.DynamicCombo.Option("semantic", []),
                     io.DynamicCombo.Option("lexical", []),
@@ -89,6 +113,15 @@ class LLMRagConfig(io.ComfyNode):
                         io.Combo.Input("reranking_model", options=_reranker_options(),
                                        default="bge-reranker-v2-m3",
                                        tooltip="Discovered local reranker profile. Must be installed explicitly; search never downloads weights."),
+                        io.Combo.Input("reranking_precision", options=["model-default", "bf16", "fp32", "fp16"],
+                                       default="model-default",
+                                       tooltip="Reranker precision, subject to operator policy. Explicit bf16 and fp16 require CUDA; model-default uses the configured default."),
+                        io.String.Input("reranking_instruction", default="", optional=True, multiline=True,
+                                         tooltip="Optional custom reranking instruction for Qwen rerankers only. Leave empty to use the model default."),
+                        io.Combo.Input("reranking_device", options=["inherit", "model-default", "CPU", "GPU"], default="inherit",
+                                       tooltip="Inherit the embedding device for legacy behavior, or select a separate device or provider default."),
+                        io.String.Input("reranking_execution_profile", default="", optional=True,
+                                        tooltip="Optional trusted operator execution profile for reranking."),
                     ]),
                 ], tooltip="Semantic matches meaning; lexical matches terms; hybrid fuses ranks. Hybrid rerank additionally scores candidates with a local relevance model."),
                 io.DynamicCombo.Input("persistence", optional=True, options=[
@@ -111,7 +144,32 @@ class LLMRagConfig(io.ComfyNode):
                 io.Int.Input("neighbor_count", default=0, min=0, max=3, optional=True, advanced=True,
                               tooltip="Adjacent passages to consider on each side of a retrieved hit, within the same source section and context budget."),
                 io.Int.Input("context_tokens", default=4096, min=1, max=32768, optional=True, advanced=True,
-                              tooltip="Passage token budget using the embedding tokenizer, or conservative UTF-8 byte units for lexical-only retrieval. This is not the generation model's tokenizer."),
+                               tooltip="Passage token budget using the embedding tokenizer, or conservative UTF-8 byte units for lexical-only retrieval. This is not the generation model's tokenizer."),
+                io.Boolean.Input("exact_phrase", default=False, optional=True, advanced=True,
+                                 tooltip="Require the complete query phrase in returned text passages."),
+                io.DynamicCombo.Input("cosine_filter", optional=True, options=[
+                    io.DynamicCombo.Option("disabled", []),
+                    io.DynamicCombo.Option("enabled", [
+                        io.Float.Input("relevance_threshold", default=0.0, min=-1.0, max=1.0,
+                                       tooltip="Minimum cosine similarity for semantic candidates, not a relevance or factual-truth probability."),
+                    ]),
+                ], tooltip="Optional cosine similarity minimum for semantic candidates; not a reranker or truth score. Unavailable for lexical-only search."),
+                io.DynamicCombo.Input("verification", optional=True, options=[
+                    io.DynamicCombo.Option("disabled", []),
+                    io.DynamicCombo.Option("profile", [
+                        io.String.Input("profile", default="", tooltip="Explicit trusted verification profile; never uses the generation model implicitly."),
+                        *_verification_controls(),
+                    ]),
+                    io.DynamicCombo.Option("native", [
+                        io.String.Input("resource_profile", default="",
+                                        tooltip="Operator-isolated resource profile approving this exact verification provider/model."),
+                        LLMProviderType.Input("verification_model",
+                                              tooltip="Separate explicitly selected verification provider/model; never inherits Generate's model."),
+                        LLMModelConfigType.Input("verification_model_config",
+                                                 tooltip="Separate text generation limits and sampling for verification."),
+                        *_verification_controls(),
+                    ]),
+                ], tooltip="Optional separate text verification. Failures stop retrieval; successful rejection can return no text. Media verification is unsupported."),
                 LLMMediaSourcesType.Input("media_sources", optional=True,
                                           tooltip="Optional typed image, video or PCM WAV sources from LLM Media Sources. Existing files sockets retain document-only behavior."),
                 io.String.Input("visual_model", default="openai/clip-vit-base-patch32", optional=True, advanced=True,
@@ -119,7 +177,13 @@ class LLMRagConfig(io.ComfyNode):
                 io.String.Input("audio_model", default="laion/clap-htsat-unfused", optional=True, advanced=True,
                                 tooltip="Installed registered audio/text embedding profile. Audio similarity is distinct from speech transcription."),
                 io.Int.Input("media_limit", default=4, min=1, max=16, optional=True, advanced=True,
-                             tooltip="Maximum distinct retrieved media assets included as authorized references, not inline base64 payloads."),
+                              tooltip="Maximum distinct retrieved media assets included as authorized references, not inline base64 payloads."),
+                io.Int.Input("lexical_candidates", default=0, min=0, max=200, optional=True, advanced=True,
+                             tooltip="Lexical shortlist size. Zero inherits candidate_count; cannot exceed operator candidate limits."),
+                io.Int.Input("semantic_candidates", default=0, min=0, max=200, optional=True, advanced=True,
+                             tooltip="Semantic shortlist size. Zero inherits candidate_count; independent of final evidence count."),
+                io.Int.Input("rerank_candidates", default=0, min=0, max=200, optional=True, advanced=True,
+                             tooltip="Maximum fused primary candidates reranked once. Zero inherits candidate_count; verification and final context budgets remain separate."),
             ],
             outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config to search files. Retrieved passages and source IDs are sent to the generation provider.")],
         )
@@ -144,17 +208,61 @@ class LLMRagConfig(io.ComfyNode):
                 chunk_size=800, chunk_overlap=150, candidate_count=40,
                 context_bytes=16000, neighbor_count=0, context_tokens=4096,
                 media_sources=None, visual_model="openai/clip-vit-base-patch32",
-                audio_model="laion/clap-htsat-unfused", media_limit=4):
+                audio_model="laion/clap-htsat-unfused", media_limit=4,
+                embedding_config=None, exact_phrase=False, cosine_filter=None, verification=None,
+                lexical_candidates=0, semantic_candidates=0, rerank_candidates=0):
         model_path = rag.resolve_model(embedding_model["embedding_model"],
                                        embedding_model.get("embedding_model_path", ""))
         config = {"embedding_model_path": model_path, "top_k": top_k, "device": device}
         if retrieval is not None:
+            retrieval = dict(retrieval)
+            if not retrieval.get("reranking_execution_profile"):
+                retrieval.pop("reranking_execution_profile", None)
             config["retrieval"] = retrieval
         if persistence is not None:
             config["persistence"] = persistence
         config.update(chunk_size=chunk_size, chunk_overlap=chunk_overlap,
-                       candidate_count=candidate_count, context_bytes=context_bytes,
-                        neighbor_count=neighbor_count, context_tokens=context_tokens)
+                        candidate_count=candidate_count, context_bytes=context_bytes,
+                         neighbor_count=neighbor_count, context_tokens=context_tokens,
+                          exact_phrase=exact_phrase)
+        for name, value in (("lexical_candidates", lexical_candidates),
+                            ("semantic_candidates", semantic_candidates),
+                            ("rerank_candidates", rerank_candidates)):
+            if type(value) is not int or not 0 <= value <= 200:
+                raise ValueError("Invalid " + name + ".")
+            if value:
+                config[name] = value
+        if embedding_config and embedding_config.get("embedding_config") == "custom":
+            options = {key: embedding_config[key] for key in ("execution_profile",)
+                       if embedding_config.get(key) and embedding_config[key] != "model-default"}
+            if options:
+                config["embedding_config"] = options
+        if cosine_filter and cosine_filter.get("cosine_filter") == "enabled":
+            config["relevance_threshold"] = cosine_filter["relevance_threshold"]
+        if verification and verification.get("verification") in ("profile", "native"):
+            accepted = {
+                "broad": ["supporting", "contradictory", "contextual"],
+                "support_or_contradict": ["supporting", "contradictory"],
+                "support_only": ["supporting"],
+                "classify_only": ["supporting", "contradictory", "contextual", "topically_related", "unrelated", "ambiguous"],
+            }
+            policy = verification.get("evidence_selection", "broad")
+            if policy not in accepted:
+                raise ValueError("Invalid evidence selection policy.")
+            assessment = {
+                "max_candidates": verification.get("verification_candidates", 16),
+                "accepted_classes": accepted[policy],
+                "evidence_policy": verification.get("evidence_policy", "classification"),
+            }
+            if verification.get("verification_instruction"):
+                assessment["instruction"] = verification["verification_instruction"]
+            if verification["verification"] == "profile":
+                assessment["profile"] = verification.get("profile", "")
+            else:
+                assessment.update(resource_profile=verification["resource_profile"],
+                                  model=verification["verification_model"],
+                                  model_config=verification["verification_model_config"])
+            config["verification"] = assessment
         if media_sources is not None:
             config.update(media_sources=media_sources, visual_model=visual_model,
                           audio_model=audio_model, media_limit=media_limit)

@@ -64,7 +64,9 @@ for _id, _profile in list(MODEL_PROFILES.items()):
     MODEL_PROFILES[_id] = replace(
         _profile, display_name=_name, parameters=_params, approximate_size=_size,
         pooling=_pool, query_prefix=QUERY_PREFIX if _profile.backend == "qwen-embedding" else "",
-        normalized=_profile.kind == "embedding", source=_id)
+        normalized=_profile.kind == "embedding", source=_id,
+        precisions=(("model-default", "bf16", "fp32", "fp16")
+                    if _profile.backend == "qwen-reranker" else _profile.precisions))
 
 MODEL_ALIASES = {profile.id.rsplit("/", 1)[-1].lower(): profile.id
                  for profile in MODEL_PROFILES.values()}
@@ -202,7 +204,10 @@ class ModelRegistry:
                     or type(profile.max_tokens) is not int or profile.max_tokens <= 0
                     or (profile.dimensions is not None and
                         (type(profile.dimensions) is not int or profile.dimensions <= 0))
-                    or tuple(profile.precisions) != ("model-default",)):
+                    or not profile.precisions
+                    or any(p not in (("model-default", "bf16", "fp32", "fp16")
+                                     if profile.backend == "qwen-reranker" else ("model-default",))
+                           for p in profile.precisions)):
                 raise ValueError("Unsupported trusted model profile.")
             target.register(profile.id, profile.path, profile=profile)
             refreshed.add(profile.id)

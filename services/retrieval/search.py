@@ -44,7 +44,7 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
            lexical_candidates=None, semantic_candidates=None, exact_phrase=False,
            relevance_threshold=None, context_bytes=None, context_tokens=None,
            token_count=None, passage_limit=None, index_id=None, rerank=None,
-            rerank_candidates=None, diagnostics=None):
+             rerank_candidates=None, diagnostics=None, primary_only=False):
     """Search current ready revision. Threshold is cosine similarity, never RRF.
 
     Context budgets cover returned hits and their neighbors together; passages
@@ -151,22 +151,6 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
     lexical_ranks.update((ident, rank) for rank, ident in enumerate(lexical, 1))
     if relevance_threshold is not None:
         scores = {ident: score for ident, score in scores.items() if ident in semantic_scores}
-    used_bytes = used_tokens = used_passages = 0
-    def fits(text):
-        nonlocal used_bytes, used_tokens, used_passages
-        size = len(text.encode("utf-8"))
-        tokens = token_count(text) if context_tokens is not None else 0
-        if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens < 0:
-            raise ValueError("invalid context token count")
-        if ((context_bytes is not None and used_bytes + size > context_bytes)
-                or (context_tokens is not None and used_tokens + tokens > context_tokens)
-                or (passage_limit is not None and used_passages >= passage_limit)):
-            return False
-        used_bytes += size
-        used_tokens += tokens
-        used_passages += 1
-        return True
-    result = []
     columns = "id,document_id,document_revision,passage_id,ordinal,source,page,start,end,text,section,section_id"
     candidates = []
     for ident in sorted(scores, key=lambda i: (-scores[i], i)):
@@ -211,11 +195,83 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
             seen.add(item["index"])
             ordered.append(dict(candidates[item["index"]], rerank_score=score))
         candidates = ordered
-    # Select all primary evidence before spending any budget on neighbors.
     for row in candidates:
+        row["provenance"] = source_status.get(
+            row["document_id"], {"derivative_type": "original_extracted_text", "generated": False})
+    if primary_only:
+        # A verifier shortlist is independent of the final generation budget.
+        if diagnostics is not None:
+            diagnostics.update(ranked_primary_candidates=len(candidates),
+                               verification_shortlist_limit=limit,
+                               verification_shortlist_returned=min(limit, len(candidates)),
+                               verification_shortlist_omitted=max(0, len(candidates) - limit))
+        return candidates[:limit]
+    return finalize_results(
+        store, owner, collection_id, candidates, limit=limit, neighbors=neighbors,
+        context_bytes=context_bytes, context_tokens=context_tokens, token_count=token_count,
+        passage_limit=passage_limit, index_id=build["id"])
+
+
+@_snapshot
+def finalize_results(store, owner, collection_id, candidates, *, limit=5, neighbors=0,
+                     context_bytes=None, context_tokens=None, token_count=None,
+                     passage_limit=None, index_id=None, assessments=None):
+    """Budget accepted primaries first, then expand authoritative contextual rows.
+
+    This also fences asynchronous verification against source/index replacement.
+    No retrieval, reranking or verification inference is repeated here.
+    """
+    collection = store._collection(owner, collection_id)
+    build_id = index_id or collection["active_build"]
+    build = store.db.execute(
+        "SELECT * FROM builds WHERE id=? AND collection_id=? AND state='ready'",
+        (build_id, collection_id)).fetchone()
+    if (not build or build["revision"] != collection["revision"]
+            or build_id != collection["active_build"]):
+        raise RuntimeError("Evidence index changed during selection.")
+    if type(limit) is not int or not 1 <= limit <= 1000 or type(neighbors) is not int or not 0 <= neighbors <= 5:
+        raise ValueError("invalid selection bounds")
+    for value in (context_bytes, context_tokens, passage_limit):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError("invalid context budget")
+    if context_tokens is not None and not callable(token_count):
+        raise ValueError("context token counter required")
+    columns = "id,document_id,document_revision,passage_id,ordinal,source,page,start,end,text,section,section_id"
+    authoritative = []
+    for candidate in candidates:
+        original = store.db.execute(
+            "SELECT " + columns + " FROM chunks WHERE id=? AND build_id=?",
+            (candidate["id"], build_id)).fetchone()
+        if original is None or any(candidate.get(key) != original[key] for key in original.keys()):
+            raise RuntimeError("Evidence source changed during selection.")
+        authoritative.append({key: value for key, value in candidate.items() if key != "neighbors"})
+    source_status = {}
+    if authoritative and store.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='retrieval_media_assets'").fetchone():
+        from .multimodal import MultimodalService
+        source_status = MultimodalService(store).validate_document_sources(
+            owner, collection_id, [row["document_id"] for row in authoritative])
+    used_bytes = used_tokens = used_passages = 0
+    def fits(text):
+        nonlocal used_bytes, used_tokens, used_passages
+        size = len(text.encode("utf-8"))
+        tokens = token_count(text) if context_tokens is not None else 0
+        if type(tokens) is not int or tokens < 0:
+            raise ValueError("invalid context token count")
+        if ((context_bytes is not None and used_bytes + size > context_bytes)
+                or (context_tokens is not None and used_tokens + tokens > context_tokens)
+                or (passage_limit is not None and used_passages >= passage_limit)):
+            return False
+        used_bytes += size
+        used_tokens += tokens
+        used_passages += 1
+        return True
+    result = []
+    # Discarded primaries never trigger expansion or consume neighbour budgets.
+    for row in authoritative:
         if len(result) >= limit:
             break
-        if fits(row["text"]):
+        if source_status.get(row["document_id"], {}) is not None and fits(row["text"]):
             result.append(row)
     seen = {row["id"] for row in result}
     returned = {row["id"]: row for row in result}
@@ -223,8 +279,8 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
         for row in result:
             row["neighbors"] = []
             for near in store.db.execute("SELECT " + columns + """ FROM chunks WHERE build_id=?
-                AND document_id=? AND page=? AND section_id=? AND ordinal BETWEEN ? AND ?
-                AND id!=? ORDER BY ordinal""", (build["id"], row["document_id"], row["page"],
+                AND document_id=? AND document_revision=? AND page=? AND section_id=? AND ordinal BETWEEN ? AND ?
+                AND id!=? ORDER BY ordinal""", (build_id, row["document_id"], row["document_revision"], row["page"],
                 row["section_id"], row["ordinal"] - neighbors, row["ordinal"] + neighbors, row["id"])):
                 near = dict(near)
                 # Neighbors belong to the same verified source document.
@@ -236,7 +292,13 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
                 if near["id"] not in seen and fits(near["text"]):
                     seen.add(near["id"])
                     near["relationship"] = {"type": "neighbor", "primary_id": row["id"],
+                                            "primary_passage_id": row["passage_id"],
                                             "ordinal_offset": near["ordinal"] - row["ordinal"]}
+                    near["evidence_role"] = "context"
+                    near["verification"] = dict((assessments or {}).get(
+                        near["id"], {"status": "not_assessed"}))
+                    if near["id"] in (assessments or {}):
+                        near["independently_assessed"] = True
                     row["neighbors"].append(near)
                     returned[near["id"]] = near
     for row in returned.values():

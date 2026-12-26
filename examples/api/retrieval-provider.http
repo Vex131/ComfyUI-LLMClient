@@ -19,6 +19,22 @@ Content-Type: application/json
 
 {"model":"bge-reranker-v2-m3","query":"medical treatment","documents":["A doctor treated a patient.","A lantern beside a reef."],"top_n":2}
 
+### Qwen instructions are per-request; precision/device remain operator-only.
+### This is a contract example, not observed model qualification.
+POST {{base}}/rerank
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"model":"Qwen/Qwen3-Reranker-4B","query":"medical treatment","documents":["A doctor treated a patient.","A lantern beside a reef."],"top_n":2,"instruction":"Retrieve narrative evidence relevant to the query, including implicit and contradictory evidence."}
+
+### Optional text verification; requires an explicitly configured external profile.
+### Strict quote presence checks grounding, not factual truth.
+POST {{base}}/verify
+Authorization: Bearer {{TOKEN}}
+Content-Type: application/json
+
+{"query":"Was the pump repaired?","candidates":[{"index":17,"text":"The pump was repaired on Tuesday."},{"index":21,"text":"A repair was considered but never carried out."}],"config":{"profile":"document-check","evidence_policy":"strict","accepted_classes":["supporting","contradictory"]}}
+
 ### Explicit retained collection; use its returned ID in subsequent requests.
 POST {{base}}/collections
 Authorization: Bearer {{TOKEN}}

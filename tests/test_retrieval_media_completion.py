@@ -21,7 +21,7 @@ class Engine:
     def compatibility_identity(self, model):
         return model
 
-    def embed(self, model, modality, inputs, device="CPU", cancel=None):
+    def embed(self, model, modality, inputs, device="CPU", cancel=None, config=None):
         return {"identity": model, "dimensions": 2, "vectors": [[1, 0] for _ in inputs]}
 
 

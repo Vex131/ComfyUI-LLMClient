@@ -5,6 +5,15 @@
 - Shared embedding and reranking services, explicit local model profiles and a
   disabled-by-default `/llmclient/v1` retrieval provider with optional bearer
   authentication or explicitly configured trusted anonymous/proxy access.
+- Added local Qwen3 reranking precision, instruction, batching and resource
+  controls; registration and offline fixtures do not qualify live inference.
+- Unified retrieval settings and execution-profile resolution across native and
+  HTTP paths, with automatic settings discovery and per-instance binding.
+  Optional text evidence verification uses explicit operator profiles. Strict
+  evidence policy requires meaningful exact quotes for supporting/contradictory
+  labels. Search verifies ranked primary passages before applying delivery
+  budgets and adding unverified context neighbors; no result guarantees truth or
+  live qualification.
 - External embeddings work independently of workflows and collections; anonymous
   callers share one fixed namespace and cannot perform administrative operations.
 - Sampled-video indexing splits frames into compatible inference batches.
@@ -15,7 +24,8 @@
   revision-bound evidence and bounded expansion. Mixed native text/media search
   shares selection and serialized-context budgets.
 - RAG Config retains its existing sockets and initial widget order, with
-  additional retrieval, persistence, segmentation and context settings.
+  additional retrieval, persistence, segmentation, context and independent
+  retrieval-stage candidate budget settings.
 - Added typed LLM Media Sources wiring and partial local media retrieval,
   approved storage selectors, shared operator retrieval settings and
   administrative provider operations. Media/model live qualification remains

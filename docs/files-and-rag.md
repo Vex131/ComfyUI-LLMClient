@@ -158,11 +158,50 @@ candidate ranks with reciprocal-rank fusion; it does not compare BM25 and cosine
 as a common score. Hybrid reranking scores original candidate texts, preserves
 their identities, then selects results. Reranking never rewrites evidence.
 Missing capabilities fail explicitly; there is no silent mode substitution.
+Native `hybrid_rerank` can select a registered reranker, Qwen3 precision and
+optional Qwen3 instruction through the existing nested RAG configuration.
+`reranking_precision` defaults to `model-default`; `reranking_instruction`
+defaults to empty (use the existing instruction). Operator precision policy
+still takes precedence. These controls appear only for `hybrid_rerank`; the
+current plain model combo cannot further hide Qwen-only controls. Unsupported
+explicit combinations fail rather than being ignored. The external `/rerank`
+API accepts `instruction` and optional request-scoped `config` execution selectors,
+subject to operator restrictions. Reranking
+does not persist scores or write collection data. Model registration and
+fixture coverage are not live qualification; the current Qwen3 reranker live
+status is **UNVERIFIED**.
+
+Optional verification is applied to ranked primary text passages before final
+context budgets and neighbor expansion. The verifier receives a bounded whole-
+candidate prefix; candidates omitted for verifier input limits are reported in
+coverage, not clipped. After successful verification, accepted primaries are
+budgeted first. Neighbor passages are added afterward as `context` with
+`verification.status=not_assessed`; expansion makes no additional verifier calls.
+If a neighbor was independently assessed in the primary shortlist, it retains
+its own assessment and `independently_assessed=true`. A
+source/index revision fence prevents returning evidence from a collection that
+changed during verification. Strict evidence policy requires a supporting or
+contradictory classification to include an exact quote containing a letter or
+digit, and rejects any supplied quote without one. It checks textual grounding,
+not whether the quote or classification is factually correct. The default
+`classification` policy preserves the prior quote requirements.
+When a nonempty shortlist has no candidate that fits, verification fails
+explicitly rather than reporting a successful empty selection.
+Native text search checks interruption before and between retrieval stages and
+passes it to embedding, reranking and token counting. An in-progress model
+forward is allowed to finish; cancelling its caller does not forcibly stop it.
+Host-requested interruption uses ComfyUI's prompt interruption exception so the
+prompt worker can record cancellation and continue processing later requests.
 
 Passage locations refer to **extracted text**, not byte offsets in original PDF
 or DOCX binaries. Page identifiers retain original PDF page numbers. Expansion
 does not cross source/page/section boundaries and respects result-count, token and byte
 budgets. Top-k retrieval does not establish comprehensive source coverage.
+
+The additional `lexical_candidates`, `semantic_candidates` and
+`rerank_candidates` controls default to `0` (inherit `candidate_count`). A
+positive stage-specific value sets that stage's candidate budget, from 1 up to
+`candidate_count`; it cannot increase the shared bound or operator ceiling.
 
 ## Persistence and collection lifecycle
 
@@ -213,16 +252,146 @@ transcript text as the usable path, not an audio attachment. This capability is
 and temporal video understanding are not built-in. See the
 [multimodal retrieval guide](multimodal-retrieval.md).
 
-Trusted operator settings are read from the JSON file named by
-`COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS`. It is separate from provider credentials.
-Missing settings use safe defaults; an explicitly named unreadable or malformed
-file fails closed. Supported top-level sections are `runtime`, `storage`,
-`quotas`, `cache`, and `media`. Runtime controls include memory budgets,
+Trusted operator settings are discovered automatically at
+`$XDG_CONFIG_HOME/comfyui-llmclient/retrieval-settings.json`, or
+`~/.config/comfyui-llmclient/retrieval-settings.json` when XDG is unset (including
+Windows). The optional `COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS` explicit file takes
+precedence and remains backward compatible. This is separate from
+`retrieval-provider.json` access settings and provider credentials. Missing
+automatic settings use built-in defaults; malformed persistent settings or an
+unreadable/malformed explicit file fail closed. Supported top-level sections
+include `runtime`, `storage`, `quotas`, `cache`, `media`, `retrieval`,
+`verification`, and optional `instances`. Runtime controls include memory budgets,
 residency/admission, CPU/GPU policy, model overrides, identity policy, and
 immutable revision pins. Storage policy supports `locations`, `custom_roots`,
 `temp_dir`, `derived_media_dir`, and ephemeral-cache limits. Quotas include
 `temporary_bytes` (default 512 MiB) and `indexing_concurrency` (default 16),
 alongside collection/document/storage limits. Omitted values use defaults.
+
+Keep this JSON in a persistent operator-owned configuration directory, outside
+temporary folders, qualification evidence and public source control. Normal
+operation needs no launcher assignment or global environment variable.
+`instances` maps an operator-bound ComfyUI runtime port to per-instance settings.
+An unknown or unidentifiable instance fails safely when instance bindings are
+present. A port selects configuration, not hardware authorization: GPU execution
+must also satisfy policy and the expected physical UUID. Logical `cuda:0` alone
+does not identify a physical GPU. Configure every intended instance explicitly;
+do not put a GPU default in the shared base when only one instance should use it.
+
+Resolution applies built-ins, persistent defaults, compatible saved execution
+preferences, then explicit workflow/request selectors. Trusted restrictions are
+validated afterwards, not overwritten. `runtime.execution_defaults` supplies
+overridable selectors; `runtime.execution_profiles` supplies approved named
+routes. Legacy `model_overrides` retain their restrictive meaning for
+compatibility; migrate deliberately rather than silently weakening them.
+`retrieval.defaults` supplies shared retrieval options and `retrieval.limits`
+sets operator ceilings. Changing a default does not grant access, and inference
+never saves request choices globally.
+
+Before adopting an older explicitly selected file, back up it and the actual
+launcher, validate the complete candidate configuration, then obtain operator
+approval before applying it. A source-copy launcher edit is not proof of normal
+startup. Verify discovery, physical route and precision after an authorized
+ordinary restart without the assignment. Do not remove unrelated launcher
+arguments. See the configuration tool's help for validation and migration
+operations; no migration is implicitly performed during inference.
+
+Local tooling (no models are loaded by these settings actions):
+
+```text
+python tools/configure_retrieval.py --settings-show --instance-port 9002
+python tools/configure_retrieval.py --settings-validate --instance-port 9002
+python tools/configure_retrieval.py --settings-patch operator-changes.json
+```
+
+The patch is a deep merge, validated across all configured instances. It is
+dry-run unless `--apply` is explicitly supplied; existing settings are backed
+up without overwriting an earlier backup. `--settings-migrate` adopts an
+explicitly selected legacy file into automatic discovery, with source and
+destination backups on apply. Review instance isolation before migrating a
+single-instance file to a shared default. `--instance-port` is a local
+inspection option, never a required ComfyUI launcher flag. Existing `--show`,
+authentication/model allowlisting flags and credential storage remain separate.
+
+Example operator layout for two instances (replace ports, UUID and routes for
+the actual host; a placeholder UUID cannot execute):
+
+```json
+{
+  "instances": {
+    "9001": {"runtime": {"allow_gpu": false}},
+    "9002": {
+      "runtime": {
+        "allow_gpu": true,
+        "external_gpu_mode": "operator_exclusive",
+        "external_gpu_models": ["Qwen/Qwen3-Reranker-4B"],
+        "execution_profiles": {
+          "approved-ranker": {
+            "device": "GPU",
+            "precision": "bf16",
+            "cuda_device": "cuda:0",
+            "expected_gpu_uuid": "GPU-REPLACE-WITH-PHYSICAL-UUID"
+          }
+        },
+        "external_execution_profiles": ["approved-ranker"],
+        "model_defaults": {
+          "sentence-transformers/all-MiniLM-L6-v2": {"device": "CPU"},
+          "Qwen/Qwen3-Reranker-4B": {"execution_profile": "approved-ranker"}
+        }
+      },
+      "retrieval": {
+        "defaults": {"retrieval": "hybrid", "candidate_count": 32},
+        "limits": {"candidate_count": 128}
+      }
+    }
+  }
+}
+```
+
+This does not enable API access by itself: `retrieval-provider.json` still owns
+enablement, authentication, operations, model allowlists and ownership.
+Profiles are selectable only when allowed by the external profile allowlist.
+Use restrictive `model_overrides` only for actual fixed restrictions and
+resource limits, not as a substitute for overridable `model_defaults`.
+Changing process-level residency/admission budgets requires a coordinated
+restart; discovery and inference are not a live runtime reconfiguration service.
+
+For native CPU embedding with GPU reranking, select `device=CPU`,
+`retrieval=hybrid_rerank`, the installed reranker, its supported precision, and
+`reranking_device=model-default` with the approved profile. The RAG node's
+embedding execution controls expose only implemented selectors; explicit
+non-default embedding precision is currently rejected by the shared backend.
+Query/document prefix behavior remains model-profile defined rather than an
+unimplemented arbitrary-prefix widget.
+
+Optional verification can select a named profile, or connect a separate LLM
+Provider and LLM Model Config in `verification=native` mode. Its resource profile
+must approve that exact provider/model. Example trusted profile definition:
+
+```json
+{
+  "verification": {
+    "profiles": {
+      "document-check": {
+        "resource_policy": "operator_isolated",
+        "max_context": 32768,
+        "external_enabled": false,
+        "model": {"base_url": "http://127.0.0.1:8080/v1", "model": "installed-text-model"},
+        "model_config": {"max_output_tokens": 2048, "timeout_seconds": 60}
+      }
+    }
+  }
+}
+```
+
+This is explicit operator approval, not a hardware lock or proof of available
+resources. No verifier model is downloaded. Increase the accepted context only
+when the existing provider/model actually supports it. External access needs
+`external_enabled=true` as well as the inference grant. `broad`,
+`support_or_contradict`, `support_only`, and `classify_only` select different
+evidence policies; none introduces a forced fallback when all evidence is
+rejected. Verification failures stop retrieval rather than masquerading as a
+valid empty result. See [the API classifications](retrieval-api.md#optional-evidence-verification).
 
 Media `source_policy` is configured under trusted `media` settings. `strict`
 (default) hashes and verifies source bytes; `metadata` uses file metadata for
@@ -312,7 +481,11 @@ by filesystem device without recursively scanning originals. Temporary
 reservations sharing that device count against its free-space floor; cache
 staging uses the same reservation mechanism. These are application checks and
 process-local estimates, not cross-process reservations or hard OS quotas.
-File lengths are not physical allocation, cumulative I/O or process RSS.
+Logical bytes and database/sidecar file lengths describe current stored data;
+page estimates are precommit planning; filesystem free-space/stat observations
+describe a filesystem snapshot. None measures cumulative application writes,
+physical block allocation, SSD/NAND writes or process RSS. File length is not
+physical allocation, and SQLite may reuse freed pages rather than shrink files.
 
 Disposable native indexes share a connection owner across cached/configured
 views. Eviction drops the cache reference without closing another live view.

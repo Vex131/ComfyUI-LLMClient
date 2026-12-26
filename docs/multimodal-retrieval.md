@@ -110,6 +110,14 @@ backfill, not every source while vectors are scanned.
 The waveform resampler is intended for bounded retrieval preparation, not
 high-fidelity audio mastering.
 
+Optional evidence verification applies to retrieved **text candidates only**;
+it does not evaluate media payloads or turn media matches into proof. A verifier
+failure or malformed response is unqualified, not a rejection, and successful
+classifications are not a factual-truth guarantee. Live verifier/provider
+qualification remains separate from local profile configuration. In mixed
+retrieval, verification still assesses only ranked text primaries; media
+evidence and later-added context neighbors are not verifier inputs.
+
 **PARTIAL:** automatic OCR/caption generation, video soundtrack transcription,
 temporal video encoders and multimodal rerankers are not implemented. Agent
 `search_documents` supports explicit `include_media=true`: compatible retrieved
@@ -130,3 +138,11 @@ GPU coexistence, retrieval recall and downstream application quality remain
 
 Exact authenticated schemas and permission requirements are in
 [Retrieval API](retrieval-api.md).
+
+Existing external multimodal JSON embeddings, media search and media
+index/transcription jobs accept request-scoped `config` execution selectors:
+`device` and an approved `execution_profile`, with `precision` restricted to
+`model-default` for these adapters. This does not add new model capabilities.
+Index jobs validate before acknowledgement, retain sanitized effective choices
+and revalidate policy/compatible representation at execution. Requests cannot
+select filesystem routes, credentials or physical GPU identifiers.

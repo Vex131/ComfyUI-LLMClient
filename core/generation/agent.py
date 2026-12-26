@@ -79,16 +79,21 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
         path = rag.descriptor_path(documents) if documents is not None else None
         if rag_config is None:
             reference = await preparation.full_document_reference(documents)
-        elif any(key in rag_config for key in ("retrieval", "persistence", "chunk_size")):
-            from ...services.retrieval.native import load_native_index, normalize_config
+        elif any(key in rag_config for key in (
+                "retrieval", "persistence", "chunk_size", "embedding_config",
+                "verification", "exact_phrase", "relevance_threshold")):
+            from ...services.retrieval.native import load_native_index_async, normalize_config
             normalized = normalize_config(rag_config)
             if media_sources:
                 from ...services.retrieval.native_media import load_native_media_index
                 index = await rag.run_cpu_task(load_native_media_index, path, normalized)
             else:
-                index = await rag.run_cpu_task(load_native_index, path, normalized)
+                index = await load_native_index_async(path, normalized)
             top_k = normalized["top_k"]
         else:
+            # Legacy serialized workflows keep their existing adapter and output
+            # format; DocumentIndex already delegates inference to the shared
+            # embedding registry/runtime.
             if (not isinstance(rag_config, dict) or
                     not isinstance(rag_config.get("embedding_model_path"), str) or
                     not rag_config["embedding_model_path"].strip() or

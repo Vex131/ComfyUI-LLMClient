@@ -13,7 +13,7 @@ from .media import DEFAULT_LIMITS, source_bytes, source_signature
 from .multimodal import MultimodalService, MediaEmbeddingEngine
 from .native import (NativeIndex, _NATIVE_OWNER, embedding_engine, normalize_config, storage_path,
                      index_config_identity, configured_adapter,
-                     document_embedding_identity,
+                     document_embedding_identity, _execution_kwargs, verify_result,
                      _INDEX_CACHE as _CACHE, _INDEX_LOCK as _CACHE_LOCK)
 from .settings import load_settings
 from .storage import RetrievalStore
@@ -195,7 +195,7 @@ class NativeMediaIndex:
                     if self.text and self.text.mode != "lexical":
                         return self.engine.token_count(
                             self.text.model_id, [value], purpose="document",
-                            device=self.device)["counts"][0]
+                            device=self.device, **_execution_kwargs(self.config))["counts"][0]
                     # Conservative UTF-8 envelope, not a provider token estimate.
                     return len(value.encode("utf-8"))
                 base = {key: value for key, value in text.items() if key != "results"}
@@ -213,6 +213,12 @@ class NativeMediaIndex:
 
     async def search_async(self, query, top_k=5, *, intent="mixed"):
         from functools import partial
+        if self.config.get("verification"):
+            if intent != "text":
+                raise ValueError("Verification of media evidence is not supported; search text only.")
+            if self.text:
+                return await self.text.search_async(query, top_k)
+            return await verify_result(query, {"results": [], "collection_id": self.collection_id}, self.config)
         return await documents.run_cpu_task(partial(self.search_structured, intent=intent), query, top_k)
 
     def resolve_media_evidence(self, reference):

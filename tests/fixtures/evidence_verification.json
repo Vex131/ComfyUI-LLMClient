@@ -1,0 +1,17 @@
+[
+  {"case":"direct","query":"What color is the flag?","text":"The flag is blue.","label":"supporting"},
+  {"case":"contradiction","query":"The bridge opened in 2001.","text":"The bridge opened in 2004.","label":"contradictory"},
+  {"case":"implicit","query":"Did the plants receive water?","text":"Mira watered every plant this morning.","label":"supporting"},
+  {"case":"overlap","query":"Did Ada discover the comet?","text":"Ada watched a comet through her telescope.","label":"topically_related"},
+  {"case":"alias","query":"Did Samuel Clemens write novels?","text":"Mark Twain, also known as Samuel Clemens, wrote novels.","label":"supporting"},
+  {"case":"temporal","query":"Was the store open in 2020?","text":"The store opened in 2022.","label":"contradictory"},
+  {"case":"hypothetical","query":"Did the rover land on Mars?","text":"If the rover landed on Mars, it would collect samples.","label":"topically_related"},
+  {"case":"broad","query":"Information about coral reefs","text":"Coral reefs host many marine species.","label":"supporting"},
+  {"case":"contextual-meeting","query":"Why was the release postponed?","text":"The release committee met on Tuesday, a day before the postponement.","label":"contextual"},
+  {"case":"unrelated-record","query":"Was the building inspected?","text":"The cafeteria menu changes every Monday.","label":"unrelated"},
+  {"case":"ambiguous-report","query":"Did the backup complete?","text":"The status display was unreadable and no log was retained.","label":"ambiguous"},
+  {"case":"shared-location-unsupported","query":"Did the laboratory flood?","text":"The laboratory hosted a safety seminar about flood response.","label":"topically_related"},
+  {"case":"technical-direct","query":"Can this command overwrite an existing file?","text":"The command refuses to run when the destination file already exists.","label":"contradictory"},
+  {"case":"meeting-implicit","query":"Was Lee present at the meeting?","text":"Lee presented the quarterly results during the meeting.","label":"supporting"},
+  {"case":"verified-alias-context","query":"Who repaired the bridge: Mara or Elin?","text":"Lantern repaired the bridge.","context":{"verified_aliases":[{"entity":"Mara","alias":"Lantern"}]},"label":"supporting"}
+]

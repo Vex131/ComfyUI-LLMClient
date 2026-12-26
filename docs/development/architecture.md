@@ -447,13 +447,72 @@ embeddings. The compatibility facade's vector/chunk LRU has independent byte and
 entry budgets; eviction drops only its cache reference, not an active caller or
 durable collection.
 
+Retrieval leases keep the loaded backend only in the residency entry, not in a
+loader local across inference. Eviction drops that reference before garbage
+collection/cache cleanup. Cancellation observed immediately after loading uses
+the same eviction path before releasing admission. Callers must drop their own
+backend references before exiting a lease. Cleanup does not clear process-wide
+cuBLAS workspaces or reset the CUDA context: shared library workspace can remain
+allocated without a resident retrieval model.
+
 ### Retrieval service boundary
 
-Node and HTTP adapters share model inference, segmentation, storage and search
-services. The external raw-input embedding contract does not insert native
-query instructions. Registry keys are distinct from display labels and model
-paths; only trusted operator configuration binds external keys to local models.
-Loading is local-only with remote model code disabled.
+Node and HTTP adapters share model inference, segmentation, storage, search,
+execution-policy resolution and optional text evidence verification. The
+external raw-input embedding contract does not insert native query instructions.
+Registry keys are distinct from display labels and model paths; only trusted
+operator configuration binds external keys to local models. Loading is local-only
+with remote model code disabled.
+
+Retrieval settings are optional. Without an override, the resolver checks
+`~/.config/comfyui-llmclient/retrieval-settings.json` (or
+`%XDG_CONFIG_HOME%/comfyui-llmclient/retrieval-settings.json` when
+`XDG_CONFIG_HOME` is set); `COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS` explicitly
+selects another file. Missing settings use built-in defaults. A malformed
+explicit file, an unknown configured instance, or invalid settings fail closed.
+An `instances` map is selected by the running ComfyUI port; shared top-level
+settings are merged with that instance's overrides. Execution profiles expose
+named device/precision choices, but physical GPU routing remains operator-only:
+GPU profiles require both a CUDA device and expected GPU UUID, and callers cannot
+send either physical selector. These restrictions are distinct from defaults;
+operator defaults and model restrictions are resolved centrally for both node
+and HTTP requests.
+
+Optional verification classifies bounded text candidates as supporting,
+contradictory, contextual, topically related, unrelated or ambiguous. Native
+workflows choose either a named trusted profile or a separate provider/model
+bound to an operator-isolated resource profile; verification never implicitly
+reuses Generate's provider. The standalone HTTP `POST /llmclient/v1/verify`
+accepts `{query, candidates, config}` and permits only a named profile marked
+`external_enabled`. Verification is text-only, sends candidate text to the
+configured generation provider, and does not alter retrieval storage or write
+inference results there. A successful label or quoted substring is not a
+guarantee of factual truth. Failed or malformed responses are unqualified, not
+rejections; only a successful result can select candidates, and successful
+selection may be empty. Runtime identity is reported as unattested; offline
+fixtures do not qualify a live provider or model.
+
+Integrated collection search retrieves ranked primary passages before applying
+the final context budget. It prepares the largest whole-candidate prefix that
+fits verification input bounds, reports omitted coverage, and never truncates
+candidate text. After verification, accepted primaries are budgeted before
+neighbor expansion. Neighbors are scoped to the same document revision, page
+and section, are marked `evidence_role=context` and
+`verification.status=not_assessed`, and never invoke the verifier for expansion.
+If already assessed in the primary shortlist, a neighbor instead retains its own
+assessment with `independently_assessed=true`. Finalization
+rechecks the active index and original passage rows after the asynchronous
+verifier call; a changed revision fails closed. Strict policy additionally
+requires meaningful exact quotes for supporting/contradictory labels, but does
+not establish truth.
+
+Verification admission is process-wide per normalized provider endpoint:
+defaults are concurrency 1, four waiters and a five-second wait; operator
+ceilings are 8, 64 and 60 seconds respectively. Uncertain remote failures,
+timeouts and in-flight cancellation quarantine the endpoint until process restart.
+The operator must first confirm uncertain remote work has stopped. Pre-generation
+cancellation releases admission without quarantine. This
+limits local reuse after uncertainty; it is not cross-process isolation.
 
 External service enablement and operation categories are independent of access
 mode. Legacy configurations retain token authentication and credential references.
@@ -531,6 +590,9 @@ configured roots by filesystem without walking or counting external originals.
 These are not complete physical allocation or cross-process reservation
 measurements; an unavailable configured root fails closed instead of being
 recreated. SQLite may reuse freed pages rather than shrink files.
+These application counters and filesystem observations do not measure
+cumulative application write traffic, physical allocation or SSD/NAND writes;
+file-size changes cannot establish physical storage wear.
 
 Media support remains **PARTIAL**: image/text and audio/text adapters,
 timestamped WAV transcription, sampled-frame retrieval, shared mixed-evidence

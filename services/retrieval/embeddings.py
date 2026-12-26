@@ -29,11 +29,11 @@ def _file_signature(path):
                  for stat in (file.stat(),))
 
 
-def _load(profile, device):
+def _load(profile, device, actual_device=None):
     check_runtime_requirements(profile)
     check_embedding_representation(profile)
     from sentence_transformers import SentenceTransformer
-    return SentenceTransformer(profile.path, device=resolve_device(device), local_files_only=True,
+    return SentenceTransformer(profile.path, device=actual_device or resolve_device(device), local_files_only=True,
                                 trust_remote_code=False)
 
 
@@ -90,20 +90,22 @@ class EmbeddingEngine:
             model_id, "embedding", "sentence-transformers", max_tokens=2**31 - 1))
         return model_id
 
-    def preload(self, model, device="CPU"):
+    def preload(self, model, device=None, config=None):
         """Load using the normal lease; on-demand residency releases immediately."""
         profile = self.registry.lookup(model, "embedding")
+        device, execution_profile, actual = self._execution(profile, device, config)
         revision = cached_model_identity(profile.path)
-        with self.runtime.lease((profile.id, revision, device, "embedding"), profile, device,
-                                self.backend_factory):
-            actual = resolve_device(device)
-        return {"model": model, "revision": revision, "device": actual,
+        key = self._runtime_key(profile, revision, device, actual, execution_profile)
+        loader = self.backend_factory if actual is None or self.backend_factory is not _load else (
+            lambda p, d: _load(p, d, actual))
+        with self.runtime.lease(key, profile, device, loader, execution_profile=execution_profile):
+            actual_device = actual or resolve_device(device)
+        return {"model": model, "revision": revision, "device": actual_device,
                 "runtime": self.runtime.stats()}
 
-    def compatibility_identity(self, model, dimensions=None, device="CPU"):
-        if device not in ("CPU", "GPU"):
-            raise ValueError("Unknown device.")
+    def compatibility_identity(self, model, dimensions=None, device=None, config=None):
         profile = self.registry.lookup(model, "embedding")
+        self._execution(profile, device, config)
         self._validate_dimensions(profile, dimensions)
         return self._identity(profile, cached_model_identity(profile.path), dimensions)
 
@@ -125,39 +127,48 @@ class EmbeddingEngine:
                 raise ValueError("Model does not support requested dimensions.")
 
     @contextmanager
-    def _lease(self, model, profile, revision, device, cancel):
+    def _lease(self, model, profile, revision, device, cancel, execution_profile=None, actual=None):
         current = getattr(self._session, "current", None)
         if current is not None:
-            if current.model != model or current.device != device:
+            if current.model != model or current.device != device or current.execution_profile != execution_profile:
                 raise ValueError("Session model and device cannot be changed.")
             check_cancel(cancel)
             yield current.backend
         else:
-            with self.runtime.lease((profile.id, revision, device, "embedding"), profile, device,
-                                    self.backend_factory, cancel) as backend:
+            loader = self.backend_factory if actual is None or self.backend_factory is not _load else (
+                lambda p, d: _load(p, d, actual))
+            key = self._runtime_key(profile, revision, device, actual, execution_profile)
+            with self.runtime.lease(key, profile, device,
+                                    loader, cancel, execution_profile=execution_profile) as backend:
                 try:
                     yield backend
                 finally:
                     del backend
 
     @contextmanager
-    def session(self, model, device="CPU", purpose="document", dimensions=None, cancel=None):
+    def session(self, model, device=None, purpose="document", dimensions=None, cancel=None, config=None):
         if getattr(self._session, "current", None) is not None:
             raise RuntimeError("Nested embedding sessions are not supported.")
         if purpose not in ("raw", "query", "document"):
             raise ValueError("Unknown embedding purpose.")
         profile = self.registry.lookup(model, "embedding")
+        device, execution_profile, actual = self._execution(profile, device, config)
         signature = _file_signature(profile.path)
         revision = model_identity(profile.path)
         if _file_signature(profile.path) != signature:
             raise ValueError("Model changed during session initialization.")
         self._validate_dimensions(profile, dimensions)
         identity = self._identity(profile, revision, dimensions)
-        with self.runtime.lease((profile.id, revision, device, "embedding"), profile, device,
-                                self.backend_factory, cancel) as backend:
+        loader = self.backend_factory if actual is None or self.backend_factory is not _load else (
+            lambda p, d: _load(p, d, actual))
+        key = self._runtime_key(profile, revision, device, actual, execution_profile)
+        with self.runtime.lease(key, profile, device,
+                                loader, cancel, execution_profile=execution_profile) as backend:
             session = _EmbeddingSession(self, model, device, purpose, dimensions, identity, revision,
                                          backend, min(profile.max_tokens, int(backend.max_seq_length)), cancel)
             session.signature = signature
+            session.execution_profile = execution_profile
+            session.config = config
             self._session.current = session
             try:
                 yield session
@@ -169,7 +180,7 @@ class EmbeddingEngine:
                 session.closed = True
                 del backend
 
-    def token_count(self, model, texts, purpose="raw", device="CPU", cancel=None):
+    def token_count(self, model, texts, purpose="raw", device=None, cancel=None, config=None):
         if purpose not in ("raw", "query", "document"):
             raise ValueError("Unknown embedding purpose.")
         if (not isinstance(texts, (list, tuple)) or len(texts) > MAX_INPUTS
@@ -178,6 +189,7 @@ class EmbeddingEngine:
         if sum(len(t.encode("utf-8")) for t in texts) > MAX_REQUEST_BYTES:
             raise ValueError("Embedding request exceeds byte limit.")
         profile = self.registry.lookup(model, "embedding")
+        device, execution_profile, actual = self._execution(profile, device, config)
         current = getattr(self._session, "current", None)
         revision = current.revision if current is not None and current.model == model else cached_model_identity(profile.path)
         prepared = [profile.query_prefix + text if purpose == "query"
@@ -215,7 +227,7 @@ class EmbeddingEngine:
         self._counts.put(key, (tuple(counts), limit))
         return {"counts": counts, "max_tokens": limit}
 
-    def embed(self, model, texts, purpose="raw", device="CPU", dimensions=None, cancel=None):
+    def embed(self, model, texts, purpose="raw", device=None, dimensions=None, cancel=None, config=None):
         started = time.monotonic()
         if purpose not in ("raw", "query", "document"):
             raise ValueError("Unknown embedding purpose.")
@@ -225,6 +237,7 @@ class EmbeddingEngine:
         if sum(len(t.encode("utf-8")) for t in texts) > MAX_REQUEST_BYTES:
             raise ValueError("Embedding request exceeds byte limit.")
         profile = self.registry.lookup(model, "embedding")
+        device, execution_profile, actual = self._execution(profile, device, config)
         self._validate_dimensions(profile, dimensions)
         current = getattr(self._session, "current", None)
         if current is not None and current.model == model:
@@ -236,12 +249,12 @@ class EmbeddingEngine:
             identity = self._identity(profile, revision, dimensions)
         prepared = [profile.query_prefix + text if purpose == "query"
                     else text for text in texts]
-        key = (profile.id, identity, device, purpose, dimensions, tuple(prepared))
+        key = (profile.id, identity, device, actual, purpose, dimensions, tuple(prepared))
         check_cancel(cancel)
         self.runtime.validate_device(profile.id, device)
         if current is not None and _file_signature(profile.path) != current.signature:
             raise ValueError("Model changed during inference.")
-        if current is not None and (current.model != model or current.device != device):
+        if current is not None and (current.model != model or current.device != device or current.execution_profile != execution_profile):
             raise ValueError("Session model and device cannot be changed.")
         cached = self.cache.get(key) if purpose == "query" else None
         if cached is not None:
@@ -249,9 +262,9 @@ class EmbeddingEngine:
             return {"model": model, "revision": revision, "identity": identity,
                     "data": [{"index": i, "embedding": list(vector)} for i, vector in enumerate(vectors)],
                     "usage": {"prompt_tokens": sum(counts), "total_tokens": sum(counts)},
-                    "device": resolve_device(device),
+                     "device": actual or resolve_device(device),
                     "timing": {"seconds": time.monotonic() - started}}
-        with self._lease(model, profile, revision, device, cancel) as backend:
+        with self._lease(model, profile, revision, device, cancel, execution_profile, actual) as backend:
             tokenizer = backend.tokenizer
             tokenized = tokenizer(prepared, add_special_tokens=True, truncation=False)
             counts = [len(ids) for ids in tokenized["input_ids"]]
@@ -313,11 +326,31 @@ class EmbeddingEngine:
         return {"model": model, "revision": revision, "identity": identity,
                 "data": [{"index": i, "embedding": list(vector)} for i, vector in enumerate(vectors)],
                  "usage": {"prompt_tokens": sum(counts), "total_tokens": sum(counts)},
-                 "device": resolve_device(device),
+                 "device": actual or resolve_device(device),
                 "timing": {"seconds": time.monotonic() - started}}
 
-    async def embed_async(self, model, texts, purpose="raw", device="CPU", dimensions=None, cancel=None):
-        return await run_async(self.embed, model, texts, purpose, device, dimensions, cancel)
+    async def embed_async(self, model, texts, purpose="raw", device=None, dimensions=None, cancel=None, config=None):
+        return await run_async(self.embed, model, texts, purpose, device, dimensions, cancel, config)
+
+    def _execution(self, profile, device, config):
+        name = None
+        if config is not None:
+            from .settings import merge_execution_config, resolve_execution
+            selection = resolve_execution(profile, "embedding", merge_execution_config(config, device))
+            device, name = selection["device"], selection.get("execution_profile")
+        elif device is None:
+            device = "CPU"
+        options = self.runtime.execution_options(profile, device, execution_profile=name)
+        if options["precision"] != "model-default":
+            raise ValueError("Embedding precision is unsupported.")
+        actual = self.runtime.resolve_model_device(profile, device, name)
+        return device, name, actual
+
+    def _runtime_key(self, profile, revision, device, actual, execution_profile):
+        from .runtime import canonical_gpu_uuid
+        options = self.runtime.execution_options(profile, device, execution_profile=execution_profile)
+        return (profile.source or profile.id, revision, device, "embedding", profile.backend,
+                "model-default", actual, canonical_gpu_uuid(options.get("expected_gpu_uuid")))
 
 
 class _EmbeddingSession:
@@ -343,7 +376,7 @@ class _EmbeddingSession:
 
     def count(self, text):
         self._check()
-        return self.engine.token_count(self.model, [text], self.purpose, self.device, self.cancel)["counts"][0]
+        return self.engine.token_count(self.model, [text], self.purpose, self.device, self.cancel, self.config)["counts"][0]
 
     def embed(self, model, texts, **kwargs):
         self._check()
@@ -354,6 +387,7 @@ class _EmbeddingSession:
         kwargs.setdefault("device", self.device)
         kwargs.setdefault("dimensions", self.dimensions)
         kwargs.setdefault("cancel", self.cancel)
+        kwargs.setdefault("config", self.config)
         return self.engine.embed(model, texts, **kwargs)
 
 

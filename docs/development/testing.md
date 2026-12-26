@@ -17,6 +17,15 @@ node --test tests/*.cjs
 python -m compileall -q core nodes providers services tools tests api __init__.py config.py
 ```
 
+On a workstation with configured retrieval operator policies, use
+`python tools/run_tests.py` for the Python command above. It runs the same
+unittest discovery in a child process with disposable empty retrieval settings
+and a disabled external-provider configuration, then removes that temporary
+directory. Production settings are neither read through these overrides nor
+modified. Focused arguments work too, for example
+`python tools/run_tests.py tests.test_retrieval_native -q`.
+This is offline fixture coverage, not live model or workflow qualification.
+
 The first command runs Python unit/regression tests, including architecture,
 context, authorization, persistence and document fixtures. The Node command
 runs frontend behavior tests. `compileall` checks Python syntax over the listed
@@ -56,6 +65,23 @@ git diff --cached --check
 
 Use disposable SQLite databases and fake model backends for ordinary checks:
 
+The bounded opt-in `tools/qualify_reranking.py` requires `--authorize-live` and
+the full expected MiniLM identity/revision arguments. Anonymous mode sends no
+token. Token-mode operators may supply `COMFYUI_LLMCLIENT_QUALIFICATION_TOKEN`
+privately in the process environment; never put it in command arguments or
+evidence. The runner refuses missing Qwen content/compatibility identities and
+reports PARTIAL even when all HTTP trials complete: idle cleanup, cancellation
+and assessment of the observations remain separate live gates.
+
+`tests.test_reranking_resources` checks model weak references at the instant
+CUDA cache cleanup runs, covering on-demand eviction and cancellation both
+immediately after loading and after use. It also checks admission recovery,
+preservation of unrelated resident entries, and absence of process-wide cuBLAS
+workspace clearing. These are mocked lifecycle checks, not hardware memory
+measurements. A zero-residency result does not guarantee zero CUDA allocator
+bytes; library workspaces and external caller/traceback references can outlive a
+lease. Do not clear shared workspaces merely to force a zero-allocator result.
+
 ```text
 python -m unittest tests.test_retrieval_runtime tests.test_retrieval_storage tests.test_retrieval_native tests.test_retrieval_api tests.test_rag tests.test_document_cpu_executor -v
 python -m unittest tests.test_retrieval_corrective tests.test_retrieval_api_upgrade tests.test_retrieval_runtime_upgrade tests.test_retrieval_multimodal -v
@@ -74,6 +100,29 @@ transaction rollback, exact phrases, provenance and context budgets. API fixture
 exercise authentication, permissions, owner-scoped collections/jobs, request
 bounds and indexed response contracts without loading weights. Native fixtures
 check the ephemeral privacy default and explicit persistent source updates.
+
+Unified retrieval configuration and optional evidence verification have focused
+offline coverage:
+
+```text
+<COMFYUI_VENV_PYTHON> -m unittest tests.test_retrieval_settings_discovery tests.test_retrieval_execution_config tests.test_unified_native_config tests.test_unified_retrieval_api tests.test_retrieval_verification tests.test_verification_admission tests.test_retrieval_final_selection tests.test_native_help tests.test_tooltips -v
+```
+
+Settings tests cover automatic versus explicit file selection, per-port
+instance binding, execution defaults/profiles, model restrictions and
+fail-closed invalid choices. Verification tests use mocked provider responses
+to check bounded inputs, exact quoted substrings, classification/selection,
+strict meaningful-quote enforcement, cancellation, provider failures and
+distinct malformed/ungrounded outcomes. Admission tests cover normalized
+endpoint sharing, queue bounds and quarantine. Search-finalization tests cover
+primary-only shortlist selection, post-verification byte/token budgets,
+neighbor context labeling and revision fences. These checks make no live
+provider call and do not establish classification accuracy. A verification
+success is not a truth guarantee; a failed, malformed or ungrounded response
+cannot be interpreted as a rejected candidate.
+The current corrective-run live qualification is **UNVERIFIED** pending
+authorized access; prior bounded hardware/model observations are historical and
+do not qualify this run.
 
 The benchmark uses deterministic synthetic vectors at 1,000, 10,000 and 50,000
 passages with multiple collections. It records build/search/restart/incremental
@@ -163,6 +212,24 @@ For Qwen3 rerankers also select `--reranker-backend qwen-reranker`. The default
 cross-encoder setting is for compatible classification-head models. The
 `--synthetic` mode is deliberately labelled pipeline-only and reports misses and
 unsupported results, not genuine embedding quality.
+
+Reranking regressions use offline backends for prompt construction, complete
+finite scores, deterministic tie ordering, original candidate indexes,
+instruction validation, precision/device policy, batch token and memory
+admission, and cancellation/resource-drain behavior:
+
+```text
+python -m unittest tests.test_reranking_native tests.test_reranking_resources tests.test_reranking_quality tests.test_retrieval_api -v
+```
+
+These checks do not load Qwen weights or establish live scores, GPU suitability,
+latency, memory use, identity or retrieval quality. For a live gate, use the
+actual HTTP route on an explicitly authorized idle host, record installed
+dependency/model revisions and observed telemetry, and test the documented
+positive/negative cases. Never infer GPU ownership from discovery metadata or
+weight-size estimates; an OOM is not retried or silently moved to another
+device. Reranking cancellation cannot interrupt a model forward already in
+progress.
 
 Pattern extraction has focused count-growth, missing-policy and help coverage:
 

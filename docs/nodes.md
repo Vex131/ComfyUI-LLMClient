@@ -237,9 +237,25 @@ Additional controls append after the original inputs:
 | `context_bytes` | 16,000 | UTF-8 passage-text budget. |
 | `neighbor_count` | 0 | Nearby passages to consider per side without crossing section/page boundaries. |
 | `context_tokens` | 4,096 | Passage budget in embedding-tokenizer tokens; lexical-only retrieval conservatively counts UTF-8 bytes. This does not measure the generation model's tokens. |
+| `embedding_config.execution_profile` | Empty | Optional trusted operator execution profile for embedding; it cannot select a physical GPU route directly. |
+| `reranking_precision` | `model-default` | Qwen reranker precision choice (`bf16`, `fp32`, `fp16` also available), subject to operator policy and hardware; explicit low-precision CUDA choices are not a live qualification. |
+| `reranking_instruction` | Empty | Optional Qwen reranking instruction; unsupported backends reject a supplied instruction. A reranking score is relevance, not truth. |
+| `reranking_device` | `inherit` | Inherit embedding device or select CPU, GPU, or provider default, subject to operator policy. |
+| `reranking_execution_profile` | Empty | Optional trusted operator execution profile for reranking. |
+| `verification` | `disabled` | Optional text-candidate verification: `profile` selects a trusted named verifier; `native` requires a separately selected provider/model plus a matching operator-isolated resource profile. It never silently uses Generate's provider. |
+| `verification_instruction` | Empty | Optional instruction, up to 4,096 UTF-8 bytes. |
+| `verification_candidates` | 16; 1–32 | Maximum retrieved text candidates assessed per verification call. |
+| `evidence_selection` | `broad` | Accepted classes: supporting/contradictory/contextual; `support_or_contradict`; `support_only`; or `classify_only`. A successful result may select no candidates. |
 | `media_sources` | Optional | Typed `LLM_MEDIA_SOURCES` input from LLM Media Sources. |
 | `visual_model` / `audio_model` | CLIP / CLAP IDs | Local multimodal adapter profiles; live qualification is pending. |
 | `media_limit` | 4 | Maximum distinct media evidence candidates/references; visual dispatch is separately opted into by `search_documents.include_media`. |
+| `lexical_candidates` | 0 | Optional lexical-stage budget; `0` inherits `candidate_count`, or set 1–200 up to `candidate_count`. |
+| `semantic_candidates` | 0 | Optional semantic-stage budget; `0` inherits `candidate_count`, or set 1–200 up to `candidate_count`. |
+| `rerank_candidates` | 0 | Optional reranking-stage budget; `0` inherits `candidate_count`, or set 1–200 up to `candidate_count`. |
+
+These stage-specific candidate controls are appended after the existing inputs
+to preserve saved widget positions. They narrow an individual stage only; they
+cannot exceed `candidate_count` or the operator's configured retrieval ceiling.
 
 Custom `embedding_model_path` is visible only for the local model selection.
 `reranking_model` is a registered installed profile ID, default
@@ -261,6 +277,11 @@ is supported by the generation provider. It is not live-qualified; audio
 references are not attached. OCR, automatic captions, and temporal video
 understanding are not implemented. See
 [multimodal retrieval](multimodal-retrieval.md).
+
+Verification is text-only and evaluates retrieved candidates; it does not assess
+media evidence. Failed or malformed verifier responses stop selection as
+unqualified outcomes rather than rejecting candidates. Successful classifications
+are model assessments, not a guarantee of factual truth or live model quality.
 
 ## Files and other utility nodes
 

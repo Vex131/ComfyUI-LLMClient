@@ -37,21 +37,21 @@ def _index_operation(function):
     return wrapped
 
 
-def _load(profile, device):
+def _load(profile, device, actual_device=None):
     from transformers import AutoProcessor, CLIPModel, SiglipModel, ClapModel
     cls = {"clip": CLIPModel, "siglip": SiglipModel, "clap": ClapModel}[profile.backend]
     processor = AutoProcessor.from_pretrained(profile.path, local_files_only=True, trust_remote_code=False)
     model = cls.from_pretrained(profile.path, local_files_only=True, trust_remote_code=False)
-    return processor, model.to(resolve_device(device)).eval()
+    return processor, model.to(actual_device or resolve_device(device)).eval()
 
 
-def _load_whisper(profile, device):
+def _load_whisper(profile, device, actual_device=None):
     from transformers import AutoProcessor, WhisperForConditionalGeneration, pipeline
     processor = AutoProcessor.from_pretrained(profile.path, local_files_only=True, trust_remote_code=False)
     model = WhisperForConditionalGeneration.from_pretrained(
         profile.path, local_files_only=True, trust_remote_code=False)
     return pipeline("automatic-speech-recognition", model=model, tokenizer=processor.tokenizer,
-                    feature_extractor=processor.feature_extractor, device=resolve_device(device))
+                    feature_extractor=processor.feature_extractor, device=actual_device or resolve_device(device))
 
 
 def _normalized(row, expected=None):
@@ -77,7 +77,16 @@ class MediaEmbeddingEngine:
             raise ValueError("Model is not a multimodal embedding model.")
         return profile_identity(model_identity(profile.path), profile, {"normalized": True, "media_policy": 1})
 
-    def embed(self, model, modality, inputs, device="CPU", cancel=None):
+    def _execution(self, profile, device, config):
+        from .settings import merge_execution_config, resolve_execution
+        selection = resolve_execution(profile, profile.kind, merge_execution_config(config or {}, device))
+        if selection["precision"] != "model-default":
+            raise ValueError("Explicit media precision is unsupported.")
+        name = selection.get("execution_profile")
+        actual = self.runtime.resolve_model_device(profile, selection["device"], name)
+        return selection["device"], name, actual
+
+    def embed(self, model, modality, inputs, device=None, cancel=None, config=None):
         profile = self.registry.lookup(model)
         if profile.kind != "multimodal" or profile.backend not in ("clip", "siglip", "clap"):
             raise ValueError("Model is not a multimodal embedding model.")
@@ -89,8 +98,10 @@ class MediaEmbeddingEngine:
             raise ValueError("Invalid text input.")
         revision = model_identity(profile.path)
         identity = profile_identity(revision, profile, {"normalized": True, "media_policy": 1})
-        key = (profile.id, revision, device, "multimodal")
-        with self.runtime.lease(key, profile, device, self.backend_factory, cancel) as backend:
+        device, name, actual = self._execution(profile, device, config)
+        key = (profile.source or profile.id, revision, device, "multimodal", actual, profile.backend)
+        loader = (lambda p, d: _load(p, d, actual)) if self.backend_factory is _load else self.backend_factory
+        with self.runtime.lease(key, profile, device, loader, cancel, execution_profile=name) as backend:
             check_cancel(cancel)
             processor, network = backend
             import torch
@@ -108,7 +119,7 @@ class MediaEmbeddingEngine:
                 if any(len(a) == 0 or len(a) > 480000 for a in inputs):
                     raise ValueError("Audio segment exceeds 10 seconds.")
                 batch = processor(audio=list(inputs), sampling_rate=48000, return_tensors="pt")
-            batch = {k: v.to(resolve_device(device)) for k, v in batch.items()}
+            batch = {k: v.to(actual) for k, v in batch.items()}
             with torch.inference_mode():
                 output = getattr(network, "get_" + modality + "_features")(**batch)
             if hasattr(output, "pooler_output"):
@@ -120,9 +131,10 @@ class MediaEmbeddingEngine:
             check_cancel(cancel)
             if model_identity(profile.path) != revision:
                 raise ValueError("Model changed during multimodal inference.")
-        return {"model": model, "identity": identity, "dimensions": len(vectors[0]), "vectors": vectors}
+        return {"model": model, "identity": identity, "dimensions": len(vectors[0]), "vectors": vectors,
+                "device": actual}
 
-    def transcribe(self, model, samples, device="CPU", cancel=None):
+    def transcribe(self, model, samples, device=None, cancel=None, config=None):
         profile = self.registry.lookup(model)
         if profile.kind != "transcription" or profile.backend != "whisper":
             raise ValueError("Model is not a transcription model.")
@@ -130,8 +142,10 @@ class MediaEmbeddingEngine:
             raise ValueError("Invalid transcription duration.")
         revision = model_identity(profile.path)
         identity = profile_identity(revision, profile, {"media_policy": 1, "timestamps": True})
-        with self.runtime.lease((profile.id, revision, device, "transcription"), profile, device,
-                                _load_whisper, cancel) as transcriber:
+        device, name, actual = self._execution(profile, device, config)
+        with self.runtime.lease((profile.source or profile.id, revision, device, "transcription", actual),
+                                profile, device, lambda p, d: _load_whisper(p, d, actual),
+                                cancel, execution_profile=name) as transcriber:
             check_cancel(cancel)
             result = transcriber({"array": samples, "sampling_rate": 16000},
                                  return_timestamps=True, chunk_length_s=30)

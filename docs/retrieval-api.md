@@ -1,5 +1,209 @@
 # External retrieval API
 
+## Shared request-scoped configuration
+
+The v1 endpoint paths and existing request fields remain compatible. Native
+RAG and HTTP inference use the same local model registry, runtime, model files,
+embedding identities and storage services. Requests never persist provider
+defaults, install a model, accept an arbitrary destination path, or authorize
+a GPU simply by naming one.
+
+Standalone embedding and reranking accept an optional `config` object:
+
+```json
+{
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "input": ["First document", "Second document"],
+  "config": {"device": "CPU"}
+}
+```
+
+```json
+{
+  "model": "Qwen/Qwen3-Reranker-4B",
+  "query": "Which maintenance work was completed?",
+  "documents": ["The pump was repaired.", "The pump repair was proposed."],
+  "instruction": "Rank evidence addressing completed maintenance, including denials.",
+  "config": {"execution_profile": "approved-ranker", "precision": "bf16"}
+}
+```
+
+Execution selectors are `device` (`CPU` or `GPU`), `precision` and
+`execution_profile` (a stable operator-defined identifier). An execution
+profile resolves a trusted physical GPU UUID and process-local route, including
+CUDA visibility remapping. Inspect discovery before selecting one. Arbitrary
+`cuda_device`, paths, URLs, downloads, budgets and policy fields are rejected.
+Top-level `device`/`precision` were never v1 inference fields and remain invalid:
+there is only one request representation. Contradictory selectors are errors;
+there is no device or precision fallback.
+
+Embedding precision is accepted only when implemented by the selected backend.
+Adding request configuration does not itself change MiniLM's embedding-space
+identity. Reranking instruction, enrichment and verification settings do not
+belong to a vector-index identity. Resident execution identity is distinct from
+scoring identity: changing an instruction or result count should not reload
+otherwise compatible weights, but scoring identities must distinguish changed
+scoring inputs. Raw embedding requests retain their existing prefix semantics.
+
+Optional reranking `context` is a bounded metadata object (8 KiB serialized
+UTF-8), for example `{"aliases":[{"entity":"Mara","alias":"Lantern"}]}`.
+It is caller-supplied context, not new authoritative evidence. Original
+documents and candidate indices remain unchanged. Unsupported enrichment is
+rejected, not silently ignored; scoring-relevant enrichment changes scoring
+identity. Do not treat an alias supplied by an untrusted client as verified.
+
+Collection search additionally accepts:
+
+```json
+{
+  "query": "completed maintenance",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "mode": "hybrid_rerank",
+  "rerank_model": "Qwen/Qwen3-Reranker-4B",
+  "config": {
+    "embedding": {"device": "CPU"},
+    "reranking": {"execution_profile": "approved-ranker", "precision": "bf16"},
+    "retrieval": {"candidate_count": 32, "top_k": 5},
+    "verification": {"profile": "document-check", "max_candidates": 16}
+  }
+}
+```
+
+`config.retrieval` accepts implemented query options: `retrieval` (method),
+`top_k`, `candidate_count`, `neighbor_count`, `context_bytes`, `context_tokens`,
+`lexical_candidates`, `semantic_candidates`, `rerank_candidates`, `exact_phrase`
+and cosine `relevance_threshold`. Stage counts inherit `candidate_count` when
+omitted; explicit stage choices are independently bounded by operator policy.
+Existing top-level aliases
+(`mode`, `limit`, `neighbors`, and stage candidate counts) remain accepted.
+If both representations express a value they must agree. Chunk segmentation
+is an indexing operation, not a per-search mutation. Approved storage remains
+the existing `?storage=<approved-id>` selector; arbitrary request paths are
+not accepted. A query embedding identity incompatible with the retained index
+fails explicitly; search does not silently re-embed a collection.
+
+Without verification, selection behavior is unchanged. With verification,
+search retrieves a ranked primary shortlist up to the configured candidate
+bound, independently of final context-byte/token/passage budgets. It verifies
+the largest whole-candidate prefix that fits verification input and provider
+context limits, then filters accepted primaries, applies final budgets, and
+expands neighbors. Coverage reports total, covered and omitted candidate counts
+and, when applicable, whether candidate or context budget limited the prefix.
+If a nonempty shortlist has no candidate that fits, the search returns HTTP
+400 with the limiting budget instead of a successful empty selection.
+Candidates are never text-truncated. No score-derived uncertainty band or forced
+best-match fallback is applied. Text verification with `media_queries` is
+currently rejected; standalone media retrieval is unchanged.
+
+Expanded neighbors are context, not accepted evidence: expansion makes no extra
+verifier calls. They carry `evidence_role: "context"` and
+`verification: {"status":"not_assessed"}` unless that passage was independently
+assessed in the primary shortlist. In that case its own assessment is retained
+with `independently_assessed: true`, not copied from the accepted primary.
+Their `relationship` identifies the
+primary passage and ordinal offset; expansion remains within document revision,
+page and section. A revision fence is checked before final delivery, so a
+collection/index change during verification fails rather than returning stale
+evidence.
+
+## Optional evidence verification
+
+`POST /llmclient/v1/verify` assesses supplied text without owning the caller's
+corpus. It requires the existing inference grant; anonymous inference works
+when deliberately enabled. External callers select only an operator-configured
+verification profile explicitly marked `external_enabled: true`; they cannot
+supply provider URLs, model configuration, credentials, tools or agents.
+
+```json
+{
+  "query": "Was the pump repaired?",
+  "candidates": [
+    {"index": 17, "text": "The pump was repaired on Tuesday."},
+    {"index": 21, "text": "A repair was considered but never carried out."}
+  ],
+  "config": {
+    "profile": "document-check",
+    "max_candidates": 8,
+    "include_explanation": true,
+    "evidence_policy": "strict",
+    "accepted_classes": ["supporting", "contradictory"]
+  }
+}
+```
+
+Candidates can also be strings, with zero-based positional indices. Supplied
+integer indices must be unique and are preserved. Optional `instruction`
+describes the information need; optional `context` carries bounded caller
+metadata, not authoritative source text. Labels mean:
+
+| Classification | Meaning |
+|---|---|
+| `supporting` | Direct or appropriately inferable evidence addressing the information need, including broad descriptive needs. |
+| `contradictory` | Explicitly disputes or denies the requested proposition. |
+| `contextual` | Useful context that does not independently establish the requested information. |
+| `topically_related` | Shares concepts/entities but does not address the information need. |
+| `unrelated` | Does not address the information need. |
+| `ambiguous` | Insufficient evidence for a reliable classification. |
+
+The response includes `status`, profile identity, complete `candidates` mapping,
+and `selected_indices`. Candidate results contain `index`, `status`,
+`classification`, validated exact `quotes`, and optional concise public
+`explanation`. A quote must be an exact substring of its original candidate;
+no source offset is invented. No hidden reasoning or manufactured confidence
+is returned. The default accepted labels are supporting, contradictory and
+contextual; callers may choose a different policy or consume raw labels.
+
+`evidence_policy` accepts `classification` (the default and legacy behavior) or
+`strict`. Strict requires every `supporting` or `contradictory` candidate to
+include at least one exact quote containing a letter or digit; every supplied
+quote must also contain a letter or digit. Missing/invalid grounding returns
+`status: "ungrounded"` and does not select candidates. This is a quote-presence
+check, not proof that a quote entails the label or establishes factual truth.
+`accepted_classes` remains the independent selection filter; all six
+classifications remain available.
+
+Limits: 32 candidates, 16 KiB per candidate, 64 KiB total candidate text,
+8 KiB query/context metadata respectively, 4 KiB instruction, bounded output
+and timeout. The selected provider's context limits still apply. Verification
+uses existing text-generation transport without tools or recursive retrieval.
+No model is downloaded or implicitly selected from the main generation node.
+Operator `verification.limits` can lower `max_candidates`, `candidate_bytes`,
+`total_candidate_bytes`, `query_bytes`, `instruction_bytes`, `context_bytes`,
+`output_tokens` and `timeout_seconds`; requests cannot raise these ceilings.
+
+Malformed/incomplete output produces `status: "malformed"` and HTTP 502.
+Strict grounding failure produces `status: "ungrounded"` and HTTP 502 on both
+standalone verification and integrated search. Admission saturation and
+quarantined resources are reported as `busy`/`unavailable`; wait expiry,
+provider timeout and uncertain provider failure have distinct `busy`,
+`timeout` or `failed` statuses (HTTP 503). None means successful rejection.
+Invalid configuration is HTTP 400; valid empty selection is a successful
+no-result outcome. Integrated search supplies a `candidate_mapping` from
+verification indices to stable passage/document/revision/offset identifiers.
+Verification is optional and **live quality remains PARTIAL until independently
+measured with an authorized real backend**. Model classification is not a
+factual-truth guarantee.
+
+Verification admission is process-wide and keyed by normalized provider
+endpoint, so equivalent endpoint spellings share one gate. Defaults are one
+active request, at most four waiters and a five-second wait. Operator
+`verification.admission` may set `concurrency` (1–8), `max_waiters` (0–64) and
+`wait_seconds` (0–60). A timeout, cancellation or uncertain remote failure
+after generation starts quarantines that provider resource until process restart.
+Cancellation before generation releases admission without quarantine.
+Before restarting, the operator must confirm uncertain upstream work has stopped;
+a restart is not itself remote cancellation. This is conservative
+local admission, not technical isolation or cancellation across provider
+processes.
+
+Discovery's `configuration` object describes available request fields, named
+execution selectors, defaults, source category and verification availability.
+Configured/supported/allowed selectors are not execution attestations.
+`/status` reports actual runtime/cache residency separately. Discovery does not
+load models, create storage or prove a model has executed.
+External local inference refuses admission rather than evicting an unrelated
+resident retrieval model. Compatible resident weights may still be reused.
+
 Each owner retains at most 1,000 job records. At capacity, submitting a new job
 reclaims that owner's oldest terminal records (completed, cancelled, failed or
 interrupted); queued/running jobs and other owners' records are never reclaimed.
@@ -109,7 +313,75 @@ assessed separately and is not an authentication fallback for these modes.
   with complete `object: "embedding"` items, contiguous original input indices,
   float vectors and token usage. No collection is created or required.
 * `POST /llmclient/v1/rerank` accepts `model`, a nonempty `query`, a nonempty
-  array of at most 128 `documents`, and optional `top_n`.
+  array of at most 128 `documents`, optional `top_n`, and optional nonempty
+  `instruction` for Qwen rerankers. The body is at most 1 MiB. Optional
+  request-scoped `config` selects a permitted device, precision or named
+  execution profile; it never changes operator policy (see below).
+  It returns the requested `model` and
+  `results`, each with the original `index` and finite `relevance_score`, ordered
+  by descending score and then ascending original index for ties. With `top_n`,
+  results are the first N in that order; otherwise every document is returned.
+  The route validates complete output and unique in-range indexes.
+
+  **Reranking remains PARTIAL; live models are UNVERIFIED.** The engine supports
+  local cross-encoder and Qwen3 causal yes/no scoring. Qwen3's `score_semantics`
+  describes a relevance score, not a calibrated factual-truth probability.
+  Engine results include `canonical_model`, content `revision`, compatibility
+  `identity` (or `null` when actual precision/required version identity is
+  unavailable), `requested_precision`, `actual_precision`, `requested_device`,
+  resolved `device`, `physical_device` (`name`/`uuid` or `null`),
+  `score_semantics`, `instruction_supported`, `custom_instruction_applied`,
+  `usage.input_tokens`, `timing.seconds`, per-batch candidate/padded-token
+  counts, and optional measured CUDA free/total/allocated memory. The HTTP
+  response includes that telemetry alongside its route-validated results.
+  Before a model is loaded, discovery does not assert an inference identity.
+
+  API limits are 128 documents and 1 MiB JSON. The engine also enforces a
+  combined query/document/instruction UTF-8 ceiling of 4 MiB, a 4,096-byte /
+  512-token instruction limit, and no truncation. The effective pair token
+  maximum is the minimum of profile, backend, trusted `max_input_tokens`
+  (default 32,768), and `max_batch_tokens` (default 8,192, also for one
+  document). Trusted per-model overrides include `precision`,
+  `cuda_device`, `expected_gpu_uuid`, `gpu_headroom_bytes` (default 1 GiB),
+  `max_batch_size` (default 4), `max_batch_tokens` (default 8,192), and
+  `max_input_tokens` (default 32,768). Batch token accounting uses padded
+  batch length. Weight-size estimates are not total-memory estimates. There are
+  no OOM retries or fallback. Cancellation is cooperative after handler
+  cancellation; one in-flight model forward cannot be interrupted, and network
+  disconnect cancellation is best effort, not guaranteed. Reranking has no
+  score cache and writes no database data.
+
+  Qwen3 supports `model-default`, `bf16`, `fp16`, and `fp32`; explicit bf16/fp16
+  are CUDA-only and require compute capability at least 8/7 respectively.
+  Cross-encoder profiles accept no custom instructions or explicit precision.
+  External requesters cannot override operator precision or device restrictions.
+  Instruction and engine token-limit errors return HTTP 400 JSON:
+  `{"error":{"code":"invalid_reranking_input","message":"safe validation message"}}`.
+  Other route errors remain text/plain: 400 invalid/unsupported input or model,
+  401 denied access, 404 disabled service, 413 oversized body, 415 unsupported
+  content type, 502 invalid model output, and 503 busy/unavailable inference.
+
+  Without `instruction`, the default is: “Given a web search query, retrieve
+  relevant passages that answer the query”. A supplied instruction is never
+  silently ignored. Qwen control-token spellings and `<Instruct>`, `<Query>`,
+  `<Document>` markers occurring inside instruction/query/document data are
+  escaped with fullwidth angle brackets before tokenization; ordinary dialogue
+  remains unchanged. This preserves prompt structure, not semantic immunity to
+  all adversarial prose. Token usage includes the repeated instruction and
+  template for every candidate. `timing.seconds` includes admission, loading,
+  tokenization and identity checks; `timing.inference_seconds` sums model-scoring
+  calls. No calibrated truth probability or global rejection threshold is provided.
+
+### Narrative instruction example
+
+Pass the following as `instruction` when appropriate, not as a provider default:
+
+> Retrieve passages from a fictional narrative containing direct or reasonably inferable evidence relevant to the query. Distinguish character identities, aliases, temporal states, transformations, hypothetical events, dreams, dialogue and actual narrative events. Shared character names or locations alone are insufficient. Preserve evidence that explicitly contradicts the queried proposition.
+
+Applications may supply different instructions for appearance, history,
+relationships, species/physiology, places, scenes, chronology, objects,
+clothing, transformations and contradictory evidence. Relevance does not mean
+entailment; fictional impossibility is not a reason to discard relevant evidence.
 
 JSON request bodies are limited to 1 MiB and unknown fields are rejected.
 Responses do not return local paths. A disabled service returns 404; invalid
@@ -154,6 +426,11 @@ Media references require both `collections` and `inference` permissions and
 must belong to the authenticated owner. A multipart request with one `file`
 and `?model=ID` is also accepted for standalone image/audio embedding; audio
 inputs are limited to 10 seconds. Video must use collection media indexing.
+Multipart execution configuration is unsupported; additional execution query
+selectors are rejected. Use the JSON request form for execution selectors.
+JSON requests additionally accept `config` with `device`, `precision` and
+`execution_profile`. Existing media adapters support only `model-default`
+precision: explicit BF16/FP16/FP32 is rejected, not silently ignored.
 
 `POST /llmclient/v1/collections/{id}/media` ingests one multipart `file` and
 requires `collections`; it does not require a model. `GET` on the collection's
@@ -172,7 +449,8 @@ video delivery is rejected.
   "limit": 4,
   "filters": {"kind":"image","asset_ids":["ASSET_ID"],"start":0,"end":20},
   "context_bytes": 65536,
-  "duration_seconds": 120
+  "duration_seconds": 120,
+  "config": {"device":"CPU"}
 }
 ```
 
@@ -180,10 +458,14 @@ Each query uses `text`, `image`, or `audio`; non-text input is an authorized
 collection/asset reference. `limit` is at most 16. Filters may constrain kind,
 asset IDs, and time bounds. Media search requires both `collections` and
 `inference`. `POST /collections/{id}/media/{asset_id}/index`,
-`/reindex`, and `/transcribe` accept `{"model":"ID"}`, return a job ID, and use the same
+`/reindex`, and `/transcribe` accept `{"model":"ID","config":{"device":"CPU"}}`,
+return a job ID, and use the same
 owner-scoped job status/cancel endpoints described above. Adapter profiles are
 local-only; built-in candidates live under `models/llm_media`, and additional
 profiles require trusted runtime registration. None is live-qualified.
+Media search and media index/transcription `config` use the same execution
+selectors as multimodal JSON embeddings. Model selection remains explicit.
+The operator must allowlist the model and any selected execution profile.
 
 `POST /llmclient/v1/collections/{id}/index` accepts an allowlisted embedding
 `model`, requires both `collections` and `inference` permissions, and returns
@@ -199,12 +481,38 @@ jobs whose worker heartbeat is absent for one hour are durably marked
 An operator may submit the index again to resume a compatible expired build.
 Jobs are limited to 1,000 records per owner and eight in flight per process.
 
+Text indexing accepts optional operation-specific configuration:
+
+```json
+{
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "config": {
+    "embedding": {"device": "CPU"},
+    "retrieval": {"chunk_size": 800, "chunk_overlap": 150}
+  }
+}
+```
+
+Only these chunking fields are accepted under indexing `config.retrieval`;
+query budgets and verification do not apply to index construction. Execution
+and chunking choices are validated before acknowledging the job. The durable
+job retains sanitized effective selectors and embedding compatibility identity,
+not credentials or filesystem routes. The worker revalidates current policy
+and representation compatibility before inference; incompatible model changes
+fail instead of silently switching the retained index. Existing compatible
+checkpoint resume and cancellation/publication fences remain in force.
+Before publishing, text and media workers recheck current authorization,
+applicable execution and indexing policy, and model compatibility inside the
+publication transaction. Rejected publication preserves the previous published
+data. External configuration-file updates are not transactionally serialized
+with SQLite: this is a final policy check, not an atomic cross-resource lock.
+
 `POST /llmclient/v1/collections/{id}/search` accepts `query`, optional `mode`
 (`lexical`, `semantic`, `hybrid`, or `hybrid_rerank`), optional `limit`
 (1–100), and `model`. Semantic, hybrid and token-budgeted searches require
 both permissions and the indexed, allowlisted embedding model. `hybrid_rerank`
 also requires an enabled `rerank_model`; optional `rerank_candidates` is at
-most 100. Search accepts a `filters` object (`source`, `document_id`, `page`),
+most 256, or a lower operator ceiling. Search accepts a `filters` object (`source`, `document_id`, `page`),
 `exact_phrase`, `lexical_candidates`, `semantic_candidates`, `neighbors`,
 `relevance_threshold`, `context_bytes`, `context_tokens`, and `passage_limit`.
 The response includes passage IDs, collection/index revisions, readiness and
@@ -230,149 +538,26 @@ Grant both permissions and allowlist the selected embedding/reranking IDs for
 the full RAG sequence. The example is a contract sample, not evidence of live
 model qualification.
 
-## Illustria activation and CPU qualification
+## Client integration and qualification
 
-Illustria can reuse its existing ComfyUI provider connection. In trusted
-anonymous mode use **no additional LLMClient token**. If that connection traverses
-an authenticating host/proxy, retain its existing authentication; do not replace
-it with a new credential. This repository has no authoritative current Illustria
-adapter source: the client limits below are the previously supplied envelope,
-not a newly verified Illustria contract.
+Use the endpoint and request bounds documented above, and keep provider
+credentials in the HTTP client's private environment. The sample in
+`examples/api/retrieval-provider.http` is a contract example, not live
+qualification. Check each installed profile's reported dimensions and
+compatibility identity; do not hard-code a model dimension or assume a named
+profile's device/precision without inspecting the response/runtime status.
 
-| Adapter setting | Value |
-| --- | --- |
-| ComfyUI base URL | `http://100.84.76.75:8189` (confirm updated instance) |
-| Embedding endpoint | `/llmclient/v1/embeddings` |
-| Registered model | `sentence-transformers/all-MiniLM-L6-v2` |
-| Dimensions | Profile default 384; confirm actual response, do not override |
-| Authentication | None in explicitly enabled trusted anonymous mode; otherwise existing host/proxy boundary or optional LLMClient bearer mode |
-| Conservative client envelope | At most 16 strings, 1,200 UTF-8 bytes each, 16,384 aggregate bytes; approximately 30-second timeout |
-| Input policy | Raw strings, including caller prefixes, preserved |
-| Compatibility identity | Response `identity` binds model content/profile/input policy; persist with client index and rebuild on change; `revision` identifies installed model content |
-| Qualification | Offline fixtures are not live inference or semantic recall evidence |
+Embedding-only checks can use synthetic text and do not need a collection,
+indexing job or RAG workflow. Validate the returned model key, contiguous
+indices, finite vector values, dimensions, identity/revision and stable repeat
+behavior. Record observed results rather than treating similarity or a
+successful HTTP response as semantic-quality evidence. Test invalid input and
+unknown models without downloading weights or enabling unapproved hardware.
 
-### Coordinated activation (operator only)
-
-Source edits here do not update the running remote instance. Before activation,
-confirm which ComfyUI process serves port 8189, its custom-node checkout and
-Python environment. Compare the corrective checkout's hashes to the deployed
-files (`Get-FileHash` or `git diff` on each host); node registration alone does
-not identify the code revision. Obtain deployment/restart authorization first.
-Back up any existing collection database **consistently**, including committed
-WAL contents, before an authorized migration; copying only a live `.sqlite3`
-file is not sufficient. Embedding-only qualification must not open collections,
-run indexing, or require a retrieval database.
-
-In PowerShell **on the confirmed target host**, use the actual ComfyUI and
-custom-node paths (the sample paths below describe the known local checkout,
-not an assumed remote installation):
-
-```powershell
-$ComfyRoot = 'C:\Users\ahmed\ComfyUI'
-$PluginRoot = 'C:\Users\ahmed\Documents\ComfyUI-LLMClient'
-$Python = Join-Path $ComfyRoot 'venv\Scripts\python.exe'
-$env:PYTHONPATH = $ComfyRoot
-Set-Location $PluginRoot
-& $Python tools/configure_retrieval.py --enable --auth-mode anonymous --replace-models --model sentence-transformers/all-MiniLM-L6-v2 --operation inference --permission inference
-& $Python tools/configure_retrieval.py --show
-```
-
-These commands change operator configuration: do not run them as part of a
-read-only inspection. Ensure the service process reads the same provider config
-path (`COMFYUI_LLMCLIENT_RETRIEVAL_CONFIG` if explicitly set), account, installed
-model root and settings file. CPU is the external default; remove any explicit
-GPU override/allowlist for this model or set its trusted
-`runtime.model_overrides` entry to `{"device":"CPU"}`. Do not overwrite an
-existing settings file wholesale. Configuration is read per request, but new
-Python source requires an authorized reload/restart. No RAG workflow is needed.
-
-To enable collections explicitly, repeat the command with both
-`--operation inference --operation collections --permission inference --permission collections`.
-To disable inference but retain lexical collections, use
-`--enable --operation collections --permission collections`.
-To disable the external service entirely:
-
-```powershell
-& $Python tools/configure_retrieval.py --disable
-```
-
-Proxy authentication uses `--auth-mode proxy` only with a genuinely
-authenticating reverse proxy and an inaccessible direct origin. Use the existing
-proxy URL/credentials rather than an unprotected listener address in that case.
-Token references and stored secrets are retained when switching modes.
-
-### Discovery (no model inference)
-
-After authorized activation, confirm source identity and CPU routing before
-inference. Keep response evidence sanitized; do not save headers or credentials:
-
-```powershell
-$Base = 'http://100.84.76.75:8189'
-$Headers = @{} # Trusted anonymous mode. Otherwise reuse existing host-auth headers privately.
-Invoke-RestMethod "$Base/object_info/LLMRagConfig" -Headers $Headers -TimeoutSec 30
-Invoke-RestMethod "$Base/object_info/LLMMediaSources" -Headers $Headers -TimeoutSec 30
-Invoke-RestMethod "$Base/llmclient/v1/models" -Headers $Headers -TimeoutSec 30
-Invoke-RestMethod "$Base/llmclient/v1/capabilities" -Headers $Headers -TimeoutSec 30
-Invoke-RestMethod "$Base/llmclient/v1/status" -Headers $Headers -TimeoutSec 30
-```
-
-Expected: both native nodes registered, MiniLM installed and enabled, model
-device CPU, and anonymous administrative capability false. Disabled endpoints
-return 404; do not infer a registration failure solely from that response.
-An anonymous POST to `/llmclient/v1/admin/load` with an invalid/unallowlisted model
-must return 401 without loading anything. Do not exercise actual model release,
-cleanup or configuration mutation to test the protection.
-
-### Inference (separate explicit authorization required)
-
-Authorize **one installed MiniLM model on CPU, synthetic strings only**, after
-confirming the host is available. Do not download weights, use a GPU or load a
-reranker. This request is the first actual model invocation:
-
-```powershell
-$Model = 'sentence-transformers/all-MiniLM-L6-v2'
-function Get-Embedding($Inputs) {
-    $Body = @{model=$Model; input=$Inputs; encoding_format='float'} | ConvertTo-Json -Depth 5 -Compress
-    Invoke-RestMethod "$Base/llmclient/v1/embeddings" -Method Post -Headers $Headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($Body)) -TimeoutSec 30
-}
-$Clock = [Diagnostics.Stopwatch]::StartNew()
-$Single = Get-Embedding @('A cat rests on a sofa.')
-$Clock.Stop()
-$ColdSeconds = $Clock.Elapsed.TotalSeconds
-$Texts = @('A cat rests on a sofa.', 'A kitten sleeps on a couch.', 'The submarine crossed the ocean.')
-$Clock.Restart()
-$Batch = Get-Embedding $Texts
-$Clock.Stop()
-$WarmSeconds = $Clock.Elapsed.TotalSeconds
-$Repeat = Get-Embedding $Texts
-$Prefix = Get-Embedding @('query: A cat rests on a sofa.')
-```
-
-Validate every response: `object=list`, exact `$Model`, contiguous indices in
-input order, exactly 384 finite numeric values per vector, and nonempty stable
-`identity` and `revision`. Compare the first batch vector with `$Single.data[0].embedding`
-and repeated vectors (small numeric tolerance); compare cosine similarity for
-the similar pair versus the unrelated string and report the observations, not a
-guaranteed quality score. Record cold/warm/request latency, response UTF-8 bytes,
-status before/after and configured model residency. A model may unload after
-each call under on-demand policy: that is not a contract failure.
-
-Also test a bounded 16-string request within Illustria's envelope, caller prefixes
-as both single and batch inputs, and rejected empty input, unknown model and
-incompatible dimensions. Record actual status/error responses. Do not force
-384 through a model profile that reports another dimension. Reject redirects
-and HTML login pages rather than treating them as embedding JSON.
-
-Example request (fixture contract, **not a verified live response**):
-
-```json
-{"model":"sentence-transformers/all-MiniLM-L6-v2","input":["A cat rests on a sofa."],"encoding_format":"float"}
-```
-
-The response contains `object: "list"`, the exact model key, `identity`, `revision`,
-`data: [{"object":"embedding","index":0,"embedding":[...]}]`, and `usage`.
-Full live vectors should not be copied into ordinary documentation.
-No current live response is supplied until authorized qualification succeeds.
-Illustria must separately confirm its current adapter limits and conduct its
-realistic-story evaluation. Its **90% recall gate is unchanged and unqualified**;
-provider interoperability does not establish recall.
+**Current live qualification is UNVERIFIED pending authorized access.** Older
+bounded observations involving MiniLM on CPU with 384 dimensions and Qwen3
+reranking in BF16 on an RTX 3060 are historical, host/model-specific
+observations—not universal defaults, a current run result or release
+qualification. Model identity, provider compatibility, retrieval quality,
+latency and GPU coexistence remain separate gates. No model is downloaded by
+these API requests.

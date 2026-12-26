@@ -21,7 +21,7 @@ class FakeEngine:
     def compatibility_identity(self, model):
         return model + "-revision"
 
-    def embed(self, model, modality, inputs, device="CPU", cancel=None):
+    def embed(self, model, modality, inputs, device="CPU", cancel=None, config=None):
         return {"model": model, "identity": model + "-revision", "dimensions": 2,
                 "vectors": [[1, 0] if modality in ("text", "image") else [0, 1] for _ in inputs]}
 

@@ -113,6 +113,37 @@ class HostFileCompatibility(unittest.TestCase):
                         result = asyncio.run(self.host["validate_inputs"]("recipe", prompt, "5", validated))
                     self.assertTrue(result[0], result)
 
+    def test_rag_optional_policy_and_stage_controls_serialize_with_host_schema(self):
+        rag_module = importlib.import_module("file_host_fixture.nodes.rag")
+        settings = importlib.import_module("file_host_fixture.services.retrieval.settings")
+        trusted = settings._validate_settings({})
+        trusted["verification"] = {"profiles": {"fixture": {
+            "resource_policy": "operator_isolated", "max_context": 8192,
+            "model": {"base_url": "http://fixture.invalid/v1", "model": "fixture"},
+            "model_config": {"max_output_tokens": 512}}}}
+        with patch.object(rag_module.rag, "resolve_model", return_value="fixture-local"), \
+                patch.object(settings, "load_settings", return_value=trusted):
+            legacy = self.rag_config.execute({"embedding_model": "fixture"}, device="CPU").result[0]
+            self.assertNotIn("verification", legacy)
+            self.assertNotIn("lexical_candidates", legacy)
+            selected = self.rag_config.execute(
+                {"embedding_model": "fixture"}, device="CPU",
+                retrieval={"retrieval": "hybrid_rerank", "reranking_device": "GPU",
+                           "reranking_precision": "bf16", "reranking_instruction": "Find completed work"},
+                lexical_candidates=12, semantic_candidates=16, rerank_candidates=8,
+                verification={"verification": "profile", "profile": "fixture",
+                              "evidence_policy": "strict", "evidence_selection": "support_or_contradict"}
+            ).result[0]
+        reloaded = json.loads(json.dumps(selected))
+        self.assertEqual(reloaded["verification"]["evidence_policy"], "strict")
+        self.assertEqual(reloaded["verification"]["accepted_classes"], ["supporting", "contradictory"])
+        self.assertEqual(reloaded["device"], "CPU")
+        self.assertEqual(reloaded["retrieval"]["reranking_device"], "GPU")
+        self.assertEqual((reloaded["lexical_candidates"], reloaded["semantic_candidates"],
+                          reloaded["rerank_candidates"]), (12, 16, 8))
+        self.assertEqual([field.id for field in self.rag_config.define_schema().inputs][:3],
+                         ["embedding_model", "top_k", "device"])
+
     def test_generate_file_link_is_host_typed_and_resolved(self):
         class Model:
             RETURN_TYPES = ("LLM_PROVIDER",)

@@ -5,6 +5,7 @@ import getpass
 import importlib.util
 import json
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -17,6 +18,15 @@ def _load(name, path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _deep_merge(base, patch):
+    if not isinstance(base, dict) or not isinstance(patch, dict):
+        return patch
+    result = dict(base)
+    for key, value in patch.items():
+        result[key] = _deep_merge(result[key], value) if key in result else value
+    return result
 
 
 def main(argv=None):
@@ -32,7 +42,95 @@ def main(argv=None):
     parser.add_argument("--owner", help="Stable namespace for the token")
     parser.add_argument("--model", action="append", default=[], help="Allowed installed model ID (repeatable)")
     parser.add_argument("--permission", action="append", choices=("inference", "collections", "admin"), default=[])
+    parser.add_argument("--settings-show", action="store_true", help="Show sanitized retrieval settings provenance")
+    parser.add_argument("--settings-validate", action="store_true", help="Validate selected retrieval settings")
+    parser.add_argument("--settings-migrate", action="store_true", help="Plan migration of legacy settings into automatic discovery")
+    parser.add_argument("--settings-patch", metavar="JSON_FILE", help="Plan a deep-merge settings update")
+    parser.add_argument("--apply", action="store_true", help="Apply settings migration or patch after validation")
+    parser.add_argument("--instance-port", type=int, help="Instance port for this settings inspection only")
     args = parser.parse_args(argv)
+    settings_actions = (args.settings_show, args.settings_validate, args.settings_migrate, bool(args.settings_patch))
+    if sum(settings_actions) > 1:
+        parser.error("Choose one settings action.")
+    if args.apply and not (args.settings_migrate or args.settings_patch):
+        parser.error("--apply requires --settings-migrate or --settings-patch.")
+    if args.instance_port is not None and (not any(settings_actions) or not 1 <= args.instance_port <= 65535):
+        parser.error("--instance-port requires a settings action and a valid port.")
+    if any(settings_actions):
+        if any((args.disable, args.enable, args.show, args.revoke, args.owner, args.model,
+                args.permission, args.auth_mode, args.operation, args.replace_models)):
+            parser.error("Settings actions cannot be combined with provider changes.")
+        settings = _load("retrieval_operator_settings", ROOT / "services" / "retrieval" / "settings.py")
+        if args.instance_port is not None:
+            settings._runtime_port = lambda: str(args.instance_port)
+        try:
+            if args.settings_patch:
+                path, _ = settings.settings_path()
+                original = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+                settings.validate_settings_document(original)
+                changes = json.loads(Path(args.settings_patch).read_text(encoding="utf-8"))
+                if not isinstance(changes, dict):
+                    raise ValueError("Settings patch must be an object.")
+                updated = _deep_merge(original, changes)
+                settings.validate_settings_document(updated)
+                if args.apply:
+                    backup = path.with_name(path.name + ".bak")
+                    if path.exists() and backup.exists():
+                        parser.error("Backup already exists; refusing to overwrite it.")
+                    if path.exists():
+                        with path.open("rb") as source, backup.open("xb") as saved:
+                            shutil.copyfileobj(source, saved)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    fd, temporary = tempfile.mkstemp(prefix=".retrieval-settings-", dir=str(path.parent), text=True)
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                            json.dump(updated, handle, indent=2)
+                            handle.write("\n")
+                        os.replace(temporary, path)
+                    finally:
+                        if os.path.exists(temporary):
+                            os.unlink(temporary)
+                print(json.dumps({"valid": True, "action": "patched" if args.apply else "dry-run"}))
+                return 0
+            summary = settings.discover_settings()
+            if args.settings_migrate:
+                source, explicit = settings.settings_path()
+                if not explicit:
+                    parser.error("Migration requires COMFYUI_LLMCLIENT_RETRIEVAL_SETTINGS.")
+                base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+                destination = Path(base) / "comfyui-llmclient" / "retrieval-settings.json"
+                if source.resolve() == destination.resolve():
+                    parser.error("Settings are already at the automatic path.")
+                backup = destination.with_name(destination.name + ".bak")
+                source_backup = source.with_name(source.name + ".bak")
+                if args.apply:
+                    if (source_backup.exists() or (destination.exists() and backup.exists())
+                            or source_backup.resolve() in (destination.resolve(), backup.resolve())):
+                        parser.error("Backup already exists or conflicts; refusing to overwrite it.")
+                    with source.open("rb") as original, source_backup.open("xb") as saved:
+                        shutil.copyfileobj(original, saved)
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    if destination.exists():
+                        with destination.open("rb") as original, backup.open("xb") as saved:
+                            shutil.copyfileobj(original, saved)
+                    fd, temporary = tempfile.mkstemp(prefix=".retrieval-settings-", dir=str(destination.parent))
+                    try:
+                        with os.fdopen(fd, "wb") as handle:
+                            handle.write(source_backup.read_bytes())
+                        os.replace(temporary, destination)
+                    finally:
+                        if os.path.exists(temporary):
+                            os.unlink(temporary)
+                print(json.dumps({"valid": True, "action": "migrated" if args.apply else "dry-run",
+                                  "destination_exists": destination.exists(),
+                                  "backup_required": destination.exists()}, indent=2))
+            elif args.settings_show:
+                print(json.dumps(summary, indent=2))
+            else:
+                print(json.dumps({"valid": True, "source": summary["source"]}))
+            return 0
+        except (OSError, ValueError, TypeError):
+            parser.error("Invalid or unreadable retrieval settings.")
     provider = _load("retrieval_provider_config", ROOT / "services" / "retrieval" / "provider.py")
     path = provider.config_path()
     try:

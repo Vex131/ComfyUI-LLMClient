@@ -105,6 +105,8 @@ class ProviderSecurityTests(unittest.TestCase):
         class Engine:
             identity = "poll-fixture"
             max_tokens = 256
+            def compatibility_identity(self, model, **kwargs):
+                return self.identity
             @contextmanager
             def session(self, *args, **kwargs):
                 self.cancel = kwargs["cancel"]
@@ -120,6 +122,7 @@ class ProviderSecurityTests(unittest.TestCase):
                        "_retrieval_api_test.services.retrieval.indexing": indexing}
             with (mock.patch.dict(sys.modules, aliases),
                   mock.patch.object(api, "_data_path", side_effect=lambda name: Path(directory) / name),
+                  mock.patch.object(api, "_job_current_config", return_value={"models": ["model"]}),
                   mock.patch.object(api, "_engines", return_value=(Engine(), None))):
                 collection = api._store_call("create_collection", "alice", "poll")
                 api._store_call("put_document", "alice", collection, "text", ["apple " * 1000])
@@ -138,7 +141,9 @@ class ProviderSecurityTests(unittest.TestCase):
                   mock.patch.object(api, "_data_path", side_effect=lambda name: Path(directory) / name)):
                 collection = api._store_call("create_collection", "alice", "quota")
                 db = api._job_connection()
-                db.executemany("INSERT INTO external_jobs VALUES(?,?,?,?,?,0,?,?,NULL)",
+                db.executemany("INSERT INTO external_jobs "
+                               "(id,owner,collection_id,model,state,cancel_requested,created,updated,build_id) "
+                               "VALUES(?,?,?,?,?,0,?,?,NULL)",
                                [(str(i), "alice", collection, "model", "completed", i, i) for i in range(999)]
                                + [("live", "alice", collection, "model", "running", api.time.time(), api.time.time()),
                                   ("other", "bob", collection, "model", "completed", 0, 0)])
@@ -461,6 +466,9 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
             identity = "fake-revision"
             max_tokens = 256
 
+            def compatibility_identity(self, model, **kwargs):
+                return self.identity
+
             @contextmanager
             def session(self, model, **kwargs):
                 yield self
@@ -469,6 +477,9 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
                 return len(text)
 
             def embed(self, model, texts, **kwargs):
+                if getattr(self, "fail_once", False):
+                    self.fail_once = False
+                    raise RuntimeError("fixture interruption")
                 return {"identity": "fake-revision", "model": model,
                         "data": [{"index": i, "embedding": [1.0, 0.0]}
                                  for i in range(len(texts))]}
@@ -488,6 +499,7 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
             }
             with (mock.patch.dict(sys.modules, aliases),
                   mock.patch.object(self.api, "_data_path", side_effect=lambda name: Path(directory) / name),
+                  mock.patch.object(self.api, "_job_current_config", return_value=self.config),
                   mock.patch.object(self.api, "_engines", return_value=(Engine(), Ranker()))):
                 self.config["models"].append("org/rank")
                 response = await self.client.post("/llmclient/v1/collections", json={"name": "index"})
@@ -496,18 +508,114 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
                 response = await self.client.post(url + "/documents",
                                                   json={"source": "test", "text": "hello world"})
                 self.assertEqual(response.status, 201)
-                response = await self.client.post(url + "/index", json={"model": "org/model"})
-                self.assertEqual(response.status, 202)
-                job_id = (await response.json())["id"]
-                tasks = list(self.api._JOB_TASKS)
-                if tasks:
-                    await asyncio.gather(*tasks)
+                response = await self.client.post(url + "/index", json={
+                    "model": "org/model", "config": {"embedding": {"cuda_device": "cuda:0"}}})
+                self.assertEqual(response.status, 400)
+                db = self.api._job_connection()
+                try:
+                    self.assertEqual(db.execute("SELECT count(*) FROM external_jobs").fetchone()[0], 0)
+                finally:
+                    db.close()
+                original_build = indexing.build_index
+                observed = []
+                def record_build(*args, **kwargs):
+                    observed.append(kwargs)
+                    return original_build(*args, **kwargs)
+                with mock.patch.object(indexing, "build_index", side_effect=record_build):
+                    response = await self.client.post(url + "/index", json={
+                        "model": "org/model", "config": {
+                            "embedding": {"device": "CPU"},
+                            "retrieval": {"chunk_size": 128, "chunk_overlap": 16}}})
+                    self.assertEqual(response.status, 202)
+                    job_id = (await response.json())["id"]
+                    tasks = list(self.api._JOB_TASKS)
+                    if tasks:
+                        await asyncio.gather(*tasks)
+                self.assertEqual((observed[0]["target_chars"], observed[0]["overlap_chars"]), (128, 16))
+                options = self.api._job_options("alice", job_id)
+                self.assertEqual(options["identity"], "fake-revision")
+                self.assertEqual(options["retrieval"], {"chunk_size": 128, "chunk_overlap": 16})
+                self.assertNotIn("cuda_device", json.dumps(options))
                 response = await self.client.get("/llmclient/v1/jobs/" + job_id)
                 self.assertEqual((await response.json())["state"], "completed")
-                response = await self.client.post(url + "/search",
-                                                  json={"query": "hello", "mode": "lexical"})
+                engine = self.api._engines()[0]
+                original_identity = engine.identity
+                def changed_policy(owner, model):
+                    engine.identity = "different-revision"
+                    return self.config
+                with mock.patch.object(self.api, "_job_current_config", side_effect=changed_policy):
+                    response = await self.client.post(url + "/index", json={"model": "org/model"})
+                    self.assertEqual(response.status, 202)
+                    changed_id = (await response.json())["id"]
+                    await asyncio.gather(*list(self.api._JOB_TASKS))
+                engine.identity = original_identity
+                response = await self.client.get("/llmclient/v1/jobs/" + changed_id)
+                self.assertEqual((await response.json())["state"], "failed")
+                response = await self.client.post("/llmclient/v1/collections", json={"name": "resume"})
+                resume_collection = (await response.json())["id"]
+                resume_url = "/llmclient/v1/collections/" + resume_collection
+                await self.client.post(resume_url + "/documents", json={"source": "s", "text": "resume data"})
+                engine.fail_once = True
+                request = {"model": "org/model", "config": {"retrieval": {
+                    "chunk_size": 128, "chunk_overlap": 16}}}
+                response = await self.client.post(resume_url + "/index", json=request)
+                first_job = (await response.json())["id"]
+                await asyncio.gather(*list(self.api._JOB_TASKS))
+                response = await self.client.get("/llmclient/v1/jobs/" + first_job)
+                self.assertEqual((await response.json())["state"], "failed")
+                db = self.api._job_connection(initialize=False)
+                try:
+                    first_build = db.execute("SELECT id FROM builds WHERE collection_id=?",
+                                             (resume_collection,)).fetchone()[0]
+                finally:
+                    db.close()
+                response = await self.client.post(resume_url + "/index", json=request)
+                resumed_job = (await response.json())["id"]
+                await asyncio.gather(*list(self.api._JOB_TASKS))
+                response = await self.client.get("/llmclient/v1/jobs/" + resumed_job)
+                resumed = await response.json()
+                self.assertEqual((resumed["state"], resumed["build_id"]), ("completed", first_build))
+                from services.retrieval import settings
+                policy = settings.load_settings()
+                def tighten_policy(owner, model):
+                    policy["retrieval"] = {"limits": {"chunk_size": 64}}
+                    return self.config
+                with mock.patch.object(settings, "load_settings", return_value=policy), \
+                        mock.patch.object(self.api, "_job_current_config", side_effect=tighten_policy):
+                    response = await self.client.post(resume_url + "/index", json=request)
+                    self.assertEqual(response.status, 202)
+                    denied_job = (await response.json())["id"]
+                    await asyncio.gather(*list(self.api._JOB_TASKS))
+                response = await self.client.get("/llmclient/v1/jobs/" + denied_job)
+                self.assertEqual((await response.json())["state"], "failed")
+                with mock.patch.object(search_module, "search", wraps=search_module.search) as searched:
+                    response = await self.client.post(url + "/search",
+                                                      json={"query": "hello", "mode": "lexical"})
+                self.assertEqual(searched.call_args.kwargs["candidate_limit"], 40)
+                self.assertEqual(searched.call_args.kwargs["lexical_candidates"], 40)
                 self.assertEqual(response.status, 200)
                 self.assertEqual((await response.json())["data"][0]["text"], "hello world")
+                from services.retrieval import settings
+                trusted = settings.load_settings()
+                trusted["verification"] = {"profiles": {"check": {
+                    "resource_policy": "operator_isolated", "max_context": 16384,
+                    "external_enabled": True, "model": {"base_url": "http://fixture", "model": "fixture"},
+                    "model_config": {"max_output_tokens": 64}}}}
+                async def verify(query, candidates, options, cancel=None):
+                    return {"status": "ok", "selected_indices": [0], "candidates": [
+                        {"index": 0, "status": "verified", "classification": "supporting",
+                         "quotes": ["hello"]}]}
+                with mock.patch.object(settings, "load_settings", return_value=trusted), \
+                        mock.patch.object(self.api, "_verify_evidence", side_effect=verify):
+                    response = await self.client.post(url + "/search", json={
+                        "query": "hello", "mode": "lexical", "limit": 1,
+                        "config": {"verification": {"profile": "check", "max_candidates": 3}}})
+                    self.assertEqual(response.status, 200, await response.text())
+                    verified = await response.json()
+                    self.assertEqual(verified["data"][0]["text"], "hello world")
+                    self.assertEqual(verified["data"][0]["evidence_role"], "primary")
+                    self.assertEqual(verified["data"][0]["verification"]["classification"], "supporting")
+                    self.assertEqual(verified["verification"]["coverage"]["covered_candidates"], 1)
                 response = await self.client.post(url + "/search", json={
                     "query": "hello", "mode": "hybrid_rerank", "model": "org/model",
                     "rerank_model": "org/rank", "filters": {"source": "test", "page": 1},
@@ -538,6 +646,9 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
             identity = "fake-revision"
             max_tokens = 256
 
+            def compatibility_identity(self, model, **kwargs):
+                return self.identity
+
             @contextmanager
             def session(self, model, **kwargs):
                 started.set()
@@ -558,6 +669,7 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
                        "_retrieval_api_test.services.retrieval.indexing": indexing}
             with (mock.patch.dict(sys.modules, aliases),
                   mock.patch.object(self.api, "_data_path", side_effect=lambda name: Path(directory) / name),
+                  mock.patch.object(self.api, "_job_current_config", return_value=self.config),
                   mock.patch.object(self.api, "_engines", return_value=(Engine(), None))):
                 response = await self.client.post("/llmclient/v1/collections", json={"name": "index"})
                 ident = (await response.json())["id"]
@@ -586,6 +698,8 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
         class Engine:
             identity = "fence-revision"
             max_tokens = 256
+            def compatibility_identity(self, model, **kwargs):
+                return self.identity
             @contextmanager
             def session(self, model, **kwargs):
                 yield self
@@ -600,6 +714,7 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
                        "_retrieval_api_test.services.retrieval.indexing": indexing}
             with (mock.patch.dict(sys.modules, aliases),
                   mock.patch.object(self.api, "_data_path", side_effect=lambda name: Path(directory) / name),
+                  mock.patch.object(self.api, "_job_current_config", return_value=self.config),
                   mock.patch.object(self.api, "_engines", return_value=(Engine(), None))):
                 async def make_collection():
                     response = await self.client.post("/llmclient/v1/collections", json={"name": "fence"})
@@ -685,7 +800,9 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
                 # An abandoned running record survives reopening and is durably interrupted.
                 import sqlite3
                 db = sqlite3.connect(str(Path(directory) / "retrieval.sqlite3"))
-                db.execute("INSERT INTO external_jobs VALUES(?,?,?,?,?,0,?,?,NULL)",
+                db.execute("INSERT INTO external_jobs "
+                           "(id,owner,collection_id,model,state,cancel_requested,created,updated,build_id) "
+                           "VALUES(?,?,?,?,?,0,?,?,NULL)",
                            ("abandoned", "alice", url.rsplit("/", 1)[-1], "org/model", "running", 1, 1))
                 db.commit()
                 db.close()
