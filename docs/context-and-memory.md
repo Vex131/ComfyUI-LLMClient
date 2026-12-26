@@ -255,27 +255,30 @@ never enabled by an upstream connection. Historical completed tools are not exec
 is preserved canonically, with request-only projection for direct providers.
 
 **Session connections explicitly transfer continuity; memory controls persistence.**
-Without a connection, the same Generate node also retains its latest temporary
-conversation in server memory, using its hidden stable `session_owner`.
+Without a connection, memory OFF starts a fresh temporary conversation on every
+run, while memory ON uses the local selector (or reuses that node's retained
+temporary turn for promotion). Temporary state is keyed by the hidden stable
+`session_owner` and local selection.
 
 | First memory | Second memory | Result |
 | --- | --- | --- |
-| OFF | OFF | One temporary conversation; no history is written to disk. |
-| ON | OFF | Both turns appear in the output; only the first is saved. |
-| OFF | ON | The second node promotes the temporary history and saves both turns. |
-| ON | ON | Both turns append to the first node's persistent identity. |
+| OFF | OFF | Each run starts fresh. The second run does not inherit the first temporary turn, and replaces it as the retained temporary snapshot on success. No history is written to disk. |
+| ON | OFF | The OFF run starts fresh without loading the saved history; only the first turn is saved. |
+| OFF | ON | The ON run reuses and promotes the retained temporary turn, saving it and the current turn. |
+| ON | ON | Both runs use the selected persistent identity and both turns are saved. |
 
-Temporary instruction changes follow the active session even with memory OFF.
-They do not write persistent storage. If a later memory-ON node successfully
-saves a turn using those instructions, it stores the current instruction
-representation with that saved turn. In ON → OFF → ON, the intermediate turns
-are promoted into storage when the final ON turn succeeds. Persistent identity,
-instruction provenance and provider cache state are separate.
+Temporary instruction changes follow the active temporary conversation even with
+memory OFF. They do not write persistent storage. A later memory-ON run that
+successfully saves a turn using the retained temporary instructions stores the
+current instruction representation with that saved turn. Only the latest
+successful memory-OFF snapshot is eligible: another memory-OFF run starts fresh
+and replaces it. Persistent identity, instruction provenance and provider cache
+state are separate.
 
-Without a connected session, loading an existing persistent selection retains
-the prior standalone behavior: an empty local system prompt does not implicitly
-activate instructions from stored run metadata. Legacy saved conversations
-without instruction metadata remain usable.
+A standalone memory-ON run using an existing selected persistent session retains
+the prior behavior: an empty local system prompt does not implicitly activate
+stored instructions or legacy run metadata. Legacy saved conversations without
+instruction metadata remain usable.
 
 The first memory-enabled node establishes persistence using its local selector,
 unless an established identity arrives through the socket. Inherited persistent
@@ -284,13 +287,18 @@ by the backend rather than inferred from graph display. Local selection is kept
 for disconnecting. A temporary input with memory enabled can choose a promotion
 target. Existing saved history is retained first, followed by inherited temporary
 turns and the current turn; turn identifiers, not text, prevent duplicate imports.
+A memory-OFF run never loads saved history from its local selector.
 
-In **ON → OFF → ON**, all three turns reach the last provider and are saved
-after the final successful turn. While memory is OFF, the saved file is unchanged.
-This also works across repeated runs of one node without a session socket.
-If a saved session is selected when temporary history starts, its saved history
-is loaded read-only first. Connected session inputs override local temporary
-state; disconnecting restores the independent local selection.
+In **ON → OFF → ON** without a session socket, the OFF run starts fresh, so its
+provider request includes no saved history. The final ON run reuses the retained
+OFF temporary turn, appends it to the selected saved history, and saves the
+combined turns after the final successful turn. While memory is OFF, the saved
+file is unchanged. If another OFF run occurs before returning to ON, only the
+latest OFF turn remains; earlier OFF turns are gone. The local session selector
+is hidden while memory is OFF. Connected session inputs override local temporary
+state and explicitly transfer continuity even with memory OFF; disconnecting
+with memory OFF starts a fresh temporary conversation instead of reloading the
+local saved selection.
 
 Temporary state survives a node/workflow reload on the same running server when
 its hidden owner and selection are preserved, but not a server restart. There
@@ -298,9 +306,9 @@ are no disk recovery drafts. Selecting a different session does not import the
 previous selection's temporary history. The temporary store is bounded to 256
 node owners and 128 MiB of encoded snapshots; resource checks also apply. A full
 store rejects the new temporary result without evicting prior history. Enable
-memory to promote retained history and release that node's temporary snapshot.
-Headless clients must supply a stable 32-hex `session_owner` for implicit
-same-node continuity, or explicitly pass the previous `session` output.
+memory to promote the retained temporary turn and release that node's temporary
+snapshot. Headless clients must supply a stable 32-hex `session_owner` for
+implicit promotion, or explicitly pass the previous `session` output.
 
 Inherited persistent selectors show the timestamp name and are read-only even
 with memory off. Before execution, graph-derived names are marked pending rather
@@ -355,12 +363,14 @@ fingerprinting lifecycle does not provide full graph/linked values, so it cannot
 reliably identify disconnected roots that feed session consumers. Reusing a root's
 cached snapshot risks stale revisions or repeated promotion. This conservative
 policy applies only to Generate, not other nodes or provider prompt/KV caching.
-Each queued run continues this node's temporary snapshot, loads current selected
-memory, or starts a new conversation when neither exists. Node-output caches do
-not replay persistence.
+Each queued memory-ON run reuses this node's retained temporary snapshot if one
+exists, or loads the selected saved session. A queued memory-OFF run without a
+connected session starts a fresh conversation and replaces the temporary snapshot
+on success. Node-output caches do not replay persistence.
 
 Context planning includes inherited history actually sent, including temporary
-history with memory off. Statistics describe only the current node's inference,
+history inherited from a connected session or promoted by a memory-ON run.
+Statistics describe only the current node's inference,
 not upstream generation totals. Compatibility checks still govern checkpoints
 and anchors. Metadata derived from omitted temporary turns is not saved as if it
 described the shorter on-disk conversation. Compaction changes the request view,

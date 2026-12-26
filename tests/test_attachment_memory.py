@@ -97,7 +97,7 @@ class AttachmentMemoryIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(image_parts(self.requests[-1]["messages"])), 3)
         prior = await self.stored()
         await self.generate(image=self.batch, memory=False)
-        self.assertEqual(len(image_parts(self.requests[-1]["messages"])), 9)
+        self.assertEqual(len(image_parts(self.requests[-1]["messages"])), 3)
         self.assertEqual((await self.stored())["messages"], prior["messages"])
         self.node.hidden = None
         await self.generate(image=self.batch)

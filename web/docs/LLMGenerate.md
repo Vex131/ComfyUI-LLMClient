@@ -22,9 +22,9 @@ Send a prompt to the selected model. Connect **LLM Provider** to required `model
 | `json_schema` | Empty | Optional schema text used only in JSON mode. |
 | `json_enforcement` | `auto` / `native` / `local` (default auto) | Enforcement strategy; results are locally validated. |
 | `json_retries` | 1; 0–3 | Extra repair requests after invalid JSON. |
-| `memory` | false | Save successful turns persistently when on; off retains temporary history until server restart. |
-| `sessions` | Empty; advanced | Selected saved conversation, managed by the session control. |
-| `session_owner` | Empty; optional advanced API input | Stable node identity for headless temporary continuity and attachment reuse. Managed by the editor. |
+| `memory` | false | Save successful turns persistently when on. When off, each successful run starts fresh and retains only its turn in temporary state for a later memory-ON promotion. |
+| `sessions` | Empty; advanced | Selected saved conversation, managed by the session control when memory is enabled. |
+| `session_owner` | Empty; optional advanced API input | Stable node identity for temporary promotion and attachment reuse. Managed by the editor. |
 | `live_stats` | true; optional, no socket | Show runtime monitoring. Turning it off does not remove final `stats`. |
 | `debug` | Optional `LLM_DEBUG_CONFIG` | Console diagnostics and monitoring update interval. |
 | `video` | Optional VIDEO | Sampled visual frames; audio is not sent. Video Config connects through Model Config. |
@@ -74,9 +74,10 @@ Without Agent Config, no tool loop runs. A connected session transfers conversat
   Every strategy validates locally; repairs can make extra billable requests.
 - The supported schema subset excludes references, regex patterns and combinators.
   Do not paste JSON data into `json_schema`; it describes the expected data.
-- Selecting the same saved session shares its history. A connected session with
-  an empty system instruction inherits the prior one; a nonempty instruction
-  replaces it. Session snapshots are not ordinary chat text.
+- Selecting the same saved session with memory ON shares its history; each
+  memory-OFF run starts fresh and is not inherited by another memory-OFF run. A
+  connected session with an empty system instruction inherits the prior one; a
+  nonempty instruction replaces it. Session snapshots are not ordinary chat text.
 - Provider cache reuse is best-effort, not guaranteed by a fixed seed. Requests
   still run on each execution; session state is not bypassed by output caching.
 - Image, video and document attachments can consume context and disclose their

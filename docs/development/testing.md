@@ -289,7 +289,7 @@ video reuse, image metadata identity, direct/agent modes, session-only recall,
 compaction reattachment and failure rollback. Reuse records persist in local
 session storage rather than process-local source-object caches.
 
-Global saved sessions and same-node temporary continuity:
+Global saved sessions and fresh memory-OFF temporary turns:
 
 ```text
 python -m unittest tests.test_memory tests.test_session_runtime tests.test_session_promotion tests.test_attachment_memory tests.test_provider_names -q
@@ -299,8 +299,9 @@ python tools/build_frontend.py --check
 
 These cover cross-owner Generate listing/deletion, legacy storage compatibility,
 read-only media restoration, stable reload selection, duplicate node owners,
-OFF→ON and ON→OFF→ON promotion, selection/socket precedence, shared-session stale
-checks, temporary storage limits, serialized updates and rollback. Loopback HTTP
+fresh OFF→OFF runs, OFF→ON and ON→OFF→ON promotion, selection/socket precedence,
+shared-session stale checks, temporary storage limits, serialized updates and
+rollback. Loopback HTTP
 fixtures verify media and file recall without a connected session socket. This
 is not live-editor or real-provider certification.
 

@@ -163,7 +163,7 @@ context is connected. Neither native video nor audio is sent.
 | Direct files without Agent Config | [Node editor](advanced/llm-chat-files-starter.json) |
 | Direct files with Agent Config | [Node editor](advanced/llm-agent-files-starter.json) |
 | Pattern extraction into downstream prompts | [Node editor](advanced/prompt-connections.json) |
-| Native temporary session continuity (OFF → OFF) | [API](api/session-temporary-api.json) |
+| Connected temporary session continuity (OFF → OFF) | [API](api/session-temporary-api.json) |
 | Inherited persistent identity (ON → ON) | [API](api/session-persistent-api.json) |
 | Initial temporary promotion (OFF → ON) | [API](api/session-promotion-api.json) |
 | Direct → Agent → Direct canonical history | [API](api/session-direct-agent-api.json) |

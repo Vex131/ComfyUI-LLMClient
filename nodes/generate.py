@@ -56,11 +56,11 @@ class LLMGenerate(io.ComfyNode):
                 io.Int.Input("json_retries", default=1, min=0, max=3,
                              tooltip="Maximum extra requests to repair invalid JSON after the first answer. 0 disables repair requests; retries may add time and provider cost."),
                  io.Boolean.Input("memory", default=False,
-                                  tooltip="ON saves successful turns, including pending temporary history, to the selected session. OFF keeps this node's conversation temporarily until server restart; it does not write history to disk."),
+                                  tooltip="ON saves successful turns, including retained temporary history, to the selected session. OFF starts each run fresh and keeps only its latest temporary turn in server memory; it does not write history to disk."),
                  io.String.Input("sessions", default="", advanced=True,
-                                 tooltip="Selected global saved conversation, managed by the session menu. Selecting the same session explicitly shares its history across nodes."),
+                                 tooltip="Selected global saved conversation, managed by the session menu. Selecting the same session explicitly shares its history across nodes; used when memory is ON."),
                  io.String.Input("session_owner", default="", advanced=True, optional=True,
-                                 tooltip="Stable node identity for temporary history and attachment reuse. Managed automatically; independent of the selected saved session."),
+                                 tooltip="Stable node identity for temporary promotion and attachment reuse. Managed automatically; independent of the selected saved session."),
                 io.Boolean.Input("live_stats", default=True, optional=True, socketless=True,
                                  tooltip="Show execution progress and available token, speed and cache measurements below the node. OFF hides live monitoring; the final stats output remains available."),
                 LLMDebugConfigType.Input("debug", optional=True,
@@ -98,23 +98,15 @@ class LLMGenerate(io.ComfyNode):
         debug = resolve_debug(debug)
         console_logs = bool(debug and debug["console_logs"])
         explicit_session = session is not None
-        if session is None and temporary.encoded is not None:
+        if memory and session is None and temporary.encoded is not None:
             session = temporary.encoded
         inherited = session is not None
         if inherited:
             with execution_events.profile("session_unpack"):
                 inherited_entry, provenance = session_transport.unpack(session)
         else:
-            saved = await memory_module_load_session(sessions) if not memory and sessions else None
-            if saved is not None:
-                inherited_entry = session_transport.snapshot(saved)
-                provenance = {"persistent": True, "identifier": sessions,
-                              "revision": saved.get("_session_revision"),
-                              "digest": memory_module_digest(saved), "turns": [], "omitted": False}
-                inherited = True
-            else:
-                inherited_entry, provenance = session_transport.empty(), {
-                    "persistent": False, "turns": [], "omitted": False}
+            inherited_entry, provenance = session_transport.empty(), {
+                "persistent": False, "turns": [], "omitted": False}
         inherited_persistent = explicit_session and provenance.get("persistent") is True
         if not memory and provenance.get("persistent"):
             current = await memory_module_load_session(provenance["identifier"])

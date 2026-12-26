@@ -103,6 +103,29 @@ class SessionPromotionTests(unittest.IsolatedAsyncioTestCase):
                                             system_prompt="ignored", system_prompt_input="")
             self.assertEqual(json.loads(third[2])["entry"]["instructions"]["custom"], "socket")
 
+    async def test_standalone_selected_saved_session_starts_fresh_with_memory_off(self):
+        systems = []
+        async def capture(*args, **kwargs):
+            systems.append(args[1])
+            return self.turn(args[8], args[2])
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(memory, "session_directory", return_value=Path(temp)), \
+             patch.object(self.nodes["chat"], "run", side_effect=capture):
+            identifier = memory.new_session()
+            await self.node.execute(self.model, system_prompt="MOSS JSON instructions",
+                                    prompt="first", memory=True, sessions=identifier)
+            path = memory._session_path("generate", identifier)
+            before = path.read_bytes()
+            result = await self.node.execute(self.model, system_prompt="",
+                                             prompt="second", memory=False, sessions=identifier)
+            entry = json.loads(result[2])["entry"]
+            self.assertEqual(systems, ["MOSS JSON instructions", ""])
+            self.assertEqual(entry["instructions"]["custom"], "")
+            self.assertEqual(entry["instructions"]["effective"], "")
+            self.assertEqual([m["content"] for m in entry["messages"] if m["role"] == "user"],
+                             ["second"])
+            self.assertEqual(path.read_bytes(), before)
+
     async def test_legacy_standalone_persistence_does_not_inherit_run_instructions(self):
         with tempfile.TemporaryDirectory() as temp, \
              patch.object(memory, "session_directory", return_value=Path(temp)), \

@@ -258,9 +258,11 @@ though session contents are not. Generate sessions are globally selectable and
 explicitly deletable within that user storage; a node-owner ID is not an access
 control boundary. Only use this interface with trusted access to the ComfyUI
 server. Direct attachment text is retained in conversation snapshots and saved
-when memory is enabled. Memory-OFF turns stay in process-local temporary state,
-including attachments, and are persisted if memory is later enabled. Temporary
-state is lost on server restart; no recovery drafts are written. Workflow
+when memory is enabled. Memory-OFF turns start fresh and stay in process-local temporary state, including
+attachments; a subsequent memory-OFF run replaces that temporary state rather
+than inheriting it, and only the latest turn is persisted if memory is later
+enabled. Temporary state is lost on server restart; no recovery drafts are
+written. Workflow
 temporary context is not persisted in transcript/checkpoint state.
 
 Statistics are aggregate/token-oriented and do not log raw attachment text.

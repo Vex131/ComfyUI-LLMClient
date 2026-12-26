@@ -96,7 +96,10 @@ versioned allowlisted entry envelope and process-local authentication. Transport
 provenance is separate from saved canonical data and tracks persistent revision,
 pending temporary turns eligible for promotion. `core/session_runtime.py` holds
 bounded process-local temporary snapshots keyed by the stable hidden node owner
-and local selection, with per-owner serialization. Successful persistent commits
+and local selection, with per-owner serialization. Without a connected session,
+memory-OFF runs start fresh instead of loading saved history or inheriting a
+prior temporary snapshot; a successful run replaces that node's temporary
+snapshot, which the next memory-ON run may promote. Successful persistent commits
 release the temporary snapshot. There is no disk recovery-draft store.
 
 `core/memory.py` retains async lock/atomic replacement/deletion semantics and checks

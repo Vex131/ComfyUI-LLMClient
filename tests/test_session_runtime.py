@@ -50,27 +50,32 @@ class GenerateRuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def stored(self):
         return await memory.load_session("generate", self.identifier)
 
-    async def test_off_off_on_without_socket_preserves_history_and_instructions(self):
-        await self.generate("first", system_prompt="remember these instructions")
+    async def test_off_off_on_without_socket_drops_first_off_turn_and_instructions(self):
+        await self.generate("first", system_prompt="first instructions")
         await self.generate("second")
+        self.assertEqual(self.users(self.seen[1]), [])
+        self.assertEqual(self.seen[1]["instructions"]["custom"], "")
         self.assertFalse(self.directory.exists())
         result = await self.generate("third", enabled=True)
         stored = await self.stored()
-        self.assertEqual(self.users(stored), ["first", "second", "third"])
-        self.assertEqual(stored["instructions"]["custom"], "remember these instructions")
+        self.assertEqual(self.users(stored), ["second", "third"])
+        self.assertEqual(stored["instructions"]["custom"], "")
         self.assertEqual(self.users(session_transport.unpack(result[2])[0]), self.users(stored))
         self.assertNotIn(self.owner, session_runtime._states)
 
-    async def test_on_off_off_on_loads_saved_history_without_writing_until_promotion(self):
+    async def test_on_off_off_on_starts_off_fresh_and_promotes_latest_off_turn(self):
         await self.generate("saved", enabled=True)
         path = memory._session_path("generate", self.identifier)
         before = path.read_bytes(), path.stat().st_mtime_ns
         await self.generate("temporary one")
+        self.assertEqual(self.users(self.seen[-1]), [])
         await self.generate("temporary two")
+        self.assertEqual(self.users(self.seen[-1]), [])
         self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
         await self.generate("promoted", enabled=True)
+        self.assertEqual(self.users(self.seen[-1]), ["saved", "temporary two"])
         self.assertEqual(self.users(await self.stored()),
-                         ["saved", "temporary one", "temporary two", "promoted"])
+                         ["saved", "temporary two", "promoted"])
 
     async def test_reload_node_class_keeps_temporary_state_and_restart_keeps_saved_state(self):
         await self.generate("before reload")
@@ -99,19 +104,17 @@ class GenerateRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.users(await self.stored()), ["node A", "node B"])
         self.assertEqual(self.users(self.seen[-1]), ["node A"])
 
-    async def test_stale_temporary_branch_rejected_before_inference_and_retained(self):
+    async def test_off_temporary_is_independent_of_saved_advances_and_promotes(self):
         await self.generate("saved", enabled=True)
         await self.generate("pending")
-        pending = session_runtime._states[self.owner]
-        await self.generate("other node advanced", enabled=True, owner="b" * 32)
-        calls = len(self.seen)
-        with self.assertRaisesRegex(ValueError, "stale"):
-            await self.generate("must not overwrite", enabled=True)
-        self.assertEqual(len(self.seen), calls)
-        self.assertEqual(session_runtime._states[self.owner], pending)
-        self.assertEqual(self.users(await self.stored()), ["saved", "other node advanced"])
+        before = session_runtime._states[self.owner]
+        await self.generate("other writer", enabled=True, owner="b" * 32)
+        self.assertEqual(session_runtime._states[self.owner], before)
+        await self.generate("promoted", enabled=True)
+        self.assertEqual(self.users(await self.stored()),
+                         ["saved", "other writer", "pending", "promoted"])
 
-    async def test_off_rejects_stale_or_deleted_explicit_and_cached_persistent_branches(self):
+    async def test_off_rejects_stale_or_deleted_explicit_sessions_while_implicit_off_starts_fresh(self):
         for deleted in (False, True):
             for explicit in (False, True):
                 with self.subTest(deleted=deleted, explicit=explicit):
@@ -124,12 +127,24 @@ class GenerateRuntimeTests(unittest.IsolatedAsyncioTestCase):
                         await memory.delete_session("generate", memory.new_session(), self.identifier)
                     else:
                         await self.generate("other writer", enabled=True, owner="b" * 32)
-                    calls = len(self.seen)
-                    before = session_runtime._states.get(self.owner)
-                    with self.assertRaisesRegex(ValueError, "deleted|stale"):
-                        await self.generate("must not infer", session=saved[2] if explicit else None)
-                    self.assertEqual(len(self.seen), calls)
-                    self.assertEqual(session_runtime._states.get(self.owner), before)
+                    path = memory._session_path("generate", self.identifier)
+                    if explicit:
+                        calls = len(self.seen)
+                        before = session_runtime._states.get(self.owner)
+                        with self.assertRaisesRegex(ValueError, "deleted|stale"):
+                            await self.generate("must not infer", session=saved[2])
+                        self.assertEqual(len(self.seen), calls)
+                        self.assertEqual(session_runtime._states.get(self.owner), before)
+                    else:
+                        before = path.read_bytes() if path.exists() else None
+                        result = await self.generate("fresh implicit")
+                        self.assertEqual(self.users(self.seen[-1]), [])
+                        self.assertEqual(self.users(session_transport.unpack(result[2])[0]),
+                                         ["fresh implicit"])
+                        if before is None:
+                            self.assertFalse(path.exists())
+                        else:
+                            self.assertEqual(path.read_bytes(), before)
 
     async def test_failed_generation_and_failed_commit_preserve_pending_state(self):
         await self.generate("pending")
@@ -162,12 +177,16 @@ class GenerateRuntimeTests(unittest.IsolatedAsyncioTestCase):
         await self.generate("receiver", enabled=True, session=explicit[2])
         self.assertEqual(self.users(await self.stored()), ["explicit upstream", "receiver"])
 
-    async def test_disconnecting_a_session_socket_restores_local_saved_selection(self):
+    async def test_disconnecting_a_session_socket_with_memory_off_starts_fresh(self):
         await self.generate("local saved", enabled=True)
         upstream = await self.generate("upstream", owner="b" * 32, selection=memory.new_session())
         await self.generate("connected temporary", session=upstream[2])
         await self.generate("disconnected")
-        self.assertEqual(self.users(self.seen[-1]), ["local saved"])
+        self.assertEqual(self.users(self.seen[-1]), [])
+        self.assertEqual(self.users(await self.stored()), ["local saved"])
+        await self.generate("resumed", enabled=True)
+        self.assertEqual(self.users(await self.stored()),
+                         ["local saved", "disconnected", "resumed"])
 
     async def test_budget_failure_keeps_previous_state_and_can_promote_it(self):
         await self.generate("pending")
@@ -188,7 +207,7 @@ class GenerateRuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(session_runtime._states, before)
         self.assertFalse(session_runtime._locks)
 
-    async def test_parallel_runs_of_same_temporary_node_are_serialized(self):
+    async def test_parallel_off_runs_serialize_and_last_temporary_replaces_previous(self):
         original = self.direct
         async def delayed(*args, **kwargs):
             await asyncio.sleep(0)
@@ -196,21 +215,25 @@ class GenerateRuntimeTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.nodes["chat"], "run", side_effect=delayed):
             await asyncio.gather(self.generate("one"), self.generate("two"))
         await self.generate("three", enabled=True)
-        self.assertEqual(self.users(await self.stored()), ["one", "two", "three"])
+        self.assertEqual(self.users(self.seen[0]), [])
+        self.assertEqual(self.users(self.seen[1]), [])
+        self.assertEqual(self.users(await self.stored()), ["two", "three"])
         self.assertFalse(session_runtime._locks)
 
-    async def test_deleted_selected_session_cannot_be_resurrected_from_temporary_state(self):
+    async def test_deleted_saved_history_is_not_resurrected_by_off_temporary(self):
         await self.generate("saved", enabled=True)
         await self.generate("pending")
+        self.assertEqual(self.users(self.seen[-1]), [])
         await memory.delete_session("generate", memory.new_session(), self.identifier)
         with self.assertRaisesRegex(ValueError, "deleted"):
             await self.generate("must not resurrect", enabled=True)
         self.assertFalse(memory._session_path("generate", self.identifier).exists())
 
-    async def test_legacy_saved_history_can_be_used_off_and_promoted_without_duplication(self):
+    async def test_legacy_saved_history_is_retained_when_promoting_off_temporary(self):
         async with memory.conversation("generate", self.identifier) as stored:
             stored["messages"] = [{"role": "user", "content": "legacy"}]
         await self.generate("pending")
+        self.assertEqual(self.users(self.seen[-1]), [])
         await self.generate("promoted", enabled=True)
         self.assertEqual(self.users(await self.stored()), ["legacy", "pending", "promoted"])
 

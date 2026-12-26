@@ -39,10 +39,10 @@ in the same request; they are not processed as separate runs. JSON output or
 schema validation applies to the final generation and does not replace or remove
 the current image or file references. The current request
 retains its prompt, image, and conversation history; files do not replace them.
-With memory OFF, new direct file references are retained in the temporary
-conversation, not written to disk. Enabling memory later promotes them along
-with the pending conversation. With memory ON, extracted
-file text is retained in the successful user turn and identical references
+With memory OFF, each run starts fresh and retains only its own turn in the
+temporary conversation snapshot, not written to disk. A later memory-ON run
+promotes that retained turn; another memory-OFF run replaces it. With memory ON,
+extracted file text is retained in the successful user turn and identical references
 from the same node are deduplicated; older retained text can be summarized.
 Still-connected references are restored if compaction removes their earlier
 copy. Agent RAG indexes the supplied collection and exposes
@@ -117,8 +117,10 @@ With memory ON, direct attachment text is appended once to the saved Generate
 user message. Identical extracted collections from the same node in the same
 conversation use a short reference instead of another full copy. Extraction
 still runs to establish current contents; changed collections attach normally.
-Memory OFF keeps new direct attachments in the temporary session snapshot;
-later promotion saves their extracted text without rereading the source.
+Memory OFF keeps new direct attachments in that temporary session snapshot;
+later memory-ON promotion saves the retained turn's extracted text without
+rereading the source. Another memory-OFF run starts fresh and replaces the
+snapshot.
 Prompts, assistant replies, and tool results can also persist; retrieved
 passages returned by a search tool may therefore be in the Agent transcript.
 Disconnecting files does not erase existing session history, and inherited
