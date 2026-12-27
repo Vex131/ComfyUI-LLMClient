@@ -200,6 +200,7 @@ class IntentTests(unittest.TestCase):
                 index = object.__new__(NativeMediaIndex)
                 index._lock = threading.RLock()
                 index.collection_id, index.asset_ids, index.kinds = "c", [], kinds
+                index.video_asset_ids = set()
                 index.config = {"context_bytes": 16000, "context_tokens": 1000}
                 index._store, index.media_engine, index.device, index.limits = Mock(), Mock(), "CPU", {}
                 index.text = None
@@ -217,6 +218,7 @@ class IntentTests(unittest.TestCase):
                 index.collection_id = "c"
                 index.kinds = {"image", "audio", "video"}
                 index.asset_ids = []
+                index.video_asset_ids = set()
                 index.config = {"visual_model": "visual", "audio_model": "sound",
                                 "context_bytes": 16000, "context_tokens": 2000}
                 index.device = "CPU"

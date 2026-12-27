@@ -29,18 +29,22 @@ def _media_evidence(row, collection_id):
     event = ""
     if row["kind"] in ("audio", "video"):
         event = ":" + json.dumps([match.get("timestamp") for match in matches], separators=(",", ":"))
-    return {
+    evidence = {
         "evidence_id": "media:" + row["asset_id"] + ":" + row["source_revision"] + event,
-        "collection_id": collection_id, "modality": row["kind"],
-        "evidence_type": {"image": "image", "video": "sampled_video_frame",
-                          "audio": "audio_segment"}[row["kind"]],
+        "collection_id": collection_id, "modality": row.get("logical_modality", row["kind"]),
+        "evidence_type": ("sampled_video_frame" if row.get("logical_modality") == "video" else
+                          {"image": "image", "video": "sampled_video_frame",
+                           "audio": "audio_segment"}[row["kind"]]),
         "generated": False,
         "citation": {"collection_id": collection_id, "asset_id": row["asset_id"],
                      "source_revision": row["source_revision"]},
         "media_reference": {"collection_id": collection_id, "asset_id": row["asset_id"],
                             "source_revision": row["source_revision"], "kind": row["kind"],
-                            "matches": matches},
+                             "matches": matches},
     }
+    if row.get("logical_modality") == "video":
+        evidence["native_provenance"] = row.get("native_provenance", [])
+    return evidence
 
 
 def select_evidence(text_rows, media_rows, *, collection_id, limit=5,

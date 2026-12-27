@@ -114,6 +114,16 @@ class RetrievalDispatch:
                 prepared, image_metadata = await asyncio.to_thread(
                     images.encode_batch, tensor, self.prepared.sampling, interrupt)
                 label = "Retrieved image: {}.".format(hit["asset_id"])
+                provenance = resolved.get("manifest", {}).get("native_provenance", [])
+                frames = [item for item in provenance if isinstance(item, dict)
+                          and item.get("extraction_method") == "video_sampled_frame"
+                          and isinstance(item.get("original_video_identity"), str)
+                          and type(item.get("start")) in (int, float)
+                          and math.isfinite(item["start"]) and item["start"] >= 0]
+                if frames:
+                    frame = frames[0]
+                    label = "Retrieved sampled video frame: {} at {:.3f}s (source {}).".format(
+                        hit["asset_id"], frame["start"], frame["original_video_identity"])
             else:
                 from comfy_api.latest._input_impl.video_types import VideoFromFile
                 segment = next((m.get("segment") for m in hit.get("matches", [])

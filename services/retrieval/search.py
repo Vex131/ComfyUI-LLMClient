@@ -44,7 +44,8 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
            lexical_candidates=None, semantic_candidates=None, exact_phrase=False,
            relevance_threshold=None, context_bytes=None, context_tokens=None,
            token_count=None, passage_limit=None, index_id=None, rerank=None,
-             rerank_candidates=None, diagnostics=None, primary_only=False):
+              rerank_candidates=None, diagnostics=None, primary_only=False,
+              excluded_document_ids=()):
     """Search current ready revision. Threshold is cosine similarity, never RRF.
 
     Context budgets cover returned hits and their neighbors together; passages
@@ -86,6 +87,12 @@ def search(store, owner, collection_id, query, mode="hybrid", limit=5, embed=Non
         if value is not None:
             filters.append("ch.%s=?" % name)
             params.append(value)
+    if excluded_document_ids:
+        excluded = sorted(set(excluded_document_ids))
+        if len(excluded) > 10000 or any(not isinstance(value, str) for value in excluded):
+            raise ValueError("Invalid excluded document scope.")
+        filters.append("ch.document_id NOT IN (" + ",".join("?" for _ in excluded) + ")")
+        params.extend(excluded)
     where = " AND ".join(filters)
     lexical = []
     if mode != "semantic":

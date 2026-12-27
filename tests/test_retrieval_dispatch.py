@@ -38,6 +38,8 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(original["content"], "question")
 
     async def test_agent_attaches_resolved_image_after_tool_result(self):
+        from tests.file_fixture import document_path
+        source_path = document_path(self)
         nodes = load_nodes()
         module = nodes["agent"]
         hit = {"kind": "image", "asset_id": "asset", "collection_id": "collection",
@@ -96,7 +98,7 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
                  patch.object(engine, "chat_turn", side_effect=turn):
                 await module.LLMAgent.execute(
                     {"base_url": "http://invalid", "model": "m"}, "question",
-                    vision="enabled", files={"file_path": "unused"},
+                    vision="enabled", files={"file_path": source_path},
                     agent_config={"tool_registration": "static", "tool_mode": "native",
                                   "web_tool": False, "rag_config": {
                                       "embedding_model_path": "unused", "device": "CPU", "top_k": 2}})
@@ -106,7 +108,7 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
                 captured.clear()
                 await module.LLMAgent.execute(
                     {"base_url": "http://invalid", "model": "m"}, "question",
-                    vision="disable", files={"file_path": "unused"},
+                    vision="disable", files={"file_path": source_path},
                     agent_config={"tool_registration": "static", "tool_mode": "native",
                                   "web_tool": False, "rag_config": {
                                       "embedding_model_path": "unused", "device": "CPU", "top_k": 2}})
@@ -118,7 +120,7 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
                     "source_revision": "revision", "matches": [{"segment": {"start": 1, "end": 2}}]}]}
                 await module.LLMAgent.execute(
                     {"base_url": "http://invalid", "model": "m"}, "question",
-                    vision="enabled", files={"file_path": "unused"},
+                    vision="enabled", files={"file_path": source_path},
                     agent_config={"tool_registration": "static", "tool_mode": "native",
                                   "web_tool": False, "rag_config": {
                                       "embedding_model_path": "unused", "device": "CPU", "top_k": 2}})
@@ -139,7 +141,7 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
                          [{"type": "text", "text": ""}, frame], [])) as sampler:
                     await module.LLMAgent.execute(
                         {"base_url": "http://invalid", "model": "m"}, "question",
-                        vision="enabled", files={"file_path": "unused"},
+                        vision="enabled", files={"file_path": source_path},
                         agent_config={"tool_registration": "static", "tool_mode": "native",
                                       "web_tool": False, "rag_config": {
                                           "embedding_model_path": "unused", "device": "CPU", "top_k": 2}})
@@ -152,7 +154,7 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid retrieved media evidence"):
                     await module.LLMAgent.execute(
                         {"base_url": "http://invalid", "model": "m"}, "question",
-                        vision="enabled", files={"file_path": "unused"},
+                        vision="enabled", files={"file_path": source_path},
                         agent_config={"tool_registration": "static", "tool_mode": "native",
                                       "web_tool": False, "rag_config": {
                                           "embedding_model_path": "unused", "device": "CPU", "top_k": 2}})
@@ -163,7 +165,7 @@ class RetrievalDispatchTests(unittest.IsolatedAsyncioTestCase):
                     "kind": "image", "source_revision": "revision", "data": png()}
                 result = await module.LLMAgent.execute(
                     {"base_url": "http://invalid", "model": "m"}, "question",
-                    vision="enabled", files={"file_path": "unused"},
+                    vision="enabled", files={"file_path": source_path},
                     agent_config={"tool_registration": "static", "tool_mode": "native",
                                   "max_iterations": 1, "web_tool": False, "rag_config": {
                                       "embedding_model_path": "unused", "device": "CPU", "top_k": 2}})

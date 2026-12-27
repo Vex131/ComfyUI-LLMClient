@@ -54,11 +54,11 @@ class ExternalResidencyTests(unittest.TestCase):
     def test_media_backend_checks_physical_uuid_before_loading(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for filename in ("config.json", "tokenizer.json", "model.safetensors"):
-                (root / filename).write_text("{}")
+            from tests.test_media_model_management import write_clip
+            write_clip(root, dimensions=2)
             registry = ModelRegistry({})
             registry.register("visual", root, profile=ModelProfile(
-                "visual", "multimodal", "clip", dimensions=2))
+                "visual", "multimodal", "clip", dimensions=2, max_tokens=77))
             runtime = ModelRuntime(allow_gpu=True, model_overrides={
                 "visual": {"device": "GPU", "cuda_device": "cuda:2", "expected_gpu_uuid": "GPU-approved"}})
             loader = unittest.mock.Mock(side_effect=AssertionError("model load"))

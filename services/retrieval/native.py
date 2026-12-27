@@ -47,6 +47,12 @@ def normalize_config(config):
     if not isinstance(config, dict):
         raise ValueError("Invalid LLM RAG Config.")
     result = dict(config)
+    if "native_modalities" in result:
+        value = result["native_modalities"]
+        if (not isinstance(value, list)
+                or any(not isinstance(item, str) or item not in ("document", "image", "video", "audio") for item in value)
+                or len(value) != len(set(value))):
+            raise ValueError("Invalid native RAG modalities.")
     from .settings import resolve_retrieval
     resolved = resolve_retrieval(result)
     for key in ("top_k", "chunk_size", "chunk_overlap", "candidate_count",
@@ -99,6 +105,19 @@ def normalize_config(config):
         if field in result and (not isinstance(result[field], str) or not result[field].strip()
                                 or len(result[field]) > 160):
             raise ValueError("Select a registered " + field + ".")
+    for field in ("visual_execution", "audio_execution"):
+        if field not in result:
+            continue
+        execution = result[field]
+        if (not isinstance(execution, dict)
+                or set(execution) - {"device", "execution_profile"}
+                or execution.get("device") not in ("CPU", "GPU")
+                or ("execution_profile" in execution and
+                    (not isinstance(execution["execution_profile"], str)
+                     or not execution["execution_profile"].strip()))):
+            raise ValueError("Invalid " + field + "; media precision must remain model-default.")
+    if "native_media_models" in result and not isinstance(result["native_media_models"], dict):
+        raise ValueError("Invalid native media model profiles.")
     for field, default, choices in (
         ("retrieval", "semantic", ("semantic", "lexical", "hybrid", "hybrid_rerank")),
         ("persistence", "ephemeral", ("ephemeral", "automatic", "collection")),
@@ -186,7 +205,8 @@ def configured_adapter(index, config):
 
 def document_embedding_identity(config):
     """Content/profile/input-policy identity without loading model weights."""
-    if config["retrieval"]["retrieval"] == "lexical":
+    if (config["retrieval"]["retrieval"] == "lexical"
+            or ("native_modalities" in config and "document" not in config["native_modalities"])):
         return None
     engine = embedding_engine()
     model = engine.register_local(config.get("embedding_model_path", ""))
@@ -220,18 +240,18 @@ def fingerprint(config):
     media_identity = None
     descriptor = normalized.get("media_sources")
     if descriptor is not None:
-        from .native_media import source_fingerprint, source_files, EXTENSIONS
-        from .multimodal import MediaEmbeddingEngine
+        from .native_media import descriptor_fingerprint, _descriptor_sources, EXTENSIONS, _native_media_engine
         engine = embedding_engine()
-        media_engine = MediaEmbeddingEngine(engine.registry, engine.runtime)
-        kinds = {EXTENSIONS[path.suffix.lower()] for path in source_files(descriptor["source_path"])}
+        media_engine = _native_media_engine(engine, normalized)
+        kinds = {EXTENSIONS[path.suffix.lower()] for path, _ in
+                 _descriptor_sources(descriptor, normalized.get("native_modalities"))}
         models = []
         if kinds & {"image", "video"}:
             models.append(normalized.get("visual_model", "openai/clip-vit-base-patch32"))
         if "audio" in kinds:
             models.append(normalized.get("audio_model", "laion/clap-htsat-unfused"))
         media_identity = (
-            source_fingerprint(descriptor["source_path"], descriptor["annotation"]),
+            descriptor_fingerprint(descriptor, normalized.get("native_modalities")),
             tuple(media_engine.compatibility_identity(item) for item in models))
     return config_identity(config), model, reranker, retained, media_identity
 
@@ -446,6 +466,20 @@ class NativeIndex:
                 kwargs["cancel"] = cancel
                 return self.engine.embed(*args, **kwargs, **_execution_kwargs(self.config))
             source_diagnostics = {}
+            excluded_documents = set()
+            modalities = self.config.get("native_modalities")
+            if modalities is not None and store.db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='retrieval_media_assets'").fetchone():
+                for asset in store.db.execute(
+                        "SELECT kind,document_id,manifest FROM retrieval_media_assets WHERE collection_id=?",
+                        (self.collection_id,)):
+                    if asset["kind"] in modalities:
+                        continue
+                    if asset["document_id"]:
+                        excluded_documents.add(asset["document_id"])
+                    excluded_documents.update(
+                        item["document_id"] for item in json.loads(asset["manifest"]).get("derivatives", [])
+                        if item.get("document_id"))
             rows = search(
                 store, _NATIVE_OWNER, self.collection_id, query,
                 mode="hybrid" if reranking else self.mode,
@@ -461,7 +495,8 @@ class NativeIndex:
                 token_count=count, passage_limit=None,
                 primary_only=primary_only, diagnostics=source_diagnostics,
                 exact_phrase=self.config.get("exact_phrase", False),
-                relevance_threshold=self.config.get("relevance_threshold"))
+                relevance_threshold=self.config.get("relevance_threshold"),
+                excluded_document_ids=excluded_documents)
             check_cancel(cancel)
             revision = store.get_build(_NATIVE_OWNER, self.collection_id, self.build_id)["revision"]
             return {"results": self._format_rows(rows, revision), "strategy": self.mode, "index_ready": True,
