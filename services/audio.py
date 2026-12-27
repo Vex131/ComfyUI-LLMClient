@@ -31,6 +31,74 @@ def _number(value, name, low, high, *, inclusive_low=True):
     return float(value)
 
 
+def native_limits():
+    from .retrieval.settings import load_settings
+    from .retrieval.media import DEFAULT_LIMITS
+    return {**DEFAULT_LIMITS, **load_settings()["media"]}
+
+
+def native_sources(value, settings=None, *, max_source_bytes=256 * 1024 * 1024,
+                   max_items=16, interrupt=None):
+    """Validate native AUDIO and encode bounded indexing WAVs, never provider payloads.
+
+    The original sample rate is retained. PCM16 conversion is solely the shared
+    retrieval decoder interchange; source_revision hashes the original float32
+    samples before channel mixing or quantization.
+    """
+    import hashlib
+    import numpy as np
+    import torch
+    from .audio_config import resolve_audio_config
+
+    policy = resolve_audio_config(settings)
+    if not isinstance(value, dict) or not {"waveform", "sample_rate"} <= set(value):
+        raise ValueError("Native AUDIO requires waveform and sample_rate.")
+    waveform, rate = value["waveform"], value["sample_rate"]
+    if type(rate) is not int or not 8000 <= rate <= 192000:
+        raise ValueError("Native audio sample_rate must be an integer between 8000 and 192000.")
+    if (not isinstance(waveform, torch.Tensor) or waveform.ndim != 3
+            or not waveform.dtype.is_floating_point or waveform.layout != torch.strided):
+        raise ValueError("Native audio waveform must be a floating tensor [batch, channels, samples].")
+    batch, channels, count = waveform.shape
+    if not 1 <= batch <= max_items or not 1 <= channels <= 8 or count < 1:
+        raise ValueError("Native audio waveform is empty or exceeds batch/channel limits.")
+    if count > rate * policy.max_duration:
+        raise ValueError("Native audio duration exceeds the configured limit.")
+    if batch * channels * count * 4 > max_source_bytes:
+        raise ValueError("Native audio exceeds the configured source byte limit.")
+    check_allocation(batch * channels * count * 4, "native audio preparation", copies=3)
+    result = []
+    for index in range(batch):
+        if interrupt:
+            interrupt()
+        digest = hashlib.sha256(f"native-audio:{rate}:{channels}:{count}:".encode("ascii"))
+        output = io.BytesIO()
+        with wave.open(output, "wb") as wav:
+            wav.setnchannels(1 if policy.channels == "mono" else channels)
+            wav.setsampwidth(2)
+            wav.setframerate(rate)
+            for start in range(0, count, 65536):
+                if interrupt:
+                    interrupt()
+                samples = waveform[index, :, start:start + 65536].detach().to(
+                    device="cpu", dtype=torch.float32).numpy()
+                if not np.isfinite(samples).all() or np.any(np.abs(samples) > 1):
+                    raise ValueError("Native audio samples must be finite and normalized to [-1, 1].")
+                digest.update(samples.T.copy().tobytes())
+                if policy.channels == "mono":
+                    samples = samples.mean(axis=0, keepdims=True)
+                pcm = np.round(np.clip(samples.T, -1, 1) * 32767).astype("<i2")
+                wav.writeframesraw(pcm.tobytes())
+        revision = digest.hexdigest()
+        result.append({"kind": "audio", "data": output.getvalue(),
+                       "name": "native-audio-" + revision + ".wav",
+                       "source_revision": revision, "start": 0.0,
+                       "end": count / rate, "extraction_method": "native_pcm"})
+    if interrupt:
+        interrupt()
+    return result
+
+
 class _Source:
     """Guard every decoder read against source replacement or modification."""
 

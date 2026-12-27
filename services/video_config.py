@@ -21,6 +21,7 @@ class VideoSettings:
     end_time: float = -1.0
     frame_timestamps: bool = True
     calibrate_frame_tokens: bool = False
+    include_audio: bool = False
 
     def as_dict(self):
         return asdict(self)
@@ -37,11 +38,12 @@ def resolve_video_config(value=None):
         value = value.as_dict()
     if not isinstance(value, dict):
         raise ValueError("Invalid LLM Video Config: expected an object.")
-    if set(value) not in (set(DEFAULT_SETTINGS.as_dict()),
-                          set(DEFAULT_SETTINGS.as_dict()) - {"calibrate_frame_tokens"}):
+    required = set(DEFAULT_SETTINGS.as_dict()) - {"calibrate_frame_tokens", "include_audio"}
+    if not required <= set(value) <= set(DEFAULT_SETTINGS.as_dict()):
         raise ValueError("Invalid LLM Video Config: unexpected or missing settings. Recreate obsolete configuration nodes.")
     value = dict(value)
     value.setdefault("calibrate_frame_tokens", False)
+    value.setdefault("include_audio", False)
     for name, choices in (("mode", ("auto", "native", "sampled_frames")),
                           ("sampling", _METHODS),
                           ("sampling_unit", ("fps", "interval_seconds")),
@@ -63,7 +65,7 @@ def resolve_video_config(value=None):
         value["remove_duplicates"] = False
     if method != "fixed_fps":
         value["sampling_unit"] = defaults["sampling_unit"]
-    for name in ("frame_timestamps", "remove_duplicates", "calibrate_frame_tokens"):
+    for name in ("frame_timestamps", "remove_duplicates", "calibrate_frame_tokens", "include_audio"):
         if type(value[name]) is not bool:
             raise ValueError(f"Video {name} must be a boolean.")
     # Only active values and common settings reach numeric validation.
@@ -109,4 +111,9 @@ def copy_model_settings(value):
         if result["image_config"] is None:
             raise ValueError("Invalid nested LLM Image Config.")
         result["image_config"] = resolve_image_config(deepcopy(result["image_config"])).as_dict()
+    if "audio_config" in result:
+        from .audio_config import resolve_audio_config
+        if result["audio_config"] is None:
+            raise ValueError("Invalid nested LLM Audio Config.")
+        result["audio_config"] = resolve_audio_config(deepcopy(result["audio_config"])).as_dict()
     return result

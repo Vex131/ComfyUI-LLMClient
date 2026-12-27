@@ -3,7 +3,7 @@ import { captureVisibility, setVisible, linkedWidget } from "../shared/visibilit
 
 const names = ["mode", "sampling", "sampling_unit", "sample_fps", "interval_seconds", "target_frames", "remove_duplicates",
     "context_overflow", "max_megapixels", "min_megapixels", "start_time", "end_time", "frame_timestamps",
-    "calibrate_frame_tokens"];
+    "calibrate_frame_tokens", "include_audio"];
 const matrix = {
     sampling_unit: ["fixed_fps"], sample_fps: ["fixed_fps"],
     interval_seconds: ["fixed_fps"], target_frames: ["uniform_count"],

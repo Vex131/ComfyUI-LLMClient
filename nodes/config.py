@@ -1,6 +1,8 @@
 from comfy_api.latest import io
 from .video_config import LLMVideoConfigType
 from .image_config import LLMImageConfigType
+from .audio_config import LLMAudioConfigType
+from ..services.audio_config import resolve_audio_config
 from ..services.image_config import resolve_image_config
 from ..services.video_config import resolve_video_config
 
@@ -75,6 +77,8 @@ class LLMModelConfig(io.ComfyNode):
                                          tooltip="Connect LLM Image Config to control sizing and labels for newly attached IMAGE inputs. Does not affect video frames or inherited images."),
                 LLMVideoConfigType.Input("video_config", optional=True,
                                          tooltip="Connect LLM Video Config to control frame sampling, sizing and overflow handling. Connect the video itself separately to Generate."),
+                LLMAudioConfigType.Input("audio_config", optional=True,
+                                         tooltip="Optional direct audio preparation. Does not imply provider audio transport or configure Audio RAG."),
             ],
             outputs=[LLMModelConfigType.Output("model_config", tooltip="Connect to LLM Generate to apply these settings.")],
         )
@@ -87,7 +91,7 @@ class LLMModelConfig(io.ComfyNode):
                 frequency_penalty_use_provider_default=True, frequency_penalty=0.0,
                 presence_penalty_use_provider_default=True, presence_penalty=0.0,
                 temperature_use_provider_default=None, top_p_use_provider_default=None,
-                top_k_use_provider_default=None) -> io.NodeOutput:
+                 top_k_use_provider_default=None, audio_config=None) -> io.NodeOutput:
         result = {
             "temperature": temperature, "top_p": top_p, "top_k": top_k,
             "min_p": min_p, "repetition_penalty": repetition_penalty,
@@ -114,4 +118,6 @@ class LLMModelConfig(io.ComfyNode):
             result["image_config"] = resolve_image_config(image_config).as_dict()
         if video_config is not None:
             result["video_config"] = resolve_video_config(video_config).as_dict()
+        if audio_config is not None:
+            result["audio_config"] = resolve_audio_config(audio_config).as_dict()
         return io.NodeOutput(result)

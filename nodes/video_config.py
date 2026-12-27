@@ -12,7 +12,7 @@ class LLMVideoConfig(io.ComfyNode):
     def define_schema(cls):
         return io.Schema(
             node_id="LLMVideoConfig", display_name="LLM Video Config", category="LLM Client",
-            description="Reusable context-aware video sampling settings. Native video transport is DEFERRED; sampled frames contain no audio.",
+            description="Reusable context-aware sampled-video settings. Optional audio requires a separately configured supported audio path.",
             inputs=[
                 io.Combo.Input("mode", options=["auto", "sampled_frames"], default="auto",
                                tooltip="Choose how the model receives video. auto uses supported image-frame sampling; sampled_frames explicitly requests it. Both send selected images, not a native video stream or audio."),
@@ -41,7 +41,9 @@ class LLMVideoConfig(io.ComfyNode):
                 io.Boolean.Input("frame_timestamps", default=True,
                                  tooltip="Send a timestamp before each sampled frame so the model can relate it to the video timeline. OFF removes timestamp text; internal timing information is still retained."),
                 io.Boolean.Input("calibrate_frame_tokens", default=False,
-                                  tooltip="Calibrate token budgeting using frames from the connected video. Sends separate sample requests when needed; reuses compatible saved results. No video input means no calibration requests. Requests may consume inference time or API credits."),
+                                   tooltip="Calibrate token budgeting using frames from the connected video. Sends separate sample requests when needed; reuses compatible saved results. No video input means no calibration requests. Requests may consume inference time or API credits."),
+                io.Boolean.Input("include_audio", default=False,
+                                  tooltip="Opt in to available source audio. Current generation transports do not accept audio; connect Audio RAG for retrieval. Image-only components cannot recover missing original audio. Videos without audio remain visual-only."),
             ],
             outputs=[LLMVideoConfigType.Output("video_config",
                                               tooltip="Reusable video preparation settings. Connect this output to LLM Model Config and connect the VIDEO input separately to LLM Generate.")],
@@ -52,11 +54,11 @@ class LLMVideoConfig(io.ComfyNode):
                 interval_seconds=5.0, target_frames=128,
                 remove_duplicates=False, context_overflow="reduce_frames", max_megapixels=0.5,
                 min_megapixels=0.05, start_time=0.0, end_time=-1.0, frame_timestamps=True,
-                calibrate_frame_tokens=False):
+                 calibrate_frame_tokens=False, include_audio=False):
         value = {"mode": mode, "sampling": sampling, "sampling_unit": sampling_unit, "sample_fps": sample_fps,
                  "interval_seconds": interval_seconds, "target_frames": target_frames,
                   "remove_duplicates": remove_duplicates, "context_overflow": context_overflow,
                  "max_megapixels": max_megapixels, "min_megapixels": min_megapixels,
                  "start_time": start_time, "end_time": end_time, "frame_timestamps": frame_timestamps,
-                 "calibrate_frame_tokens": calibrate_frame_tokens}
+                  "calibrate_frame_tokens": calibrate_frame_tokens, "include_audio": include_audio}
         return io.NodeOutput(resolve_video_config(value).as_dict())

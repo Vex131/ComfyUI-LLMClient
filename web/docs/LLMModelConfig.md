@@ -17,6 +17,7 @@ Connect `model_config` to **LLM Generate**. Its sampling controls start in provi
 | `timeout` (`timeout_seconds`) | 300; 1–86,400 | Per-request limit, including streamed response time. |
 | `image_config` | Optional | `LLM_IMAGE_CONFIG` packaging settings for new explicit images. |
 | `video_config` | Optional | `LLM_VIDEO_CONFIG` sampled-frame preparation settings. |
+| `audio_config` | Optional | `LLM_AUDIO_CONFIG` bounded native audio preparation policy; it does not enable provider audio transport. |
 
 The schema also has optional Boolean inputs `temperature_use_provider_default`, `top_p_use_provider_default`, `top_k_use_provider_default`, `min_p_use_provider_default`, `repetition_penalty_use_provider_default`, `frequency_penalty_use_provider_default`, and `presence_penalty_use_provider_default`. Each defaults true. Sampling rows use ComfyUI's native canvas widget styling. In the compact editor, click a row to enter a value from **Default** and use its reset area to restore Default. Connected numeric inputs override the widget. For API workflows, true omits the parameter and false sends the numeric value. Explicit `-1` is distinct from Default for fields with a Boolean state.
 
@@ -44,6 +45,6 @@ To disable a supported filter, explicitly send its neutral value, such as
 
 The Penalties section can be collapsed without clearing active settings.
 Use the node's **Sampling inputs** context menu to connect numeric inputs.
-Image and video configuration belong here, not directly on Generate.
+Image, video, and audio configuration belong here, not directly on Generate.
 Older saved default-state values remain supported; do not replace managed
 Boolean inputs with extra visible controls.

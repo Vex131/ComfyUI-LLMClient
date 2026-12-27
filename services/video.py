@@ -346,6 +346,133 @@ def _inspect(video, classes, interrupt):
         _close(container, handle)
 
 
+def audio_sources(video, video_settings=None, audio_settings=None, interrupt=None):
+    """Obtain bounded source audio without decoding or dumping video frames.
+
+    Uses the same exact host sources/trim descriptors as visual preparation and
+    the shared streaming audio decoder. Returned timestamps use the connected
+    video's logical timeline, including composed chunk offsets.
+    """
+    import hashlib
+    import wave
+    from . import audio
+    from .audio_config import resolve_audio_config
+    from comfy_api.latest._input_impl.video_types import VideoFromFile, VideoFromComponents, VideoFromList
+
+    settings = resolve_video_config(video_settings)
+    if not settings.include_audio or video is None:
+        return []
+    policy = resolve_audio_config(audio_settings)
+    chunks = _inspect(video, (VideoFromFile, VideoFromComponents, VideoFromList), interrupt)
+    if len(chunks) > 16:
+        raise ValueError("Video audio exceeds the composed chunk limit.")
+    originals = video.videos if type(video) is VideoFromList else [video]
+    total = sum(float(chunk["duration"]) for chunk in chunks)
+    begin = settings.start_time
+    end = total if settings.end_time == -1 else min(total, settings.end_time)
+    if end <= begin or end - begin > policy.max_duration:
+        raise ValueError("Video audio duration exceeds the configured limit or is empty.")
+    # The existing decoder's source-byte and duration limits remain authoritative.
+    from .retrieval.settings import load_settings
+    limits = load_settings()["media"]
+    byte_limit = limits.get("source_bytes", 256 * 1024 * 1024)
+    source_duration_limit = limits.get("duration_seconds", 120)
+    if end - begin > source_duration_limit:
+        raise ValueError("Video audio duration exceeds the server media limit.")
+    result, offset = [], 0.0
+    for original, chunk in zip(originals, chunks):
+        _check(interrupt)
+        duration = float(chunk["duration"])
+        left, right = max(0.0, begin - offset), min(duration, end - offset)
+        if right <= left:
+            offset += duration
+            continue
+        if chunk["kind"] == "tensor":
+            components = original._VideoFromComponents__components
+            native = components.audio
+            if native is not None:
+                rate = native.get("sample_rate") if isinstance(native, dict) else None
+                if type(rate) is not int or not 8000 <= rate <= 192000:
+                    raise ValueError("Invalid video component audio sample rate.")
+                waveform = native.get("waveform")
+                if getattr(waveform, "ndim", None) != 3:
+                    raise ValueError("Invalid video component audio waveform.")
+                selected = {"sample_rate": rate,
+                            "waveform": waveform[:, :, round(left * rate):round(right * rate)]}
+                records = audio.native_sources(
+                    selected, {"max_duration": policy.max_duration, "channels": "mono"},
+                    max_source_bytes=byte_limit, interrupt=interrupt)
+                for record in records:
+                    record.update(start=offset + left, end=offset + left + record["end"],
+                                  extraction_method="video_component_audio")
+                    result.append(record)
+        else:
+            source = chunk["source"]
+            container, handle = _open(source, interrupt)
+            try:
+                has_audio = bool(container.streams.audio)
+            finally:
+                _close(container, handle)
+            if has_audio:
+                # Bounded encoded-source copy for host BytesIO; paths stream in place.
+                if isinstance(source, io.BytesIO):
+                    if source.getbuffer().nbytes > byte_limit:
+                        raise ValueError("Video audio source exceeds the configured byte limit.")
+                    source = source.getvalue()
+                rate = 48000
+                trim = float(chunk["start"])
+                origin = float(chunk["origin"])
+                wanted_start, wanted_end = origin + trim + left, origin + trim + right
+                output = io.BytesIO()
+                first = last = None
+                iterator = audio.iter_segments(
+                    source, sample_rate=rate, segment_seconds=10,
+                    max_duration=source_duration_limit, max_source_bytes=byte_limit,
+                    cancel=(lambda: (_check(interrupt), False)[1]))
+                try:
+                    with wave.open(output, "wb") as wav:
+                        wav.setnchannels(1)
+                        wav.setsampwidth(2)
+                        wav.setframerate(rate)
+                        for segment in iterator:
+                            _check(interrupt)
+                            a, b = max(segment.start, wanted_start), min(segment.end, wanted_end)
+                            if b <= a:
+                                if segment.start >= wanted_end:
+                                    break
+                                continue
+                            values = segment.samples[round((a - segment.start) * rate):
+                                                     round((b - segment.start) * rate)]
+                            check_allocation(len(values) * 4, "video audio segment", copies=3)
+                            wav.writeframesraw(np.round(np.clip(values, -1, 1) * 32767).astype("<i2").tobytes())
+                            first = a if first is None else first
+                            last = a + len(values) / rate
+                            if output.tell() > byte_limit:
+                                raise ValueError("Video audio extraction exceeds its byte limit.")
+                            if segment.end >= wanted_end:
+                                break
+                finally:
+                    iterator.close()
+                if first is not None and last > first:
+                    data = output.getvalue()
+                    revision = hashlib.sha256(data).hexdigest()
+                    result.append({"kind": "audio", "data": data,
+                                   "name": "video-audio-" + revision + ".wav",
+                                   "source_revision": revision,
+                                   "start": offset + first - origin - trim,
+                                   "end": offset + last - origin - trim,
+                                   "extraction_method": "video_audio_track"})
+        offset += duration
+    from .video_content import source_identity
+    identity = source_identity(video, {}, interrupt)
+    if result and identity is None:
+        raise ValueError("Cannot establish original video audio identity.")
+    for record in result:
+        record["original_video_identity"] = identity
+    _check(interrupt)
+    return result
+
+
 def _iter_frames(chunks, start, end, stats, interrupt, seek_hint=None):
     offset = Fraction(0)
     for chunk_index, chunk in enumerate(chunks):

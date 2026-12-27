@@ -54,7 +54,8 @@ class VideoConfigTests(unittest.TestCase):
         self.assertFalse(resolve_video_config(
             {k: v for k, v in defaults.items() if k != "calibrate_frame_tokens"}).calibrate_frame_tokens)
         model = nodes["config"].LLMModelConfig
-        self.assertEqual(model.define_schema().inputs[-1].name, "video_config")
+        self.assertEqual([field.name for field in model.define_schema().inputs[-2:]],
+                         ["video_config", "audio_config"])
         self.assertTrue(model.define_schema().inputs[-1].optional)
         self.assertEqual(model.execute()[0], {
             "temperature": -1, "top_p": -1, "top_k": -1,
@@ -65,7 +66,7 @@ class VideoConfigTests(unittest.TestCase):
             "max_output_tokens": -1, "timeout_seconds": 300,
         })
         generate = nodes["generate"].LLMGenerate.define_schema()
-        self.assertEqual(generate.inputs[-1].name, "video")
+        self.assertEqual([field.name for field in generate.inputs[-2:]], ["video", "audio"])
         self.assertTrue(generate.inputs[-1].optional)
         self.assertNotIn("video_config", [field.name for field in generate.inputs])
         self.assertEqual([field.name for field in generate.outputs],
@@ -91,11 +92,12 @@ class VideoConfigTests(unittest.TestCase):
             "end_time": [-2, -0.5, 0, True, None],
             "frame_timestamps": [0, 1, "true", None],
             "calibrate_frame_tokens": [0, 1, "true", None],
+            "include_audio": [0, 1, "true", None],
         }.items():
             for value in bad:
                 with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                     resolve_video_config(dict(defaults, **{field: value}))
-        for field in defaults.keys() - {"remove_duplicates", "calibrate_frame_tokens"}:
+        for field in defaults.keys() - {"remove_duplicates", "calibrate_frame_tokens", "include_audio"}:
             with self.subTest(missing=field), self.assertRaises(ValueError):
                 resolve_video_config({k: v for k, v in defaults.items() if k != field})
         for value in ({}, [], "auto", dict(defaults, extra=1), dict(defaults, max_frames=32),
