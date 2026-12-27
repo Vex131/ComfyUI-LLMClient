@@ -28,6 +28,7 @@ Send a prompt to the selected model. Connect **LLM Provider** to required `model
 | `live_stats` | true; optional, no socket | Show runtime monitoring. Turning it off does not remove final `stats`. |
 | `debug` | Optional `LLM_DEBUG_CONFIG` | Console diagnostics and monitoring update interval. |
 | `video` | Optional VIDEO | Sampled visual frames; audio is not sent. Video Config connects through Model Config. |
+| `audio` | Optional AUDIO | Native waveform for configured audio retrieval only. Current provider adapters do not transport audio; without Audio RAG configuration, the request fails. |
 
 ## Outputs
 
@@ -81,4 +82,6 @@ Without Agent Config, no tool loop runs. A connected session transfers conversat
 - Provider cache reuse is best-effort, not guaranteed by a fixed seed. Requests
   still run on each execution; session state is not bypassed by output caching.
 - Image, video and document attachments can consume context and disclose their
-  contents to the selected provider. Video submits sampled images without audio.
+  contents to the selected provider. Video submits sampled images; audio is not
+  provider generation transport. Audio RAG uses local retrieval adapters and
+  remains subject to installed-model and media limits.

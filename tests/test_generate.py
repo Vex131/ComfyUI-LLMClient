@@ -32,7 +32,7 @@ class GenerateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fields["json_enforcement"].options, ["auto", "native", "local"])
         config = {f.name for f in self.nodes["config"].LLMModelConfig.define_schema().inputs}
         self.assertEqual(config, {"temperature", "top_p", "top_k", "max_output_tokens", "timeout_seconds",
-                                  "image_config", "video_config",
+                                  "image_config", "video_config", "audio_config",
                                   "temperature_use_provider_default", "top_p_use_provider_default",
                                   "top_k_use_provider_default",
                                   "min_p_use_provider_default", "min_p",

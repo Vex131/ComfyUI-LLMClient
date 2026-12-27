@@ -115,6 +115,8 @@ class VideoContentTests(unittest.TestCase):
 
 class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        from tests.file_fixture import document_path
+        self.document_path = document_path(self)
         self.requests = []
         self.mode = "normal"
         async def generate(request):
@@ -458,7 +460,7 @@ class GenerateVideoTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(documents, "extract_documents",
                           return_value=[("evidence.txt", [("", "DOCUMENT EVIDENCE")])]):
             await node.execute(self.model, prompt="compare", system_prompt="CUSTOM SYSTEM",
-                               image=refs, video=tensor_video(), files={"file_path": "fixture.txt"})
+                               image=refs, video=tensor_video(), files={"file_path": self.document_path})
         body = self.requests[-1]
         self.assertEqual(body["messages"][0]["content"], "CUSTOM SYSTEM")
         self.assertIn("DOCUMENT EVIDENCE", json.dumps(body))

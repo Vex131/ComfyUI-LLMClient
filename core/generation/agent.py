@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 
 import aiohttp
 import comfy.model_management
@@ -33,8 +34,44 @@ DEFAULT_AGENT_CONFIG = {
 
 
 async def run(model, prompt, agent_config, model_config, reasoning_effort,
-                   seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
-                   session_output=False, video=None, attachment_reuse=None):
+                    seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
+                    session_output=False, video=None, attachment_reuse=None, audio=None):
+    owned = []
+    ownership_lock = threading.Lock()
+    cancelled = threading.Event()
+    try:
+        return await _run(
+            model, prompt, agent_config, model_config, reasoning_effort, seed, image, vision,
+            entry, documents, context_management, run_stats, hidden, session_output, video,
+            attachment_reuse, audio, _owned_indices=owned,
+            _ownership_lock=ownership_lock, _cancelled=cancelled)
+    finally:
+        # Byte-backed indexes are execution-local, never shared cached views.
+        with ownership_lock:
+            cancelled.set()
+            for index in owned:
+                owner = getattr(index, "_connection_owner", None)
+                if owner is not None:
+                    owner.close()
+
+
+def _owned_media_index(loader, path, config, owned, lock, cancelled):
+    """Register before publishing, or close a late worker result after cancellation."""
+    index = loader(path, config)
+    with lock:
+        if cancelled.is_set():
+            owner = getattr(index, "_connection_owner", None)
+            if owner is not None:
+                owner.close()
+            raise RuntimeError("Native media indexing cancelled.")
+        owned.append(index)
+    return index
+
+
+async def _run(model, prompt, agent_config, model_config, reasoning_effort,
+               seed, image, vision, entry, documents, context_management=None, run_stats=None, hidden=None,
+               session_output=False, video=None, attachment_reuse=None, audio=None, *,
+               _owned_indices, _ownership_lock, _cancelled):
     cfg = dict(DEFAULT_AGENT_CONFIG)
     if agent_config:
         cfg.update(agent_config)
@@ -47,10 +84,24 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
 
     tool_enabled = wc.tool_enabled(cfg)
     include_context = wc.include_context(cfg.get("include_workflow_context"))
+    rag_config = cfg.get("rag_config")
+    modalities = (rag_config.get("native_modalities", []) if isinstance(rag_config, dict) else [])
+    retrieval_image = image if "image" in modalities else None
+    retrieval_video = video if "video" in modalities else None
+    file_inputs = await preparation.file_attachments(documents, model, model_config or {}, vision, rag_config)
+    rag_config = file_inputs.config
     with execution_events.profile("context_preparation"):
-        prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
+        prepared_run = preparation.prepare(model, prompt, None if retrieval_image is not None else image,
+                                           model_config, vision, reasoning_effort,
                                            entry, run_stats, hidden, include_context, tool_enabled, video=video,
-                                           attachment_reuse=attachment_reuse)
+                                            attachment_reuse=attachment_reuse, audio=audio,
+                                            rag_config=rag_config,
+                                             retrieval_only_video=retrieval_video is not None,
+                                             file_image_parts=file_inputs.image_parts,
+                                             file_image_metadata=file_inputs.image_metadata,
+                                             file_inventory=file_inputs.inventory)
+    if retrieval_video is not None:
+        video = None
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     api_key = client.resolve_key(base_url)
     run_stats.visual_estimator = client.accounting.visual_estimator(base_url, api_key, model_id)
@@ -68,17 +119,33 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
     content = prepared_run.content
     index = None
     top_k = None
-    reference = None
-    rag_config = cfg.get("rag_config")
+    reference = file_inputs.reference
+    native_sources = list(prepared_run.audio_sources)
+    if retrieval_image is not None or retrieval_video is not None or native_sources:
+        from ...services.retrieval.native_media import (
+            native_image_sources, native_video_sources, attach_native_media)
+        interrupt = comfy.model_management.throw_exception_if_processing_interrupted
+        if retrieval_image is not None:
+            native_sources.extend(await rag.run_cpu_task(
+                lambda: native_image_sources(retrieval_image, interrupt=interrupt)))
+        if retrieval_video is not None:
+            native_sources.extend(await rag.run_cpu_task(
+                lambda: native_video_sources(retrieval_video, prepared_run.sampling.get("video_config"),
+                                              interrupt=interrupt)))
+        rag_config = attach_native_media(rag_config, native_sources)
     retained_collection = (isinstance(rag_config, dict) and
                            isinstance(rag_config.get("persistence"), dict) and
                            rag_config["persistence"].get("persistence") == "collection")
     media_sources = isinstance(rag_config, dict) and rag_config.get("media_sources") is not None
     if documents is not None or retained_collection or media_sources:
         execution_events.stage("documents")
-        path = rag.descriptor_path(documents) if documents is not None else None
+        path = file_inputs.path
         if rag_config is None:
-            reference = await preparation.full_document_reference(documents)
+            pass
+        elif path is None and not media_sources and not retained_collection:
+            # A configured modality with no matching source is not a request to
+            # index other modalities or instantiate an empty embedding runtime.
+            pass
         elif any(key in rag_config for key in (
                 "retrieval", "persistence", "chunk_size", "embedding_config",
                 "verification", "exact_phrase", "relevance_threshold")):
@@ -86,7 +153,12 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             normalized = normalize_config(rag_config)
             if media_sources:
                 from ...services.retrieval.native_media import load_native_media_index
-                index = await rag.run_cpu_task(load_native_media_index, path, normalized)
+                if normalized["media_sources"].get("items"):
+                    index = await rag.run_cpu_task(
+                        _owned_media_index, load_native_media_index, path, normalized,
+                        _owned_indices, _ownership_lock, _cancelled)
+                else:
+                    index = await rag.run_cpu_task(load_native_media_index, path, normalized)
             else:
                 index = await load_native_index_async(path, normalized)
             top_k = normalized["top_k"]
@@ -106,6 +178,8 @@ async def run(model, prompt, agent_config, model_config, reasoning_effort,
             runner = rag.run_cpu_task if str(device).upper() == "CPU" else asyncio.to_thread
             index = await runner(rag.load_index, path, rag_config["embedding_model_path"], device)
             top_k = rag_config["top_k"]
+    if rag_config is not None:
+        await preparation.validate_file_sources(file_inputs)
     if attachment_reuse:
         content = attachment_reuse.files(content, reference)
         reference = None

@@ -35,7 +35,7 @@ class LLMGenerate(io.ComfyNode):
                 io.Image.Input("image", optional=True,
                                tooltip="Optional image or image batch to send with this turn. Requires a vision-capable model; LLM Image Config controls image sizing and labels."),
                 LLMDocumentsType.Input("files", optional=True,
-                                       tooltip="Connect Load Files to include documents. Full extracted text is sent to the provider unless Agent Config enables document search with RAG."),
+                                        tooltip="Connect Load Files for mixed document/media attachments. Unconfigured documents and images are direct context; folder videos/audio are metadata-only unless their RAG modality is enabled."),
                 io.String.Input("system_prompt_input", display_name="system_prompt", optional=True, force_input=True,
                                 tooltip="Instructions supplied by another node. When connected, replaces this node's system_prompt editor."),
                 io.String.Input("prompt_input", display_name="prompt", optional=True, force_input=True,
@@ -66,7 +66,9 @@ class LLMGenerate(io.ComfyNode):
                 LLMDebugConfigType.Input("debug", optional=True,
                                          tooltip="Optional console logging and monitoring settings from LLM Debug Config. Leave disconnected for default logging and update frequency."),
                 io.Video.Input("video", optional=True,
-                               tooltip="Optional video to sample into image frames for a vision-capable model. LLM Video Config controls frame selection and sizing. Audio is not sent."),
+                               tooltip="Optional video for sampled visual inference or configured Video RAG. Audio stays off unless include_audio and a supported audio path are configured."),
+                io.Audio.Input("audio", optional=True,
+                               tooltip="Native ComfyUI AUDIO waveform and sample rate. Current generation adapters do not transport audio; connect Audio RAG for supported retrieval."),
             ],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.dynprompt, io.Hidden.extra_pnginfo],
             outputs=[io.String.Output("output", tooltip="The model's final answer, or the validated JSON object as text in json mode."),
@@ -82,7 +84,7 @@ class LLMGenerate(io.ComfyNode):
                       json_schema="", json_enforcement="auto", json_retries=1,
                       seed=-1, memory=False, sessions="", reasoning_effort="default",
                       system_prompt_input=None, prompt_input=None, session=None,
-                      live_stats=True, debug=None, video=None, session_owner=""):
+                       live_stats=True, debug=None, video=None, session_owner="", audio=None):
         options = locals().copy()
         options.pop("cls")
         async with session_runtime.conversation(session_owner, sessions) as temporary:
@@ -94,7 +96,7 @@ class LLMGenerate(io.ComfyNode):
                        json_schema="", json_enforcement="auto", json_retries=1,
                        seed=-1, memory=False, sessions="", reasoning_effort="default",
                        system_prompt_input=None, prompt_input=None, session=None,
-                       live_stats=True, debug=None, video=None, session_owner="", temporary=None):
+                        live_stats=True, debug=None, video=None, session_owner="", temporary=None, audio=None):
         debug = resolve_debug(debug)
         console_logs = bool(debug and debug["console_logs"])
         explicit_session = session is not None
@@ -172,7 +174,7 @@ class LLMGenerate(io.ComfyNode):
                     management.get("include_workflow_context", False), files=files, schema=schema,
                      json_enforcement=json_enforcement, json_retries=json_retries, hidden=hidden,
                      session_output=True, video=None if reuse and reuse.video_reused else video,
-                     attachment_reuse=reuse)
+                     attachment_reuse=reuse, audio=audio)
             else:
                 cfg = dict(agent_config)
                 cfg["_previous_representation_signature"] = previous_agent_signature
@@ -184,7 +186,7 @@ class LLMGenerate(io.ComfyNode):
                     model, prompt, cfg, sampling, reasoning, seed, image,
                      sampling.get("vision", "auto"), entry, files, management, run_stats, hidden=hidden,
                       session_output=True, video=None if reuse and reuse.video_reused else video,
-                      attachment_reuse=reuse)
+                      attachment_reuse=reuse, audio=audio)
             if entry is not None:
                 entry["generate_signature"] = sig
             return result
@@ -277,7 +279,10 @@ class LLMGenerate(io.ComfyNode):
                     preparation.video_content.source_identity, video, sampling,
                     preparation.comfy.model_management.throw_exception_if_processing_interrupted)
                     if video is not None else None)
-                reuse.reuse_video(source_identity)
+                retrieval_modalities = ((agent_config or {}).get("rag_config") or {}).get(
+                    "native_modalities", [])
+                if not ({"video", "audio"} & set(retrieval_modalities)):
+                    reuse.reuse_video(source_identity)
                 result, turn = await execute_turn(entry)
                 saved_turn_start = len(stored["messages"])
                 stored["messages"].extend(entry["messages"][turn["message_start"]:turn["message_end"]])

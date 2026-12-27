@@ -19,11 +19,15 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
                    reasoning_effort, seed, entry, context_management=None, run_stats=None,
                    workflow_context="disabled", target_model="", files=None, schema=None,
                    json_enforcement="auto", json_retries=1, hidden=None, session_output=False, video=None,
-                   attachment_reuse=None):
+                     attachment_reuse=None, audio=None):
+    file_inputs = await preparation.file_attachments(files, model, model_config or {}, vision)
     with execution_events.profile("context_preparation"):
         prepared_run = preparation.prepare(model, prompt, image, model_config, vision, reasoning_effort,
                                            entry, run_stats, hidden, workflow_context, direct=True, video=video,
-                                           attachment_reuse=attachment_reuse)
+                                             attachment_reuse=attachment_reuse, audio=audio,
+                                             file_image_parts=file_inputs.image_parts,
+                                             file_image_metadata=file_inputs.image_metadata,
+                                             file_inventory=file_inputs.inventory)
     run_stats, base_url, model_id = prepared_run.stats, prepared_run.base_url, prepared_run.model_id
     original_system_prompt = system_prompt
     schema_signature = hashlib.sha256(schema.schema_text.encode("utf-8")).hexdigest() if schema else None
@@ -55,7 +59,7 @@ async def run(model, system_prompt, prompt, image, model_config, vision,
         return context.estimate_request(request_messages, tools, anchor, run_stats.model_key, response_format,
                                         run_stats.visual_estimator)
 
-    reference = await preparation.full_document_reference(files)
+    reference = file_inputs.reference
     if attachment_reuse:
         content = attachment_reuse.files(content, reference)
         messages[-1]["content"] = content

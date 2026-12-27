@@ -20,7 +20,14 @@ Select files for **LLM Generate**. Connect output `files` (`LLM_DOCUMENTS`) to G
 Load Files.files → LLM Generate.files
 ```
 
-Upload a PDF or select a server-local directory, then connect `files` to Generate. Without Agent RAG, extracted text and source identifiers are sent as complete direct references. With Agent Config connected to a valid RAG Config, the Agent can search passages instead.
+Select a server-local file/directory or upload supported files (up to 500 files,
+20 MiB each, 100 MiB aggregate), then connect `files` to Generate. Mixed folder
+discovery preserves relative names/stat freshness and does not follow
+symlinks/junctions. Without document RAG, complete existing document text/PDF
+pages and supported images use direct handling; folder video/audio are
+metadata-only inventory with no duration promise. Unsupported server-local
+entries are inventoried; uploads skip unsupported files and report them. A
+configured modality uses retrieval; explicit retrieval errors never fall back.
 
 For files already on the server, enter an absolute file/directory path.
 Uploads use a contained path such as:

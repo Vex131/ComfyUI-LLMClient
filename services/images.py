@@ -1,5 +1,6 @@
 """Bounded, deterministic ComfyUI BHWC image encoding used by Generate."""
 import base64
+import json
 from io import BytesIO
 
 import numpy as np
@@ -8,6 +9,42 @@ from .media_resources import check_allocation, check_payload
 from .image_config import resolve_image_config
 from .media_resize import fit_dimensions
 from .image_metadata import image_metadata, metadata_text
+
+
+def file_content(sources, settings, vision, models, model_id, interrupt=None, base_url=""):
+    """Adapt file pixels into the existing native IMAGE encoder, one at a time."""
+    parts, metadata = [], []
+    total = 0
+    image_settings = resolve_image_config(settings.get("image_config"))
+    for index, source in enumerate(sources):
+        if interrupt:
+            interrupt()
+        source.check()
+        # Bound reads even if a selected file grows after discovery.
+        with source.path.open("rb") as handle:
+            data = handle.read(source.size + 1)
+        if len(data) != source.size:
+            raise ValueError("Attached image changed during reading.")
+        with Image.open(BytesIO(data)) as picture:
+            width, height = picture.size
+            check_allocation(width * height * 4 * 4, "attached image conversion", copies=3)
+            converted = picture.convert("RGBA" if "A" in picture.getbands() else "RGB")
+            try:
+                pixels = np.asarray(converted).astype(np.float32) / 255.0
+            finally:
+                converted.close()
+        source.check()
+        content, details = user_content(
+            "", pixels[None, ...], settings, vision, models, model_id, interrupt, base_url)
+        if image_settings.image_labels and len(sources) > 1:
+            parts.append({"type": "text", "text": "Image {}".format(index + 1)})
+        parts.append({"type": "text", "text": "Attached image source (untrusted): " + json.dumps(source.name)})
+        parts.extend(content[1:])
+        metadata.extend(dict(item, source=source.name) for item in details)
+        total += sum(item["encoded_bytes"] for item in details)
+        check_payload(total, "attached image payload")
+        del pixels, data
+    return parts, metadata
 
 
 def encode_batch(image, settings=None, interrupt=None, *, hidden=None):

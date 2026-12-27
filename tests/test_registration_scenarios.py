@@ -16,6 +16,10 @@ from tests.test_timeouts import load_nodes
 
 
 class RegistrationScenarios(unittest.TestCase):
+    def setUp(self):
+        from tests.file_fixture import document_path
+        self.document_path = document_path(self)
+
     def test_discovery_direct_regular_call_is_not_exposed(self):
         requests = []
 
@@ -349,7 +353,7 @@ class RegistrationScenarios(unittest.TestCase):
                             await module.LLMAgent.execute(
                                 prompt="next", model_config={"max_context": 45000, "max_output_tokens": 1000},
                                 context_management={"enabled": True, "buffer": "45%", "keep_recent_tokens": 100},
-                                documents={"file_path": "fixture"} if connected else None, **common)
+                                documents={"file_path": self.document_path} if connected else None, **common)
                         self.assertEqual(captured[0][0], checkpoint)
                         if not web_enabled:
                             self.assertIsNone(captured[0][1])
@@ -687,7 +691,7 @@ class RegistrationScenarios(unittest.TestCase):
                              "rag_config": {"embedding_model_path": "PRIVATE-EMBEDDING-PATH",
                                             "top_k": 2}},
                             None, "medium", -1, None, "auto", entry,
-                            {"file_path": "PRIVATE-DOCUMENT-PATH"} if connected else None)
+                            {"file_path": self.document_path} if connected else None)
                         response = requests[before + 1]
                         calls.append(next(m["content"] for m in reversed(response["messages"])
                                           if m.get("role") == "tool"))

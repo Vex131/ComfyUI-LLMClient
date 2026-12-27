@@ -80,7 +80,9 @@ async def qualify():
                   "keep_recent_tokens": 1000}
     async with TestServer(app) as server:
         model = {"base_url": str(server.make_url("/v1")), "model": "fixture"}
-        with patch.object(client, "resolve_key", return_value=""), \
+        import tempfile
+        with tempfile.NamedTemporaryFile(suffix=".txt") as source, \
+             patch.object(client, "resolve_key", return_value=""), \
              patch.object(documents, "extract_documents",
                           return_value=[("fixture.txt", [("", "DOCUMENT EVIDENCE")])]):
             for sampling in ("uniform_count", "fixed_fps"):
@@ -125,11 +127,11 @@ async def qualify():
             cases = [
                 ("text", {}), ("image", {"image": reference[:1]}),
                 ("video", {"video": VideoFromFile(io.BytesIO(source_data))}),
-                ("document", {"files": {"file_path": "fixture.txt"}}),
+                ("document", {"files": {"file_path": source.name}}),
                 ("image_video", {"image": reference[:1], "video": VideoFromFile(io.BytesIO(source_data))}),
-                ("image_document", {"image": reference[:1], "files": {"file_path": "fixture.txt"}}),
-                ("document_video", {"files": {"file_path": "fixture.txt"}, "video": VideoFromFile(io.BytesIO(source_data))}),
-                ("all_multiple_references", {"image": reference, "files": {"file_path": "fixture.txt"},
+                ("image_document", {"image": reference[:1], "files": {"file_path": source.name}}),
+                ("document_video", {"files": {"file_path": source.name}, "video": VideoFromFile(io.BytesIO(source_data))}),
+                ("all_multiple_references", {"image": reference, "files": {"file_path": source.name},
                                              "video": VideoFromFile(io.BytesIO(source_data))}),
             ]
             for name, options in cases:

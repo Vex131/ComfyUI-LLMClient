@@ -178,6 +178,10 @@ class CompactionClassificationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from tests.file_fixture import document_path
+        self.document_path = document_path(self)
+
     async def test_unknown_window_recovery_summarizes_only_history_without_shrinking_output(self):
         node = load_nodes()["chat"].LLMChat
         session = MagicMock()
@@ -203,7 +207,7 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
                     await node._execute(
                         {"base_url": "http://invalid", "model": "m"}, "rules", "ACTIVE_MARKER",
                         None, {"max_context": -1, "max_output_tokens": output},
-                        "auto", "medium", -1, entry, {"enabled": True}, files={"file_path": "x"})
+                        "auto", "medium", -1, entry, {"enabled": True}, files={"file_path": self.document_path})
                 self.assertEqual([x[0] for x in calls], [False, True, False])
                 summary = calls[1][1]
                 self.assertNotIn("ACTIVE_MARKER", json.dumps(summary))
@@ -308,7 +312,7 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
                         {"tool_registration": "static", "assets_tool": True, "web_tool": False,
                          "tool_mode": "auto" if mode == "fallback" else mode},
                         {"max_context": -1, "max_output_tokens": 300}, "medium", -1, None, "auto",
-                        entry, {"file_path": "x"}, {"enabled": True})
+                        entry, {"file_path": self.document_path}, {"enabled": True})
                 dispatch.assert_awaited_once()
                 summary = next(payload for compact, payload in requests if compact)
                 retry = [payload for compact, payload in requests if not compact][-1]
@@ -384,7 +388,7 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
                                 {"tool_registration": "static", "assets_tool": True, "web_tool": False,
                                  "tool_mode": mode, "max_iterations": 1},
                                 {"max_context": -1}, "medium", -1, None, "auto",
-                                entry, {"file_path": "x"}, {"enabled": True})
+                                entry, {"file_path": self.document_path}, {"enabled": True})
                         if older:
                             await module.LLMAgent._execute(*args)
                         else:
@@ -518,7 +522,7 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
             for prompt in ("first", "second"):
                 await nodes["chat"].LLMChat._execute(
                     model, "system", prompt, None, {"max_context": 6000},
-                    "auto", "medium", -1, entry, management, files={"file_path": "x"})
+                    "auto", "medium", -1, entry, management, files={"file_path": self.document_path})
         self.assertEqual(len(payloads), 2)
         for payload in payloads:
             reference = next(m["content"] for m in payload["messages"]
@@ -556,7 +560,7 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
                 {"base_url": "http://invalid", "model": "m"}, "system", "question",
                 None, {"max_context": 10000}, "auto", "medium", -1, entry,
                 {"enabled": True, "buffer": "15%", "keep_recent_tokens": 10},
-                files={"file_path": "x"})
+                files={"file_path": self.document_path})
         self.assertEqual([compact for compact, _ in requests], [False, True, False])
         self.assertNotIn("COMPLETE FILE", json.dumps(requests[1][1]))
         for _, payload in (requests[0], requests[2]):
@@ -665,14 +669,14 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
                         if mode == "chat":
                             await nodes["chat"].LLMChat._execute(
                                 model, "system", "current", [object()], sampling, "enabled", "medium", -1,
-                                entry, management, workflow_context=True, files={"file_path": "a.txt"})
+                                entry, management, workflow_context=True, files={"file_path": self.document_path})
                         else:
                             await nodes["agent"].LLMAgent._execute(
                                 model, "current", {"tool_registration": "static", "assets_tool": True,
                                     "web_tool": False, "include_workflow_context": True,
                                     "tool_mode": "auto" if fallback else mode},
                                 sampling, "medium", -1, [object()], "enabled", entry,
-                                {"file_path": "a.txt"}, management)
+                                {"file_path": self.document_path}, management)
                         summaries = [p for summary, p in captured if summary]
                         regular = [p for summary, p in captured if not summary]
                         self.assertEqual(bool(summaries), bool(management and management["enabled"]))
@@ -715,7 +719,7 @@ class OfflineNodeAccountingTests(unittest.IsolatedAsyncioTestCase):
              patch.object(rag, "load_index", side_effect=AssertionError("direct mode must not use RAG")), \
              patch.object(nodes["chat"].images, "encode_batch", return_value=(
                  [{"type": "image_url", "image_url": {"url": realistic_image_url()}}], [])):
-            for files in (None, {"file_path": "notes.txt"}):
+            for files in (None, {"file_path": self.document_path}):
                 for management in (None, {"enabled": False}, {"enabled": True, "buffer": "10%"}):
                     for mode in ("chat", "native", "json", "fallback"):
                         with self.subTest(files=bool(files), management=management, mode=mode):

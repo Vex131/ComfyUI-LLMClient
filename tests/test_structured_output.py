@@ -803,6 +803,10 @@ class AgentSchemaTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ChatSchemaTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from tests.file_fixture import document_path
+        self.document_path = document_path(self)
+
     async def test_native_compaction_counts_exact_format_and_repair_reprepares(self):
         module = load_nodes()["chat"]
         session = MagicMock()
@@ -830,7 +834,7 @@ class ChatSchemaTests(unittest.IsolatedAsyncioTestCase):
                 {"base_url": "https://example.com/v1", "model": "m"}, "system", "current",
                 [object()], {"max_context": 4000}, "enabled", "medium", -1, entry,
                 context_management={"enabled": True, "keep_recent_tokens": 0},
-                files={"file_path": "x"}, schema=schema, json_enforcement="native")
+                files={"file_path": self.document_path}, schema=schema, json_enforcement="native")
         self.assertGreaterEqual(len(counted), 5)
         self.assertTrue(all("response_format" in item for item in counted))
         self.assertTrue(any("invalid" in json.dumps(item) for item in counted))
@@ -1004,7 +1008,7 @@ class ChatSchemaTests(unittest.IsolatedAsyncioTestCase):
                  [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}], [])):
             result = await module.LLMChat._execute(
                 {"base_url": "https://example.com/v1", "model": "m"}, "system", "question",
-                [object()], None, "enabled", "medium", -1, entry, files={"file_path": "x"},
+                [object()], None, "enabled", "medium", -1, entry, files={"file_path": self.document_path},
                 schema=StructuredOutput(schema), json_enforcement="native")
         self.assertEqual(result[0], '{"x":1}')
         self.assertEqual(len(payloads), 2)

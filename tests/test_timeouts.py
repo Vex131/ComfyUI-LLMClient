@@ -46,7 +46,8 @@ def load_nodes():
         Float=SimpleNamespace(Input=field), Int=SimpleNamespace(Input=field),
         String=SimpleNamespace(Input=field, Output=field),
         Boolean=SimpleNamespace(Input=field),
-        Image=SimpleNamespace(Input=field), Video=SimpleNamespace(Input=field), Combo=SimpleNamespace(Input=field),
+        Image=SimpleNamespace(Input=field), Video=SimpleNamespace(Input=field),
+        Audio=SimpleNamespace(Input=field), Combo=SimpleNamespace(Input=field),
         Custom=lambda name: SimpleNamespace(Input=field, Output=field),
         Hidden=SimpleNamespace(unique_id="UNIQUE_ID", prompt="PROMPT", dynprompt="DYNPROMPT",
                                extra_pnginfo="EXTRA_PNGINFO"),
@@ -78,11 +79,21 @@ def load_nodes():
     modules["timeout_test.core.workflow"].context = workflow_context
     modules["timeout_test.services"].assets = modules["timeout_test.nodes.assets"]
     modules["timeout_test.services"].documents = rag
+    from services import file_sources, media_resources
+    from services.retrieval import native, native_media
+    modules["timeout_test.services"].file_sources = file_sources
+    modules["timeout_test.services.media_resources"] = media_resources
+    modules["timeout_test.services.retrieval.native"] = native
+    modules["timeout_test.services.retrieval.native_media"] = native_media
     modules["timeout_test.services"].images = images
     modules["timeout_test.services"].video_content = video_content
     modules["timeout_test.services"].structured_output = structured_output
     modules["timeout_test.services.video_config"] = video_config
     modules["timeout_test.services.image_config"] = image_config
+    from services import audio_config, audio, video
+    modules["timeout_test.services.audio_config"] = audio_config
+    modules["timeout_test.services"].audio = audio
+    modules["timeout_test.services"].video = video
     from services import media_resize
     modules["timeout_test.services.media_resize"] = media_resize
     modules["timeout_test.config"].cached_models = lambda base: []
@@ -112,6 +123,7 @@ def load_nodes():
         loaded = {}
         targets = [("video_config", "nodes", "video_config"),
                    ("image_config", "nodes", "image_config"),
+                   ("audio_config", "nodes", "audio_config"),
                    ("config", "nodes", "config"), ("context", "nodes", "context"),
                    ("debug_config", "nodes", "debug_config"),
                    ("preparation", "core.generation", "preparation"),
@@ -133,6 +145,13 @@ def load_nodes():
 
 
 class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        import tempfile
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.document_path = str(Path(directory.name, "fixture.txt"))
+        Path(self.document_path).write_text("fixture", encoding="utf-8")
+
     async def test_asset_guidance_and_tools_are_conditional(self):
         nodes = load_nodes()
         node = nodes["agent"].LLMAgent
@@ -254,23 +273,30 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
         index = MagicMock(spec=["search", "device"])
         index.search.return_value = "source passage"
         result = {"final": "answer", "reasoning": "", "messages": []}
+        real_cpu = rag.run_cpu_task
+        async def cpu_task(function, *args):
+            if function is build:
+                return index
+            return await real_cpu(function, *args)
         with patch.object(aiohttp, "ClientSession", return_value=session), \
              patch.object(client, "resolve_key", return_value="key"), \
              patch.object(rag, "load_index", return_value=index) as build, \
-             patch.object(rag, "run_cpu_task", new_callable=AsyncMock, return_value=index) as cpu, \
+             patch.object(rag, "run_cpu_task", new_callable=AsyncMock, side_effect=cpu_task) as cpu, \
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
-            await node.execute(model, "question", documents={"file_path": "docs"},
+            await node.execute(model, "question", documents={"file_path": self.document_path},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3}})
-            build.assert_called_once_with("docs", "model", "GPU")
-            cpu.assert_not_awaited()
+            build.assert_called_once_with(self.document_path, "model", "GPU")
+            self.assertFalse(any(call.args[0] is build for call in cpu.await_args_list))
             dispatch = loop.call_args.kwargs["dispatcher"]
             self.assertEqual(await dispatch("search_documents", {"query": "search"}, session), "source passage")
             index.search.assert_called_once_with("search", 3)
-            await node.execute(model, "question", documents={"file_path": "docs"},
+            await node.execute(model, "question", documents={"file_path": self.document_path},
                                agent_config={"rag_config": {"embedding_model_path": "model", "top_k": 3,
                                                             "device": "CPU"}})
-            cpu.assert_awaited_once_with(build, "docs", "model", "CPU")
-            build.assert_called_once_with("docs", "model", "GPU")
+            indexing_calls = [call for call in cpu.await_args_list if call.args[0] is build]
+            self.assertEqual(len(indexing_calls), 1)
+            self.assertEqual(indexing_calls[0].args, (build, self.document_path, "model", "CPU"))
+            build.assert_called_once_with(self.document_path, "model", "GPU")
 
     async def test_non_dynamic_missing_rag_is_unavailable_not_authorized(self):
         node = load_nodes()["agent"].LLMAgent
@@ -285,7 +311,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(agent, "run_loop", new_callable=AsyncMock, return_value=result) as loop:
             for strategy in ("static", "discovery"):
                 await node.execute({"base_url": "http://localhost", "model": "m"}, "question",
-                                   documents={"file_path": "docs"},
+                                   documents={"file_path": self.document_path},
                                    agent_config={"tool_registration": strategy})
                 dispatch = loop.call_args.kwargs["dispatcher"]
                 result = await dispatch("search_documents", {"query": "q"}, session)
@@ -304,7 +330,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HostInterrupt):
                 await module.LLMAgent.execute(
                     {"base_url": "http://localhost", "model": "m"}, "question",
-                    documents={"file_path": "docs"},
+                    documents={"file_path": self.document_path},
                     agent_config={"tool_registration": "static",
                                   "rag_config": {"embedding_model_path": "model", "top_k": 3}})
 
@@ -321,7 +347,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                           return_value={"final": "ok", "reasoning": "", "messages": []}) as loop:
             await nodes["agent"].LLMAgent.execute(
                 {"base_url": "http://localhost", "model": "test"},
-                "question", documents={"file_path": "docs"})
+                "question", documents={"file_path": self.document_path})
             index.assert_not_called()
             messages = await loop.call_args.kwargs["prepare_messages"](
                 [{"role": "user", "content": "question"}], [])
@@ -351,12 +377,12 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(rag, "extract_documents", return_value=[("a.txt", [("", "private data")])]), \
              patch.object(client, "chat_stream", new_callable=AsyncMock, return_value=("ok", "")) as call:
             await node._execute({"base_url": "http://localhost", "model": "m"}, "system", "question",
-                                None, {}, "auto", "medium", -1, entry, files={"file_path": "x"})
+                                None, {}, "auto", "medium", -1, entry, files={"file_path": self.document_path})
             self.assertIn("private data", str(call.call_args.args[3]["messages"]))
             self.assertNotIn("private data", json.dumps(entry))
             await node._execute({"base_url": "http://localhost", "model": "m"}, "system", "question",
                                 None, {"max_context": 20}, "auto", "medium", -1, None,
-                                files={"file_path": "x"})
+                                files={"file_path": self.document_path})
             self.assertEqual(call.await_count, 2)
             self.assertIn("private data", str(call.call_args.args[3]["messages"]))
 
@@ -573,7 +599,7 @@ class TimeoutNodeTests(unittest.IsolatedAsyncioTestCase):
                           "frequency_penalty_use_provider_default", "frequency_penalty",
                           "presence_penalty_use_provider_default", "presence_penalty",
                           "max_output_tokens", "timeout_seconds",
-                          "image_config", "video_config"])
+                           "image_config", "video_config", "audio_config"])
         self.assertEqual(node.execute(-1, -1, -1, -1)[0]["timeout_seconds"], 300)
         configured = node.execute(timeout_seconds=900)[0]
         self.assertEqual(configured["timeout_seconds"], 900)

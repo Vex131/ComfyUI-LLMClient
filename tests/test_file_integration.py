@@ -17,6 +17,12 @@ from tests.test_timeouts import load_nodes
 
 
 class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.source_path = str(Path(directory.name, "a.txt"))
+        Path(self.source_path).write_text("fixture", encoding="utf-8")
+
     async def test_literal_descriptor_fingerprints_track_files_and_embedding_model(self):
         nodes = load_nodes()
         chat, agent_node = nodes["chat"].LLMChat, nodes["agent"].LLMAgent
@@ -78,7 +84,7 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     before = len(captured)
                     result = await module.LLMAgent.execute(
                         {"base_url": "http://invalid", "model": "m"}, "question",
-                        image=[object()], vision="enabled", files={"file_path": "file"}, agent_config={
+                        image=[object()], vision="enabled", files={"file_path": self.source_path}, agent_config={
                             "tool_registration": strategy, "tool_mode": mode,
                             "assets_tool": True, "web_tool": False})
                     request = captured[before]
@@ -115,13 +121,13 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
             identifier = module.conversation_memory.new_session()
             model = {"base_url": "http://invalid", "model": "m"}
             await node.execute(model, "system", "question", image=[object()], vision="enabled",
-                               files={"file_path": "x"}, memory=True, sessions=identifier)
+                               files={"file_path": self.source_path}, memory=True, sessions=identifier)
             path = module.conversation_memory._session_path("chat", identifier)
             before = path.read_bytes()
             self.assertNotIn(b"private file", before)
             self.assertIn("private file", json.dumps(payloads[0]))
             self.assertIn("data:image/png;base64,AAAA", json.dumps(payloads[0]))
-            await node.execute(model, "system", "question", files={"file_path": "x"},
+            await node.execute(model, "system", "question", files={"file_path": self.source_path},
                                model_config={"max_context": 20}, memory=True, sessions=identifier)
             self.assertIn("private file", json.dumps(payloads[-1]))
             self.assertNotIn(b"private file", path.read_bytes())
@@ -147,7 +153,7 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
              patch.object(agent, "chat_turn", side_effect=turn):
             await module.LLMAgent.execute(
                 {"base_url": "http://invalid", "model": "m"}, "question",
-                files={"file_path": "x"}, agent_config={
+                files={"file_path": self.source_path}, agent_config={
                     "tool_registration": "static", "tool_mode": "auto"})
         self.assertEqual(len(payloads), 2)
         self.assertIn("tools", payloads[0])
@@ -229,7 +235,7 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 {"base_url": "http://invalid", "model": "m"}, "new question",
                 {"assets_tool": False, "web_tool": False},
                 {"max_context": 10000, "max_output_tokens": 500},
-                "medium", -1, None, "auto", entry, {"file_path": "a"},
+                "medium", -1, None, "auto", entry, {"file_path": self.source_path},
                 {"enabled": True, "buffer": "45%", "keep_recent_tokens": 100})
         summaries = [payload for compaction, payload in captured if compaction]
         regular = [payload for compaction, payload in captured if not compaction]
@@ -261,7 +267,7 @@ class FileIntegrationTests(unittest.IsolatedAsyncioTestCase):
             before = path.read_bytes()
             turn.side_effect = RuntimeError("provider failure")
             with self.assertRaisesRegex(RuntimeError, "provider failure"):
-                await node.execute(model, "second", files={"file_path": "a"},
+                await node.execute(model, "second", files={"file_path": self.source_path},
                                    memory=True, sessions=identifier,
                                    agent_config={"assets_tool": False, "web_tool": False})
             self.assertEqual(path.read_bytes(), before)

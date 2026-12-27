@@ -27,6 +27,8 @@ from tests.test_image_metadata import MetadataFixture
 
 class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        from tests.file_fixture import document_path
+        self.document_path = document_path(self)
         self.requests = []
         self.tools = False
         self.overflow = False
@@ -81,7 +83,10 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
         metadata = [item for item in text if " metadata (" in item]
         self.assertEqual(len(metadata), 3 * batches)
         self.assertTrue(all('"status":"unavailable"' in item for item in metadata))
-        self.assertEqual([item for item in text if " metadata (" not in item],
+        inventory = [item for item in text if item.startswith("Attached file inventory (")]
+        self.assertLessEqual(len(inventory), batches)
+        self.assertEqual([item for item in text if " metadata (" not in item
+                          and not item.startswith("Attached file inventory (")],
                          ["COMPARE", "Image 1", "Image 2", "Image 3"] * batches)
         for i, part in enumerate(attached):
             picture = Image.open(io.BytesIO(base64.b64decode(part["image_url"]["url"].split(",")[1])))
@@ -244,7 +249,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 await self.nodes["chat"].LLMChat.execute(
                     self.model, "system", "COMPARE", image=self.batch, vision="enabled",
                     model_config={}, memory=True, sessions=identifier,
-                    files={"file_path": "synthetic.txt"})
+                    files={"file_path": self.document_path})
             self.verify(self.requests[0])
             self.verify(self.requests[1], 2)
             self.assertIn("FILE_EVIDENCE", json.dumps(self.requests[1]))
@@ -286,7 +291,7 @@ class ImageIntegrationTests(unittest.IsolatedAsyncioTestCase):
             await self.nodes["chat"].LLMChat._execute(
                 self.model, "system", "COMPARE", self.batch, {},
                 "enabled", "medium", -1, entry,
-                {"enabled": True, "keep_recent_tokens": 10}, files={"file_path": "x"})
+                {"enabled": True, "keep_recent_tokens": 10}, files={"file_path": self.document_path})
         self.assertEqual(len(self.requests), 3)
         for body in (self.requests[0], self.requests[-1]):
             self.verify(body)

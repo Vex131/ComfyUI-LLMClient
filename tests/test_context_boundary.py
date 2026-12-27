@@ -44,6 +44,8 @@ class AuthoritativeBudgetTests(unittest.TestCase):
 
 class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        from tests.file_fixture import document_path
+        self.document_path = document_path(self)
         client._native_instances.clear()
         client._native_results.clear()
         self.generations = []
@@ -117,7 +119,7 @@ class BoundaryIntegrationTests(unittest.IsolatedAsyncioTestCase):
         original = dict(sampling)
         module = load_nodes()["chat"]
         with patch.object(module.documents, "extract_documents", return_value=[("file", [("", "FILE" * 100)])]):
-            await self.chat(entry, {"enabled": True}, sampling, {"file_path": "x"}, [object()])
+            await self.chat(entry, {"enabled": True}, sampling, {"file_path": self.document_path}, [object()])
         self.assertEqual(sampling, original)
         self.assertEqual(len(self.generations), 2)
         summary, final = self.generations

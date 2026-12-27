@@ -27,7 +27,7 @@ class SamplingConfigTests(unittest.IsolatedAsyncioTestCase):
                     "top_p", "top_p_use_provider_default", "top_k", "top_k_use_provider_default"]
         for name in NEW_VALUES:
             expected.extend([name + "_use_provider_default", name])
-        expected.extend(["max_output_tokens", "timeout_seconds", "image_config", "video_config"])
+        expected.extend(["max_output_tokens", "timeout_seconds", "image_config", "video_config", "audio_config"])
         self.assertEqual([f.name for f in fields], expected)
         by_name = {f.name: f for f in fields}
         for name in SAMPLING_VALUES:
