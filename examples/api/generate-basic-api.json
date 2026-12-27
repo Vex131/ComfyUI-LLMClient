@@ -1,5 +1,11 @@
 {
   "prompt": {
+    "0": {
+      "class_type": "LLMLoadDocuments",
+      "inputs": {
+        "file_path": "input:REPLACE_WITH_APPROVED_MIXED_FOLDER"
+      }
+    },
     "1": {
       "class_type": "LLMProvider",
       "inputs": {
@@ -12,7 +18,9 @@
       "inputs": {
         "system_prompt": "",
         "prompt": "Explain a rainbow in two sentences.",
+        "files": ["0", 0],
         "output_format": "text",
+        "reasoning_effort": "default",
         "json_schema": "",
         "json_enforcement": "auto",
         "json_retries": 1,

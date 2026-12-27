@@ -1,0 +1,11 @@
+{
+  "prompt": {
+    "1": {"class_type": "LLMLoadDocuments", "inputs": {"file_path": "input:APPROVED_DOCUMENT.txt"}},
+    "2": {"class_type": "LLMDocumentRagConfig", "inputs": {"embedding_model": "Local path / local model", "embedding_model.embedding_model_path": "PATH_TO_INSTALLED_TEXT_EMBEDDING", "device": "CPU", "chunk_size": 800, "chunk_overlap": 150}},
+    "3": {"class_type": "LLMRagConfigV3", "inputs": {"document_rag": ["2", 0], "top_k": 5, "retrieval": "hybrid", "persistence": "ephemeral"}},
+    "4": {"class_type": "LLMAgentConfig", "inputs": {"rag_config": ["3", 0], "assets_tool": false, "web_tool": false, "tool_registration": "static", "tool_mode": "auto", "max_iterations": 18}},
+    "5": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "SELECT_GENERATION_MODEL"}},
+    "6": {"class_type": "LLMGenerate", "inputs": {"model": ["5", 0], "agent_config": ["4", 0], "files": ["1", 0], "prompt": "Search the attached document before answering. Quote and cite the source passages. State when evidence is missing.", "system_prompt": "", "reasoning_effort": "default", "seed": 7, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "memory": false, "sessions": ""}},
+    "7": {"class_type": "LLMTextPreview", "inputs": {"text": ["6", 0]}}
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "prompt": {
+    "1": {"class_type": "LoadVideo", "inputs": {"file": "APPROVED_SHORT_VIDEO.mp4"}},
+    "2": {"class_type": "LLMVisualRagConfig", "inputs": {"embedding_model": "CLIP ViT-B/32 | ~151M params | ~605 MB download", "device": "CPU", "index_images": false, "index_videos": true}},
+    "3": {"class_type": "LLMAudioRagConfigV2", "inputs": {"embedding_model": "Local path / local model", "embedding_model.model_path": "PATH_TO_VALIDATED_SERVER_LOCAL_CLAP_SAFETENSORS", "device": "CPU"}},
+    "4": {"class_type": "LLMRagConfigV3", "inputs": {"visual_rag": ["2", 0], "audio_rag": ["3", 0], "top_k": 4, "persistence": "ephemeral"}},
+    "5": {"class_type": "LLMAgentConfig", "inputs": {"rag_config": ["4", 0], "assets_tool": false, "web_tool": false, "tool_registration": "static", "tool_mode": "auto", "max_iterations": 18}},
+    "6": {"class_type": "LLMVideoConfig", "inputs": {"include_audio": true, "mode": "auto", "sampling": "fixed_fps", "sampling_unit": "fps", "sample_fps": 2.0, "interval_seconds": 5.0, "target_frames": 128, "remove_duplicates": false, "context_overflow": "reduce_frames", "max_megapixels": 0.5, "min_megapixels": 0.05, "start_time": 0.0, "end_time": -1.0, "frame_timestamps": true, "calibrate_frame_tokens": false}},
+    "7": {"class_type": "LLMModelConfig", "inputs": {"temperature": -1, "temperature_use_provider_default": true, "top_p": -1, "top_p_use_provider_default": true, "top_k": -1, "top_k_use_provider_default": true, "min_p": 0.05, "min_p_use_provider_default": true, "repetition_penalty": 1.0, "repetition_penalty_use_provider_default": true, "frequency_penalty": 0.0, "frequency_penalty_use_provider_default": true, "presence_penalty": 0.0, "presence_penalty_use_provider_default": true, "max_output_tokens": -1, "timeout_seconds": 300, "video_config": ["6", 0]}},
+    "8": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "SELECT_VISION_GENERATION_MODEL"}},
+    "9": {"class_type": "LLMGenerate", "inputs": {"model": ["8", 0], "model_config": ["7", 0], "agent_config": ["5", 0], "video": ["1", 0], "prompt": "Search the video and its audio for relevant evidence. Request visual media when useful, cite timestamps, and keep audio similarity distinct from transcribed speech. Report unavailable evidence rather than inventing a transcript.", "system_prompt": "", "reasoning_effort": "default", "seed": 7, "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "memory": false, "sessions": ""}},
+    "10": {"class_type": "LLMTextPreview", "inputs": {"text": ["9", 0]}}
+  }
+}

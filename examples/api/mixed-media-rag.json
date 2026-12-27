@@ -1,10 +1,13 @@
 {
   "prompt": {
-  "1": {"class_type": "LLMMediaSources", "inputs": {"source_path": "input:retrieval-example-media", "annotation": "Human-provided example annotation."}},
-  "2": {"class_type": "LLMRagConfig", "inputs": {"embedding_model": {"embedding_model": "Local path / local model", "embedding_model_path": "PATH_TO_INSTALLED_TEXT_EMBEDDING"}, "top_k": 5, "device": "CPU", "retrieval": {"retrieval": "hybrid"}, "persistence": {"persistence": "ephemeral"}, "media_sources": ["1", 0], "visual_model": "openai/clip-vit-base-patch32", "audio_model": "laion/clap-htsat-unfused", "media_limit": 4}},
+  "1": {"class_type": "LLMLoadDocuments", "inputs": {"file_path": "input:retrieval-example-media"}},
+  "2": {"class_type": "LLMRagConfigV3", "inputs": {"document_rag": ["7", 0], "visual_rag": ["8", 0], "audio_rag": ["10", 0], "top_k": 5, "retrieval": "hybrid", "persistence": "ephemeral"}},
   "3": {"class_type": "LLMAgentConfig", "inputs": {"rag_config": ["2", 0], "assets_tool": false, "web_tool": false, "tool_mode": "auto", "max_iterations": 18}},
   "4": {"class_type": "LLMProvider", "inputs": {"base_url": "http://127.0.0.1:8080/v1", "model": "SELECT_GENERATION_MODEL"}},
-  "5": {"class_type": "LLMGenerate", "inputs": {"model": ["4", 0], "agent_config": ["3", 0], "system_prompt": "", "prompt": "Search the configured media for evidence of a red object. Distinguish sampled frames, original media and human annotations.", "reasoning_effort": "default", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
-  "6": {"class_type": "LLMTextPreview", "inputs": {"text": ["5", 0]}}
+  "5": {"class_type": "LLMGenerate", "inputs": {"model": ["4", 0], "agent_config": ["3", 0], "files": ["1", 0], "system_prompt": "", "prompt": "Search the supplied files for evidence of a red object. Request available media evidence. Distinguish sampled frames, original media and annotations; audio similarity is not a transcript.", "reasoning_effort": "default", "output_format": "text", "json_schema": "", "json_enforcement": "auto", "json_retries": 1, "seed": 7, "memory": false, "sessions": ""}},
+  "6": {"class_type": "LLMTextPreview", "inputs": {"text": ["5", 0]}},
+  "7": {"class_type": "LLMDocumentRagConfig", "inputs": {"embedding_model": "Local path / local model", "embedding_model.embedding_model_path": "PATH_TO_INSTALLED_TEXT_EMBEDDING", "device": "CPU", "chunk_size": 800, "chunk_overlap": 150}},
+  "8": {"class_type": "LLMVisualRagConfig", "inputs": {"embedding_model": "CLIP ViT-B/32 | ~151M params | ~605 MB download", "device": "CPU", "index_images": true, "index_videos": true}},
+  "10": {"class_type": "LLMAudioRagConfigV2", "inputs": {"embedding_model": "Local path / local model", "embedding_model.model_path": "PATH_TO_VALIDATED_SERVER_LOCAL_CLAP_SAFETENSORS", "device": "CPU"}}
   }
 }

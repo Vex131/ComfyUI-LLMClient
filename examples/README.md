@@ -27,6 +27,28 @@ video or audio. Nothing downloads models automatically.
 
 ## API recipes and advanced examples
 
+The modular recipes below are **UNQUALIFIED live templates**: placeholders must
+be replaced with permitted sources and explicitly installed model profiles.
+They have offline graph/serialization checks, not live provider acceptance.
+
+- `api/modular-document-rag.json`: optional document configuration and hybrid
+  search with no verifier. For installed reranking, change `retrieval` on node 3
+  to `{"retrieval":"hybrid_rerank","reranking_model":"APPROVED_RERANKER_PROFILE","reranking_device":"GPU","reranking_precision":"bf16"}`.
+  This requires an approved CUDA BF16 runtime; do not assume every host has one.
+- `api/mixed-media-rag.json`: one Load Files folder, separate optional modality
+  settings, one shared V3 search engine. Visual/audio profile IDs are examples,
+  not installed models. Local CPU and GPU embedding/retrieval checks passed for
+  SigLIP Base and CLAP with synthetic media; the other visual presets are not
+  live-run qualified, and those checks do not establish workflow/provider quality.
+  Returned-image consumption also requires a vision-capable generation model.
+- `api/video-audio-rag.json`: stock Load Video plus opt-in `include_audio`.
+  Requires separately installed visual/audio embedding runtimes and source audio.
+  Native byte-backed indexing is ephemeral. Audio evidence is similarity and
+  timestamp metadata, not direct audio inference or an invented transcript.
+
+No direct-audio inference example is published: current generation adapters have
+no validated audio transport. Do not count Audio RAG as direct-audio support.
+
 API recipes now live in `examples/api/`; additional editor recipes live in
 `examples/advanced/` and `examples/video/`. Root-level JSON files were moved to
 keep API payloads out of ComfyUI's template browser; update old downloaded links

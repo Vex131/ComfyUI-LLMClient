@@ -1,8 +1,8 @@
 {
   "id": "5e26a572-3062-4628-b54c-c032ea6d90d3",
   "revision": 0,
-  "last_node_id": 7,
-  "last_link_id": 6,
+  "last_node_id": 8,
+  "last_link_id": 7,
   "nodes": [
     {
       "id": 1,
@@ -119,7 +119,7 @@
     },
     {
       "id": 3,
-      "type": "LLMRagConfig",
+      "type": "LLMRagConfigV3",
       "pos": [
         50,
         460
@@ -133,12 +133,18 @@
       "mode": 0,
       "inputs": [
         {
-          "localized_name": "embedding_model",
-          "name": "embedding_model",
-          "type": "COMFY_DYNAMICCOMBO_V3",
-          "widget": {
-            "name": "embedding_model"
-          },
+          "name": "document_rag",
+          "type": "LLM_DOCUMENT_RAG_CONFIG",
+          "link": 7
+        },
+        {
+          "name": "visual_rag",
+          "type": "LLM_VISUAL_RAG_CONFIG",
+          "link": null
+        },
+        {
+          "name": "audio_rag",
+          "type": "LLM_AUDIO_RAG_CONFIG",
           "link": null
         },
         {
@@ -151,12 +157,17 @@
           "link": null
         },
         {
-          "localized_name": "device",
-          "name": "device",
-          "type": "COMBO",
+          "name": "retrieval",
+          "type": "COMFY_DYNAMICCOMBO_V3",
           "widget": {
-            "name": "device"
+            "name": "retrieval"
           },
+          "link": null
+        },
+        {
+          "name": "persistence",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {"name": "persistence"},
           "link": null
         }
       ],
@@ -173,19 +184,17 @@
       "properties": {
         "cnr_id": "comfyui-llmclient",
         "ver": "5948f3103223a857ab8ec2c17abeef048c3c3c5c",
-        "Node name for S&R": "LLMRagConfig"
+        "Node name for S&R": "LLMRagConfigV3"
       },
       "widgets_values": [
-        "Small | MiniLM-L6-v2 | 23M params | ~91 MB",
         4,
-        "CPU",
-        "Download selected embedding model"
+        "semantic",
+        "ephemeral"
       ],
       "widgets_values_named": {
-        "embedding_model": "Small | MiniLM-L6-v2 | 23M params | ~91 MB",
         "top_k": 4,
-        "device": "CPU",
-        "download_embedding": "Download selected embedding model"
+        "retrieval": "semantic",
+        "persistence": "ephemeral"
       }
     },
     {
@@ -751,6 +760,26 @@
       "widgets_values": [
         ""
       ]
+    },
+    {
+      "id": 8,
+      "type": "LLMDocumentRagConfig",
+      "pos": [-370, 460],
+      "size": [390, 180],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {"name": "embedding_model", "type": "COMFY_DYNAMICCOMBO_V3", "widget": {"name": "embedding_model"}, "link": null},
+        {"name": "device", "type": "COMBO", "widget": {"name": "device"}, "link": null},
+        {"name": "embedding_config", "type": "COMFY_DYNAMICCOMBO_V3", "widget": {"name": "embedding_config"}, "link": null},
+        {"name": "chunk_size", "type": "INT", "widget": {"name": "chunk_size"}, "link": null},
+        {"name": "chunk_overlap", "type": "INT", "widget": {"name": "chunk_overlap"}, "link": null}
+      ],
+      "outputs": [{"name": "document_rag", "type": "LLM_DOCUMENT_RAG_CONFIG", "links": [7]}],
+      "properties": {"Node name for S&R": "LLMDocumentRagConfig"},
+      "widgets_values": ["Small | MiniLM-L6-v2 | 23M params | ~91 MB", "CPU", "model-default", 800, 150],
+      "widgets_values_named": {"embedding_model": "Small | MiniLM-L6-v2 | 23M params | ~91 MB", "device": "CPU", "embedding_config": "model-default", "chunk_size": 800, "chunk_overlap": 150}
     }
   ],
   "links": [
@@ -801,7 +830,8 @@
       7,
       0,
       "STRING"
-    ]
+    ],
+    [7, 8, 0, 3, 0, "LLM_DOCUMENT_RAG_CONFIG"]
   ],
   "groups": [],
   "config": {},
