@@ -10,18 +10,9 @@ import threading
 from collections import OrderedDict
 
 from . import media
-from .models import DEFAULT_REGISTRY, ModelProfile, cached_model_identity as model_identity, profile_identity
+from .models import DEFAULT_REGISTRY, ModelProfile, MEDIA_PROFILES, cached_model_identity as model_identity, profile_identity
 from .runtime import SHARED_RUNTIME, check_cancel, resolve_device
 
-
-MEDIA_PROFILES = {
-    p.id: p for p in (
-        ModelProfile("openai/clip-vit-base-patch32", "multimodal", "clip", 512, 77),
-        ModelProfile("google/siglip-base-patch16-224", "multimodal", "siglip", 768, 64),
-        ModelProfile("laion/clap-htsat-unfused", "multimodal", "clap", 512, 77),
-        ModelProfile("openai/whisper-tiny", "transcription", "whisper", max_tokens=448),
-    )
-}
 
 _SOURCE_CACHE = OrderedDict()
 _SOURCE_CACHE_LOCK = threading.Lock()
@@ -41,7 +32,9 @@ def _load(profile, device, actual_device=None):
     from transformers import AutoProcessor, CLIPModel, SiglipModel, ClapModel
     cls = {"clip": CLIPModel, "siglip": SiglipModel, "clap": ClapModel}[profile.backend]
     processor = AutoProcessor.from_pretrained(profile.path, local_files_only=True, trust_remote_code=False)
-    model = cls.from_pretrained(profile.path, local_files_only=True, trust_remote_code=False)
+    model = cls.from_pretrained(profile.path, local_files_only=True, trust_remote_code=False,
+                                use_safetensors=True if profile.id.startswith("native-media:") else None,
+                                weights_only=True)
     return processor, model.to(actual_device or resolve_device(device)).eval()
 
 

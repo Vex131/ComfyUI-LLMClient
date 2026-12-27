@@ -102,7 +102,9 @@ class ProviderNameTests(unittest.TestCase):
         async def body():
             return {"model": "../untrusted"}
 
-        response = asyncio.run(routes.download_embedding_model(SimpleNamespace(json=body)))
+        with patch.object(rag, "model_root", return_value=Path("models")), \
+             patch.object(rag, "install_model", side_effect=ValueError("Unknown model")):
+            response = asyncio.run(routes.download_embedding_model(SimpleNamespace(json=body)))
         self.assertEqual(response.status, 400)
 
     def test_embedding_download_reports_progress_to_requesting_client(self):
@@ -112,7 +114,7 @@ class ProviderNameTests(unittest.TestCase):
         label = next(iter(rag.PRESET_MODELS))
 
         async def body():
-            return {"model": label, "client_id": "client", "download_id": "download"}
+            return {"model": label, "revision": "a" * 40, "client_id": "client", "download_id": "download"}
 
         class FakeTqdm:
             def __init__(self):
@@ -121,17 +123,20 @@ class ProviderNameTests(unittest.TestCase):
             def update(self, amount=1):
                 self.n += amount
 
-        def download(**kwargs):
+        def download(model, root, revision, **kwargs):
+            self.assertEqual(revision, "a" * 40)
             bar = kwargs["tqdm_class"]()
             bar.update(40)
+            return Path(root) / "model"
 
         hub = ModuleType("huggingface_hub")
-        hub.snapshot_download = download
+        hub.snapshot_download = MagicMock()
         utils = ModuleType("huggingface_hub.utils")
         utils.tqdm = FakeTqdm
         with patch.dict(sys.modules, {"huggingface_hub": hub, "huggingface_hub.utils": utils}), \
              patch.object(rag, "model_root", return_value=Path("models")), \
-             patch.object(rag, "model_options", return_value=[]):
+             patch.object(rag, "model_options", return_value=[]), \
+             patch.object(rag, "install_model", side_effect=download):
             response = asyncio.run(routes.download_embedding_model(SimpleNamespace(json=body)))
         self.assertEqual(response.status, 200)
         self.assertEqual(sender.call_args.kwargs["sid"], "client")
@@ -144,22 +149,24 @@ class ProviderNameTests(unittest.TestCase):
         label = next(iter(rag.PRESET_MODELS))
 
         async def body():
-            return {"model": label, "client_id": "client", "download_id": "download"}
+            return {"model": label, "revision": "a" * 40, "client_id": "client", "download_id": "download"}
 
         class DisabledTqdm:
             def update(self, amount=1):
                 return None
 
-        def download(**kwargs):
+        def download(model, root, revision, **kwargs):
             kwargs["tqdm_class"]().update(40)
+            return Path(root) / "model"
 
         hub = ModuleType("huggingface_hub")
-        hub.snapshot_download = download
+        hub.snapshot_download = MagicMock()
         utils = ModuleType("huggingface_hub.utils")
         utils.tqdm = DisabledTqdm
         with patch.dict(sys.modules, {"huggingface_hub": hub, "huggingface_hub.utils": utils}), \
              patch.object(rag, "model_root", return_value=Path("models")), \
-             patch.object(rag, "model_options", return_value=[]):
+             patch.object(rag, "model_options", return_value=[]), \
+             patch.object(rag, "install_model", side_effect=download):
             response = asyncio.run(routes.download_embedding_model(SimpleNamespace(json=body)))
         self.assertEqual(response.status, 200)
         sender.assert_not_called()

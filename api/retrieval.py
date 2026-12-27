@@ -443,7 +443,7 @@ def _available_models(config):
         path = item.pop("path", None)
         item.pop("devices", None)
         item["object"] = "model"
-        item["installed"] = bool(path and installation_status(path))
+        item["installed"] = bool(path and installation_status(path, profile))
         item["externally_enabled"] = model_id in config["models"]
         item["revision"] = cached_model_identity(path) if item["installed"] and item["externally_enabled"] else None
         from ..services.retrieval.settings import resolve_execution

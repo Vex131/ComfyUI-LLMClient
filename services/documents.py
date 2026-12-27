@@ -29,11 +29,11 @@ PRESET_MODELS = {
     "Multilingual | MiniLM-L12-v2 | 118M params | ~485 MB": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
 }
 if __package__:
-    from .retrieval.models import MODEL_PROFILES
+    from .retrieval.models import MODEL_PROFILES, install_model, media_model_aliases, media_model_options, media_model_status_aliases
 else:
     # The executor's import-identity regression loads this facade by file path.
     # Resolve its registry canonically rather than creating a second registry.
-    from services.retrieval.models import MODEL_PROFILES
+    from services.retrieval.models import MODEL_PROFILES, install_model, media_model_aliases, media_model_options, media_model_status_aliases
 
 for _profile in MODEL_PROFILES.values():
     if _profile.kind == "embedding" and _profile.id not in PRESET_MODELS.values():
@@ -603,10 +603,10 @@ class DocumentCollection(list):
                 "their contents were not supplied.".format(page_count, len(self.excluded)))
 
 
-def extract_documents(path):
+def extract_documents(path, *, source_files=None):
     """Read complete documents once, returning relative source names and pages."""
     resolved = Path(resolve_document_path(path)).expanduser()
-    files = _documents(str(resolved))
+    files = _documents(str(resolved)) if source_files is None else DocumentFiles(source_files)
     is_directory = stat.S_ISDIR(resolved.stat().st_mode)
     root = resolved if is_directory else resolved.parent
     sizes = _source_sizes(files)

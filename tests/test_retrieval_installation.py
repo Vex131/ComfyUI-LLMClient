@@ -14,6 +14,13 @@ from services.retrieval.models import MODEL_PROFILES, check_embedding_representa
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def model_metadata(revision):
+    return SimpleNamespace(
+        sha=revision,
+        siblings=[SimpleNamespace(rfilename=name, size=100)
+                  for name in ("config.json", "tokenizer.json", "model.safetensors")])
+
+
 def load_tool(name):
     spec = importlib.util.spec_from_file_location(name, ROOT / "tools" / (name + ".py"))
     module = importlib.util.module_from_spec(spec)
@@ -30,7 +37,9 @@ class InstallationTests(unittest.TestCase):
                 self.assertEqual(kwargs["revision"], "a" * 40)
                 for name in ("config.json", "tokenizer.json", "model.safetensors"):
                     (target / name).write_text("{}", encoding="utf-8")
-            with patch.dict("sys.modules", {"huggingface_hub": SimpleNamespace(snapshot_download=snapshot_download)}):
+            with patch.dict("sys.modules", {"huggingface_hub": SimpleNamespace(
+                    snapshot_download=snapshot_download,
+                    HfApi=lambda: SimpleNamespace(model_info=lambda *a, **kw: model_metadata("a" * 40)))}):
                 args = ["qwen3-embedding-0.6b", "--models-dir", directory, "--revision", "a" * 40]
                 self.assertEqual(tool.main(args), 0)
                 installed = Path(directory, "llm_embeddings", "Qwen3-Embedding-0.6B")
@@ -44,8 +53,10 @@ class InstallationTests(unittest.TestCase):
     def test_interrupted_download_is_not_promoted(self):
         tool = load_tool("download_retrieval_model")
         with tempfile.TemporaryDirectory() as directory:
-            with patch.dict("sys.modules", {"huggingface_hub": SimpleNamespace(snapshot_download=lambda **kwargs: None)}):
-                with self.assertRaisesRegex(ValueError, "incomplete"):
+            with patch.dict("sys.modules", {"huggingface_hub": SimpleNamespace(
+                    snapshot_download=lambda **kwargs: None,
+                    HfApi=lambda: SimpleNamespace(model_info=lambda *a, **kw: model_metadata("b" * 40)))}):
+                with self.assertRaisesRegex(SystemExit, "2"):
                     tool.main(["bge-reranker-v2-m3", "--models-dir", directory, "--revision", "b" * 40])
             parent = Path(directory, "llm_rerankers")
             self.assertFalse((parent / "bge-reranker-v2-m3").exists())

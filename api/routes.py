@@ -48,6 +48,13 @@ async def delete_session(request: web.Request) -> web.Response:
 
 @PromptServer.instance.routes.get("/llmclient/embedding-models")
 async def embedding_models(request: web.Request) -> web.Response:
+    modality = request.query.get("modality")
+    if modality is not None:
+        if modality not in ("visual", "audio"):
+            return web.json_response({"error": "Unsupported media modality."}, status=400)
+        return web.json_response({"models": rag.media_model_options(modality),
+                                  "aliases": rag.media_model_aliases(modality),
+                                  "status_aliases": rag.media_model_status_aliases(modality)})
     return web.json_response({"models": rag.model_options(), "aliases": rag.model_aliases()})
 
 
@@ -57,12 +64,19 @@ async def download_embedding_model(request: web.Request) -> web.Response:
     selection = body.get("model", "")
     if isinstance(selection, str) and selection.endswith(rag.DOWNLOADED_SUFFIX):
         selection = selection[:-len(rag.DOWNLOADED_SUFFIX)]
-    if selection not in rag.PRESET_MODELS:
+    if not isinstance(selection, str):
         return web.json_response({"error": "Choose a downloadable model preset."}, status=400)
-    repo = rag.PRESET_MODELS[selection]
-    destination = rag.model_root() / repo.split("/")[-1]
+    modality = body.get("modality")
+    if modality is not None:
+        if modality not in ("visual", "audio"):
+            return web.json_response({"error": "Unsupported media modality."}, status=400)
+        aliases = rag.media_model_aliases(modality)
+        repo = aliases.get(selection, selection)
+        if repo not in aliases.values():
+            return web.json_response({"error": "Choose a downloadable media model preset."}, status=400)
+    else:
+        repo = rag.PRESET_MODELS.get(selection, selection)
     try:
-        from huggingface_hub import snapshot_download
         from huggingface_hub.utils import tqdm as hub_tqdm
         client_id = body.get("client_id")
         download_id = body.get("download_id")
@@ -79,12 +93,17 @@ async def download_embedding_model(request: web.Request) -> web.Response:
                     }, sid=client_id)
                 return result
 
-        await asyncio.to_thread(snapshot_download, repo_id=repo, local_dir=str(destination),
-                                allow_patterns=["*.json", "*.txt", "*.model", "*.safetensors"],
-                                tqdm_class=DownloadProgress)
+        destination = await asyncio.to_thread(
+            rag.install_model, repo, rag.model_root().parent, body.get("revision"), tqdm_class=DownloadProgress)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
     except Exception as exc:
         return web.json_response({"error": "Model download failed: {}".format(exc)}, status=500)
-    return web.json_response({"path": str(destination), "models": rag.model_options()})
+    result = {"path": str(destination),
+              "models": rag.media_model_options(modality) if modality else rag.model_options()}
+    if modality:
+        result["status_aliases"] = rag.media_model_status_aliases(modality)
+    return web.json_response(result)
 
 
 @PromptServer.instance.routes.post("/llmclient/test")

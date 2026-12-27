@@ -25,7 +25,7 @@ class RuntimeUpgradeTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         for name in ("config.json", "tokenizer.json", "model.safetensors"):
-            (self.root / name).write_text("abc")
+            (self.root / name).write_text("abc" if name.endswith(".safetensors") else "{}")
         self.registry = ModelRegistry({})
         self.profile = self.registry.register("embed", self.root, profile=ModelProfile(
             "embed", "embedding", "sentence-transformers", 2, 10))
@@ -155,7 +155,7 @@ class RuntimeUpgradeTests(unittest.TestCase):
         installed = self.root / "llm_embeddings" / "all-MiniLM-L6-v2"
         installed.mkdir(parents=True)
         for name in ("config.json", "tokenizer.json", "model.safetensors"):
-            (installed / name).write_text("abc")
+            (installed / name).write_text("abc" if name.endswith(".safetensors") else "{}")
         old = {"owner": "alice", "secret_ref": "retrieval.alice", "permissions": ["inference"]}
         path.write_text(json.dumps({"enabled": True, "models": [model], "tokens": [old]}))
         secrets = {}
@@ -181,6 +181,16 @@ class RuntimeUpgradeTests(unittest.TestCase):
         installed.mkdir(parents=True)
         for name in ("config.json", "vocab.json", "merges.txt", "model.safetensors"):
             (installed / name).write_text("{}")
+        (installed / "config.json").write_text(json.dumps({
+            "model_type": "clap", "architectures": ["ClapModel"], "projection_dim": 512,
+            "audio_config": {"enable_fusion": False, "num_mel_bins": 64, "projection_dim": 512},
+            "text_config": {"max_position_embeddings": 514}}))
+        (installed / "preprocessor_config.json").write_text(json.dumps({
+            "feature_extractor_type": "ClapFeatureExtractor", "sampling_rate": 48000,
+            "nb_max_samples": 480000, "feature_size": 64,
+            "padding": "repeatpad", "truncation": "rand_trunc"}))
+        (installed / "tokenizer_config.json").write_text(json.dumps({
+            "tokenizer_class": "RobertaTokenizer", "model_max_length": 512}))
         registry = ModelRegistry({}).refresh(root=self.root)
         self.assertEqual(registry.lookup("laion/clap-htsat-unfused").backend, "clap")
         config = load_settings()
