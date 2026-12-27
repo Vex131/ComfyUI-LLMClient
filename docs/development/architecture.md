@@ -28,7 +28,7 @@ resources/ tests/ docs/ examples/
 ```
 
 `__init__.py` is the extension entry point. `nodes/registry.py` explicitly
-registers sixteen public node classes (plus the internal extraction adapter); adding an importable class alone does not
+registers twenty-one public node classes (plus the internal extraction adapter); adding an importable class alone does not
 register a node. `api/routes.py` owns the ten HTTP endpoints. Workflow-profile resources remain under
 `resources/workflow_profiles/manifest.json`.
 
@@ -82,7 +82,13 @@ the extension adds no help widgets, custom dialogs or alert handlers.
 Keep node-level help focused on practical in-editor usage and maintain schema
 input/output tooltips alongside it.
 
-Preserve current node IDs, sockets and ordering when editing node schemas. Only current schema inputs are supported; do not add historical aliases or workflow migration code. Practical
+Preserve current node IDs, sockets and ordering when editing node schemas. New
+workflows use `LLMRagConfigV3` (displayed as LLM RAG Config) with typed modality
+configuration nodes. The original `LLMRagConfig` and `LLMMediaSources` are
+deprecated but retain their exact registered IDs and compatibility contracts;
+the original RAG schema/execute behavior, including native verification, is
+unchanged. This preserves old editor and API graphs without automatic rewriting.
+Practical
 extension steps are maintained here so the architecture guide remains useful
 without separate how-to documents.
 
@@ -294,9 +300,11 @@ node IDs, sockets, widget ordering and auto-grow behavior.
 | Agent protocol loop and generation-boundary recovery | `core/agent/engine.py` |
 | Execution-local grants and tool dispatch | `tools/registry.py`, `tools/registration.py` |
 | Document discovery, extraction, path checks and compatibility facade | `services/documents.py` |
+| Unified mixed-file discovery, source-relative metadata and direct attachment routing | `services/file_sources.py`, `services/documents.py`, `services/images.py` |
 | Model profiles, embedding/reranking, residency and query cache | `services/retrieval/{models,embeddings,reranking,runtime,cache}.py` |
 | Passage segmentation, SQLite collections, leased indexing and ranked search | `services/retrieval/{chunking,storage,indexing,search}.py` |
 | Native retrieval configuration and source adaptation | `services/retrieval/native.py`, `nodes/rag.py` |
+| Modality-specific native RAG settings and audio preparation policy | `nodes/rag_modalities.py`, `nodes/audio_config.py`, `services/audio_config.py` |
 | Trusted retrieval settings, storage policy and media processing | `services/retrieval/{settings,storage_policy,media,native_media,multimodal}.py` |
 | Shared text/media evidence selection and authorized Agent media handoff | `services/retrieval/evidence.py`, `core/retrieval_dispatch.py` |
 | External retrieval transport and trusted operator policy | `api/retrieval.py`, `services/retrieval/provider.py` |
@@ -481,7 +489,7 @@ send either physical selector. These restrictions are distinct from defaults;
 operator defaults and model restrictions are resolved centrally for both node
 and HTTP requests.
 
-Optional verification classifies bounded text candidates as supporting,
+Legacy native RAG verification classifies bounded text candidates as supporting,
 contradictory, contextual, topically related, unrelated or ambiguous. Native
 workflows choose either a named trusted profile or a separate provider/model
 bound to an operator-isolated resource profile; verification never implicitly
@@ -608,11 +616,14 @@ cumulative application write traffic, physical allocation or SSD/NAND writes;
 file-size changes cannot establish physical storage wear.
 
 Media support remains **PARTIAL**: image/text and audio/text adapters,
-timestamped WAV transcription, sampled-frame retrieval, shared mixed-evidence
-selection, and opt-in visual Agent handoff exist, but live
-CLIP/SigLIP/CLAP/Whisper and provider qualification is pending. `include_media`
-is required for visual handoff; audio is a typed reference/transcript route,
-not an audio generation attachment. No automatic OCR/caption model or temporal
+sampled-frame retrieval, shared mixed-evidence selection, and opt-in visual
+Agent handoff exist, but live CLIP/SigLIP/CLAP and provider qualification is
+pending. Native audio preparation is bounded and ephemeral-only; current
+generation adapters do not transport audio. Video `include_audio` defaults off
+and can prepare available file/component audio for retrieval, but image-only
+components cannot recover a soundtrack. No transcription selector is exposed
+by the native workflow; transcription is conditional on actual backend support,
+not a blanket Whisper capability. No automatic OCR/caption model or temporal
 video representation is built in. Full source video bytes are still read
 eagerly under a byte cap before sampled frame extraction.
 

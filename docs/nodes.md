@@ -1,6 +1,6 @@
 # Node reference
 
-The registry in `nodes/registry.py` exposes sixteen public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
+The registry in `nodes/registry.py` exposes twenty-one public node IDs. IDs and display names are workflow contracts. `Generate` is the sole generation node; it returns `output`, `reasoning`, `session`, and `stats` as STRING outputs.
 
 Each public node has a Markdown page in ComfyUI's native **Node Help** panel.
 Parameter and output hover tooltips provide shorter explanations. Help does not
@@ -116,6 +116,7 @@ frames to image-capable models; no native video or audio transport is supported.
 | `start_time` / `end_time` | 0 / -1 | Inclusive/exclusive logical segment; -1 means video end. |
 | `frame_timestamps` | true | Include logical timestamp labels; internal timing remains available. |
 | `calibrate_frame_tokens` | false | Authorize bounded sample-frame probes while preparing new VIDEO input; may consume inference time or credits. Compatible saved estimates can be reused even when off. |
+| `include_audio` | false | Opt into available source audio. Current generation adapters cannot transport it; connect Audio RAG for retrieval. Audio absent from image-only components cannot be recovered. |
 
 The controls displayed depend on the selected strategy; hidden, linked, and
 inactive saved values are preserved. `all_frames` is bounded by independent
@@ -129,9 +130,45 @@ manual correction or recreation, not automatic migration. See the
 [sampled-frame video guide](video-support.md) and
 [`examples/video/`](../examples/video/README.md).
 
+### Modality RAG configuration nodes
+
+**LLM Document RAG Config** (`LLMDocumentRagConfig`) outputs
+`document_rag` (`LLM_DOCUMENT_RAG_CONFIG`): local embedding model, `GPU`/`CPU`
+device, chunk size (800; 64–16,000), overlap (150; 0–2,000 and less than size),
+and optional trusted execution profile.
+**LLM Visual RAG Config** (`LLMVisualRagConfig`) outputs `visual_rag`
+(`LLM_VISUAL_RAG_CONFIG`) and selects one installed image/text model for images
+and/or sampled video frames, not a temporal encoder. Four presets are available:
+CLIP B/32, CLIP L/14, SigLIP Base, and SigLIP SO400M. Images are enabled by
+default; video indexing is opt-in. The deprecated image and video RAG nodes
+remain available for existing workflows.
+**LLM Audio RAG Config** (`LLMAudioRagConfigV2`) outputs `audio_rag`
+(`LLM_AUDIO_RAG_CONFIG`) and selects the installed audio/text model preset
+(`laion/clap-htsat-unfused`); similarity is not transcription. The
+original `LLMAudioRagConfig` remains available for saved workflows.
+
+Connect these optional nodes to the matching inputs on the existing LLM RAG
+Config. It remains the coordinator; old RAG Config model, device, chunking, and
+media settings remain supported. The node-level help pages describe each
+connection. Models must be installed before selection. Local CPU and GPU
+embedding/retrieval checks passed for SigLIP Base and CLAP with synthetic media;
+this is not a production-scale benchmark or provider-quality qualification.
+The other visual presets have not had real-model local checks. Media retrieval
+and provider handoff remain **PARTIAL** outside those bounded checks.
+
+### LLM Audio Config
+
+ID: `LLMAudioConfig`; output `audio_config` (`LLM_AUDIO_CONFIG`), connected
+through LLM Model Config. `max_duration` defaults to 120 seconds (positive,
+maximum 3600); `channels` defaults to `preserve` or can explicitly be `mono`.
+This bounds native waveform preparation; it does not enable generation audio
+transport. Audio input or video `include_audio=true` requires LLM Audio RAG
+configuration for retrieval and otherwise fails clearly. Native host media
+bytes are ephemeral-only; persistent retrieval requires permitted file sources.
+
 ### LLM Generate
 
-ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, `session`, `debug` (`LLM_DEBUG_CONFIG`), and the appended `video` (native `VIDEO`). The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
+ID: `LLMGenerate`. Required input: `model` (`LLM_PROVIDER`). Optional inputs: `model_config`, `agent_config`, `context_management`, `image`, `files`, `system_prompt_input`, `prompt_input`, `session`, `debug` (`LLM_DEBUG_CONFIG`), `video` (native `VIDEO`), and `audio` (native `AUDIO`). Audio preparation is not audio generation transport: current adapters reject audio unless the configured Agent RAG path includes Audio RAG. The prompt inputs are dedicated STRING sockets labeled `system_prompt` and `prompt`. Each connected value overrides its local multiline editor (including an empty string); disconnected editors retain their drafts. Both editors default to empty; `json_schema` is also empty, optional, and connectable. Outputs, in order: `output`, `reasoning`, `session`, `stats` (all STRING).
 
 The socket-only `session` input inherits canonical conversation state and identity
 from another Generate node. It is distinct from the local `sessions` selector.
@@ -222,11 +259,26 @@ ID: `LLMContextManagement`; output `context_management` (`LLM_CONTEXT_MANAGEMENT
 
 ID: `LLMAgentConfig`; output `agent_config` (`LLM_AGENT_CONFIG`). It contains only tool registration (`dynamic`, default; `static`; `discovery`), protocol (`auto`, default; `native`; `json`), and controls for `assets_tool=true`, `inspect_workflow_tool=false`, `web_tool=true`, `allow_local_web=false`, and `max_iterations=18`, plus optional `rag_config`. It does not own general generation settings, prompts, output format, or workflow-context settings. Registration controls advertised representation; authorization is checked separately at invocation. Empty enabled-tool configurations remain in their selected strategy.
 
-### LLM RAG Config
+### LLM RAG Config (current and legacy)
 
-ID: `LLMRagConfig`; output `rag_config` (`LLM_RAG_CONFIG`). Inputs: local `embedding_model`, `top_k` (5, range 1–20), `device` (`GPU` default or `CPU`). Connect to Agent Config. Presets are under `ComfyUI/models/llm_embeddings`.
+The current node is `LLMRagConfigV3`, displayed as compact **LLM RAG Config**;
+it outputs `rag_config` (`LLM_RAG_CONFIG`) for Agent Config. Connect one or
+more of `document_rag`, `visual_rag`, and `audio_rag`; at least one
+is required. `top_k`, retrieval strategy, and persistence are always available.
+Candidate, context, and media budgets are collapsed advanced controls; reranking
+and persistence-specific controls are conditional. Normal workflows use this
+node with the typed modality nodes described above.
 
-Additional controls append after the original inputs:
+The original `LLMRagConfig` is registered as **DEPRECATED**. Its historical
+schema and execution are unchanged, including explicit native verification,
+legacy embedding controls, and `media_sources`. `LLMMediaSources` is also
+deprecated; its ID, type, paths, and annotation fields remain for saved graphs.
+There is no automatic rewrite, so old editor and API graphs retain their exact
+legacy behavior. Do not use these legacy nodes in new examples.
+
+The following describes historical `LLMRagConfig` fields only; these are not
+the V3 widget surface. In particular, native verification, legacy embedding
+fields, and `media_sources` are unavailable on V3:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
@@ -263,8 +315,10 @@ Custom `embedding_model_path` is visible only for the local model selection.
 retain their saved values when hidden by the host.
 
 Example: **Load Files → Generate.files**, **RAG Config → Agent Config → Generate.agent_config**.
-For persistent hybrid retrieval, select `retrieval=hybrid`,
-`persistence=collection`, `collection_name=reference-notes`, and `device=CPU`.
+For V3 persistent hybrid retrieval, select `retrieval=hybrid` and
+`persistence=collection`, then configure the conditional collection name and
+storage fields. Document embedding/device/chunk settings belong to the
+Document RAG Config node.
 For reranking, select `hybrid_rerank` and an installed reranker. Reattaching files
 updates the named collection; without attached files, collection mode searches
 its retained contents. Explicit persistence writes extracted text and indexes;
@@ -278,11 +332,13 @@ references are not attached. OCR, automatic captions, and temporal video
 understanding are not implemented. See
 [multimodal retrieval](multimodal-retrieval.md).
 
+Only the deprecated original `LLMRagConfig` offers native verification.
 Verification is text-only and evaluates retrieved candidates; it does not assess
 media evidence. Failed or malformed verifier responses stop selection as
 unqualified outcomes rather than rejecting candidates. Successful classifications
 are model assessments, not a guarantee of factual truth or live model quality.
-Leave verification disabled for ordinary hybrid or hybrid-rerank search; neither
+V3 has no generative verification control. Leave legacy verification disabled
+for ordinary hybrid or hybrid-rerank search; neither
 needs a generative verifier. Verification recovery and operator-supported JSON
 enforcement are described in the [API contract](retrieval-api.md#structured-output-diagnostics-and-recovery);
 they add no node controls or saved-workflow migration.

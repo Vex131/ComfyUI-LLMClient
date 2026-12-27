@@ -1,50 +1,51 @@
 # Files and RAG
 
 **Load Files** selects one server-local file/directory or files uploaded through
-the ComfyUI UI. Connect its `files` output to Generate. Without an Agent Config
-and RAG setup, Generate sends files as complete direct references; it does not
-perform retrieval.
-Agent uses direct attachment if files are connected and Agent Config has no
-RAG config; a valid connected RAG config selects retrieval.
-Invalid RAG configuration or retrieval failure stops the run—it never silently
-falls back to direct mode.
+the ComfyUI UI. Connect its `files` output to Generate. A folder can contain
+documents, images, video, and audio: without a configured RAG modality, supported
+documents and images are sent directly, while video/audio are inventoried only.
+Configure modalities with **LLM Document/Visual/Audio RAG Config** and
+connect at least one to **LLM RAG Config** (`LLMRagConfigV3`); connect
+that coordinator to Agent Config. A configured modality uses retrieval, while
+an unconfigured document or image remains direct. Retrieval errors stop the run
+and never fall back to direct handling.
 
-Retrieval itself needs no generative verifier. Choose `hybrid` for rank fusion
-or `hybrid_rerank` for optional local relevance scoring, leaving verification
-disabled. Returned passages retain sources but are not verified evidence.
-Explicit verification is a separate, optional evidence filter; failure stops
-selection rather than indicating no evidence. Its caller instruction can describe
-a term lookup or require claim verification. See the
-[verification contract](retrieval-api.md#optional-evidence-verification) for
-grounding, structured output, sanitized diagnostics and bounded recovery.
+Retrieval and reranking do not invoke a generative verifier. V3 exposes no
+generative verification controls. The deprecated original `LLMRagConfig` keeps
+its historical optional native verification behavior for existing workflows.
+The separate retrieval API verification endpoint and profiles are unchanged;
+verification failure is not evidence absence.
 
 ### Select or upload files
 
-For a path already visible to the ComfyUI server, enter it in `file_path`:
-choose one supported file or a directory. Directory discovery is recursive
-and deterministic, skips symlinks/junctions, and retains each source path
-relative to the selected directory. A path on the browser computer is not
-automatically visible to ComfyUI.
+For a path visible to the ComfyUI server, enter it in `file_path`: choose a
+supported file or mixed directory. Discovery is recursive and deterministic,
+does not follow symlinks/junctions, and retains each source path relative to the
+selected directory. A browser-computer path is not automatically visible to
+ComfyUI. Metadata-only video/audio inventory does not read payloads or promise
+duration; unsupported server-local entries are listed in the inventory.
 
 Load Files accepts only `file_path`. Recreate Load Files nodes from older
 workflows if they still contain obsolete path fields or sockets; reconnect the
 current `files` output and select the intended path before executing.
 
 Use **Choose file to upload** or **Choose folder to upload**. The UI accepts
-multiple supported files, uploads them under a generated folder in
+up to 500 supported files, uploads them under a generated folder in
 `ComfyUI/input/llm_documents/`, then sets the widget to
 `input:llm_documents/<generated-id>`. Folder-relative subdirectories are
-preserved in source identifiers. Unsupported files are skipped and reported.
-The UI caps selection at 500 files and 20 MiB each; server-side aggregate and
-extraction limits still apply.
+preserved in source identifiers. Uploads skip unsupported files and report them.
+Each file is limited to 20 MiB and the aggregate to 100 MiB; extraction limits
+still apply.
 
 ## Direct attachment and retrieval
 
-Direct mode extracts complete readable text and sends it with relative source
-identifiers as untrusted reference material to the selected generation
-provider. It does not chunk, truncate, summarize, initialize embeddings, or
-search. Connected images are sent together, in batch order, for joint analysis
-in the same request; they are not processed as separate runs. JSON output or
+Direct document mode extracts complete existing text and PDF pages and sends it
+with relative source identifiers as untrusted reference material to the selected
+generation provider. It does not chunk, truncate, summarize, initialize
+embeddings, or search. Direct images use the configured Image Config's native
+encoder and remain subject to its capability, count, size, and context gates.
+Connected images are sent together, in batch order, for joint analysis in the
+same request; they are not processed as separate runs. JSON output or
 schema validation applies to the final generation and does not replace or remove
 the current image or file references. The current request
 retains its prompt, image, and conversation history; files do not replace them.
@@ -182,7 +183,7 @@ does not persist scores or write collection data. Model registration and
 fixture coverage are not live qualification; the current Qwen3 reranker live
 status is **UNVERIFIED**.
 
-Optional verification is applied to ranked primary text passages before final
+The legacy monolithic RAG node's optional native verification is applied to ranked primary text passages before final
 context budgets and neighbor expansion. The verifier receives a bounded whole-
 candidate prefix; candidates omitted for verifier input limits are reported in
 coverage, not clipped. After successful verification, accepted primaries are
@@ -213,6 +214,27 @@ The additional `lexical_candidates`, `semantic_candidates` and
 `rerank_candidates` controls default to `0` (inherit `candidate_count`). A
 positive stage-specific value sets that stage's candidate budget, from 1 up to
 `candidate_count`; it cannot increase the shared bound or operator ceiling.
+
+Use `LLMRagConfigV3`, displayed compactly as **LLM RAG Config**, for
+normal workflows. It has optional `document_rag`, `visual_rag`, and
+`audio_rag` inputs plus `top_k`, `retrieval`, `persistence`, and shared candidate,
+context, and media budgets in collapsed advanced controls. At least one modality
+must be connected. Reranking controls appear only when `retrieval` is
+`hybrid_rerank`; persistence controls are conditional. Agent Config still has a
+single `rag_config` input.
+
+The original `LLMRagConfig` remains registered as **DEPRECATED** with its exact
+historical schema and execute behavior, including explicit native verification,
+legacy embedding settings, and `media_sources`. `LLMMediaSources` is also
+deprecated (its ID, type, paths, annotations, and compatibility behavior remain).
+Neither is automatically rewritten: this preserves old editor and API graphs,
+including strict verification behavior. `LLMRagConfigV2` and the separate image
+and video RAG configs also remain available for existing graphs. New workflows should use V3 and typed
+modality nodes, not Media Sources.
+
+For migration details and compatibility scope, see the
+[migration guide](migrations/migration-guide.md). No workflow is rewritten
+automatically.
 
 ## Persistence and collection lifecycle
 
@@ -248,20 +270,17 @@ resume, search and collection deletion, see the [provider API](retrieval-api.md)
 The provider is disabled by default and independent of workflow submission.
 Standalone embeddings do not create collections or persist caller text.
 
-## Media retrieval status
+## Modality routing and limits
 
-`LLM Media Sources` is a separate typed source for `LLM RAG Config`; it does not
-change Load Files' document-only contract or Generate's image/video inputs.
-Mixed text/media retrieval uses one selected-evidence count and serialized
-context budget. Each embedding search uses a compatible space; ranked lists are
-fused across modalities without comparing unrelated scores. Media references are
-revision- and collection-scoped. Agent `search_documents` can opt in to
-dispatching retrieved still images and sampled video segments when the selected
-generation provider supports visual input; audio remains a typed reference with
-transcript text as the usable path, not an audio attachment. This capability is
-**PARTIAL and unqualified** for live models. OCR, automatic caption generation
-and temporal video understanding are not built-in. See the
-[multimodal retrieval guide](multimodal-retrieval.md).
+Configured document/image/video/audio modalities retrieve from their respective
+indexes; without document or image RAG, those inputs use direct handling. Video
+and audio without their RAG configuration are inventory-only through Load Files.
+Native video remains a direct sampled-frame path when Video RAG is absent.
+Video retrieval uses sampled frames, not temporal understanding. Audio transport
+to generation providers is unsupported; explicit audio requires supported Audio
+RAG. `include_audio` defaults off and requires Audio RAG plus a preserved audio
+reference. Sampling and segmentation remain bounded by existing operator policy,
+not new RAG widgets. See the [multimodal retrieval guide](multimodal-retrieval.md).
 
 Trusted operator settings are discovered automatically at
 `$XDG_CONFIG_HOME/comfyui-llmclient/retrieval-settings.json`, or
@@ -375,9 +394,12 @@ non-default embedding precision is currently rejected by the shared backend.
 Query/document prefix behavior remains model-profile defined rather than an
 unimplemented arbitrary-prefix widget.
 
-Optional verification can select a named profile, or connect a separate LLM
-Provider and LLM Model Config in `verification=native` mode. Its resource profile
-must approve that exact provider/model. Example trusted profile definition:
+Legacy `LLMRagConfig` workflows can select a named profile or connect a separate
+LLM Provider and LLM Model Config in `verification=native` mode. V3 does not
+provide this generative control. The separate `/llmclient/v1/verify` API remains
+available under its own profile and authorization contract. Legacy native
+resource profiles must approve that exact provider/model. Example trusted
+profile definition:
 
 ```json
 {

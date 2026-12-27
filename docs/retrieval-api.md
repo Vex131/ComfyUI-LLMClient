@@ -8,6 +8,17 @@ embedding identities and storage services. Requests never persist provider
 defaults, install a model, accept an arbitrary destination path, or authorize
 a GPU simply by naming one.
 
+The modality-specific native workflow nodes do not change this external API:
+there are no new endpoint paths, request fields, authentication flags, or
+managed permission grants for them. Existing media API schemas and operator
+authorization remain in force.
+
+Native workflows use `LLMRagConfigV3` with typed modality config nodes. The
+original `LLMRagConfig` remains deprecated but registered with its exact legacy
+schema and execution, including optional native verification. V3 does not
+expose generative verification. Neither workflow behavior changes the separate
+`/llmclient/v1/verify` backend or its profiles/API contract.
+
 Standalone embedding and reranking accept an optional `config` object:
 
 ```json

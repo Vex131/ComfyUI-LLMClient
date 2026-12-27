@@ -3,8 +3,10 @@
 Connect Load Video or Create Video to Generate's **VIDEO** input. Connect
 **LLM Video Config → LLM Model Config → LLM Generate** for optional settings.
 The provider receives chronological lossless PNG images, not native video.
-Audio is never submitted. Native provider video transport remains **DEFERRED**;
-Video RAG and multimedia retrieval are outside this implementation.
+Audio is never submitted. Native provider video transport remains **DEFERRED**.
+Separate Visual RAG can index images and sampled video frames; see
+[Multimodal retrieval](multimodal-retrieval.md). This retrieval path does not
+change the generation-provider attachment contract described here.
 
 ## Current sampling catalog
 

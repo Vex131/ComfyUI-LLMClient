@@ -286,6 +286,31 @@ must use the installed frontend's own Node Info/Help action, confirm Markdown
 headings/tables/code blocks render, and exercise saved workflow loading and
 execution with no help-specific controls or browser dialogs.
 
+Modular RAG and native audio preparation have focused offline regressions:
+
+```text
+python -m unittest tests.test_rag_modalities tests.test_native_audio tests.test_native_help tests.test_tooltips -q
+```
+
+These check the four typed modality settings, V2 modality requirement and legacy
+RAG coordinator behavior,
+audio waveform bounds/channel conversion, video audio opt-in/default and
+unsupported generation transport, plus native-help and tooltip coverage. They
+use fixtures/mocks; they do not qualify installed CLIP/SigLIP/CLAP models,
+transcription availability, live provider audio, or media retrieval quality.
+Do not run live qualification without fresh authorization.
+
+Unified file attachment dispatch has focused loopback-provider coverage:
+
+```text
+python -m unittest tests.test_unified_file_attachments -v
+```
+
+This captures actual request payloads sent to a local loopback provider; it is
+not real-model inference or live qualification. Current live qualification is
+pending fresh operator authorization and restart after code changes. Historical
+test totals are not current verification results.
+
 Image metadata has focused offline coverage:
 
 ```text
