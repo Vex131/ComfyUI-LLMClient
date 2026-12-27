@@ -117,6 +117,10 @@ classifications are not a factual-truth guarantee. Live verifier/provider
 qualification remains separate from local profile configuration. In mixed
 retrieval, verification still assesses only ranked text primaries; media
 evidence and later-added context neighbors are not verifier inputs.
+Ordinary retrieval, including optional reranking where supported, remains
+independent of generation verification. The
+[verification contract](retrieval-api.md#structured-output-diagnostics-and-recovery)
+does not extend verification to media.
 
 **PARTIAL:** automatic OCR/caption generation, video soundtrack transcription,
 temporal video encoders and multimodal rerankers are not implemented. Agent

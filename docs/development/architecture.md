@@ -495,6 +495,16 @@ rejections; only a successful result can select candidates, and successful
 selection may be empty. Runtime identity is reported as unattested; offline
 fixtures do not qualify a live provider or model.
 
+Ordinary hybrid retrieval and optional reranking do not enter the verifier.
+The shared verifier reuses provider structured-output policy through optional
+trusted-profile `json_enforcement`; external callers cannot force provider
+capabilities. One syntactic/schema recovery may reuse the same lease and
+generation deadline only after confirmed remote completion. Incomplete streams
+or transport uncertainty prohibit recovery. Local validation never manufactures
+quotes or changes classifications. See the
+[API contract](../retrieval-api.md#structured-output-diagnostics-and-recovery)
+for diagnostic and recovery semantics.
+
 Integrated collection search retrieves ranked primary passages before applying
 the final context budget. It prepares the largest whole-candidate prefix that
 fits verification input bounds, reports omitted coverage, and never truncates

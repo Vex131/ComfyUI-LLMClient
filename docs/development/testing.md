@@ -120,9 +120,31 @@ neighbor context labeling and revision fences. These checks make no live
 provider call and do not establish classification accuracy. A verification
 success is not a truth guarantee; a failed, malformed or ungrounded response
 cannot be interpreted as a rejected candidate.
-The current corrective-run live qualification is **UNVERIFIED** pending
-authorized access; prior bounded hardware/model observations are historical and
-do not qualify this run.
+`tests.test_retrieval_independence` exercises real native search/storage with
+synthetic embeddings and reranking, verifier-free repeated hybrid search, strict
+failure isolation and external-ID exclusion from native verifier prompts.
+`tests/fixtures/verification_reliability.json` freezes twelve primary and four
+held-out synthetic cases plus two equivalent-content repeats for an authorized
+provider run. Mocked labels test mapping/grounding transport only, not semantic
+quality. Do not tune against held-out results or count malformed output as a
+correct negative. Record first-attempt and final validity separately, recovery
+attempts/categories, exact quotes, mapping, latency and resource cleanup.
+The existing opt-in runner supports this frozen set with
+`python tools/qualify_evidence_verification.py --provider http://127.0.0.1:8189
+--profile APPROVED_PROFILE --fixture reliability --authorize-live
+--resources-confirmed --output docs/run-artifacts/REVIEW_RUN/provider-qualification.json`.
+Do not execute this command without a fresh approved window and reconciled
+quarantine. The reliability set is capped at 18 requests by default, 36
+generations including recovery and 900 seconds; response reads share the
+remaining total deadline. It stops on uncertain or unrecognized remote/resource
+state, never retries transport, and refuses to overwrite evidence. The twelve
+primary cases precede two ID/order repeats and four held-out cases. The runner
+always reports PARTIAL scope: ordinary retrieval, physical GPU route, resource
+cleanup and any affected installed workflow require separate observations.
+Live provider qualification remains **PARTIAL**: schema and exact quotation
+validity do not establish entailment, unsupported-claim rejection or invariant
+classification. Keep bounded current measurements distinct from historical
+hardware/model observations.
 
 The benchmark uses deterministic synthetic vectors at 1,000, 10,000 and 50,000
 passages with multiple collections. It records build/search/restart/incremental

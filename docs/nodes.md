@@ -282,6 +282,10 @@ Verification is text-only and evaluates retrieved candidates; it does not assess
 media evidence. Failed or malformed verifier responses stop selection as
 unqualified outcomes rather than rejecting candidates. Successful classifications
 are model assessments, not a guarantee of factual truth or live model quality.
+Leave verification disabled for ordinary hybrid or hybrid-rerank search; neither
+needs a generative verifier. Verification recovery and operator-supported JSON
+enforcement are described in the [API contract](retrieval-api.md#structured-output-diagnostics-and-recovery);
+they add no node controls or saved-workflow migration.
 
 ## Files and other utility nodes
 

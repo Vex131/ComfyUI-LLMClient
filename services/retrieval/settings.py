@@ -431,11 +431,12 @@ def _validate_verification(value):
     for name, profile in profiles.items():
         if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name)
                 or not isinstance(profile, dict)
-                or set(profile) - {"resource_policy", "max_context", "external_enabled", "model", "model_config"}
+                or set(profile) - {"resource_policy", "max_context", "external_enabled", "model", "model_config", "json_enforcement"}
                 or profile.get("resource_policy") != "operator_isolated"
                 or type(profile.get("max_context")) is not int
                 or not 1024 <= profile["max_context"] <= 10000000
-                or type(profile.get("external_enabled", False)) is not bool):
+                or type(profile.get("external_enabled", False)) is not bool
+                or profile.get("json_enforcement", "auto") not in ("auto", "native", "local")):
             raise ValueError("Invalid verification profile.")
         model, sampling = profile.get("model"), profile.get("model_config")
         if (not isinstance(model, dict) or not isinstance(model.get("base_url"), str)

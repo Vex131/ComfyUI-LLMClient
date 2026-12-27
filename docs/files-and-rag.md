@@ -9,6 +9,15 @@ RAG config; a valid connected RAG config selects retrieval.
 Invalid RAG configuration or retrieval failure stops the run—it never silently
 falls back to direct mode.
 
+Retrieval itself needs no generative verifier. Choose `hybrid` for rank fusion
+or `hybrid_rerank` for optional local relevance scoring, leaving verification
+disabled. Returned passages retain sources but are not verified evidence.
+Explicit verification is a separate, optional evidence filter; failure stops
+selection rather than indicating no evidence. Its caller instruction can describe
+a term lookup or require claim verification. See the
+[verification contract](retrieval-api.md#optional-evidence-verification) for
+grounding, structured output, sanitized diagnostics and bounded recovery.
+
 ### Select or upload files
 
 For a path already visible to the ComfyUI server, enter it in `file_path`:

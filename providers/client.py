@@ -152,10 +152,12 @@ async def _stream_post(session, url, api_key, payload, request_usage=False, on_r
 
 
 async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_chunk,
-                      should_interrupt=None, stats=None, compaction=False, context_target=None) -> tuple[str, str]:
+                      should_interrupt=None, stats=None, compaction=False, context_target=None,
+                      require_complete=False, on_finish_reason=None) -> tuple[str, str]:
     root = normalize_root(base_url)
     text = ""
     reasoning = ""
+    complete = False
     request = stats.start(payload, compaction) if stats else None
     on_request = (lambda body: (stats.update_payload(request, body), request["estimate"])[1]) if stats else None
     on_count = (lambda result: request.update(native_count=result, provider_capacity=reliable_context(
@@ -176,12 +178,15 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
                     request["outcome"] = "cancelled"
                 else:
                     execution_events.request_failed("cancelled")
+                if require_complete:
+                    raise asyncio.CancelledError()
                 break
             line = raw_line.decode("utf-8", errors="replace").strip()
             if not line.startswith("data:"):
                 continue
             data = line[len("data:"):].strip()
             if data == "[DONE]":
+                complete = True
                 if request is not None:
                     request["stream_complete"] = True
                 break
@@ -189,6 +194,10 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
             if stats:
                 stats.chunk(request, chunk)
             choices = chunk.get("choices") or []
+            if choices and isinstance(choices[0].get("finish_reason"), str) and choices[0]["finish_reason"]:
+                complete = True
+                if on_finish_reason is not None:
+                    on_finish_reason(choices[0]["finish_reason"])
             delta = choices[0].get("delta", {}) if choices else {}
             content = delta.get("content")
             if content:
@@ -197,6 +206,8 @@ async def chat_stream(session, base_url: str, api_key: str, payload: dict, on_ch
             if thought:
                 reasoning += thought
             on_chunk(len(text))
+        if require_complete and not complete:
+            raise RuntimeError("Provider stream ended before completion.")
     if stats:
         stats.finish(request)
     return text, reasoning

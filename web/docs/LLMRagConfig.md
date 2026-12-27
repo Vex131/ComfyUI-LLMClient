@@ -101,6 +101,14 @@ selection. Native use requires a trusted `operator_isolated` resource profile
 with bounded `max_context`. The external verification route additionally
 requires `external_enabled: true` on a named profile. Offline fixtures do not
 qualify a provider/model's live classification quality.
+Hybrid and hybrid-rerank searches work with `verification=disabled`, without a
+generation verifier. An unverified source passage is not verified evidence.
+Verification instructions can specify term/entity information needs or strict
+claims; a shared name alone does not establish an event. One completed
+schema-invalid response may be retried under the same deadline; uncertain
+execution and grounding failures are not retried. Operator profiles, not extra
+node controls, select supported native JSON enforcement. See the
+[API contract](../../docs/retrieval-api.md#structured-output-diagnostics-and-recovery).
 Stage-specific candidate controls are appended after the existing inputs to keep
 saved widget positions stable; they can only narrow the shared `candidate_count`.
 Video frame coverage may exceed 16 frames; indexing uses bounded inference

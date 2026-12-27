@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "purpose": "Frozen synthetic provider qualification, not model-quality evidence from mocks.",
+  "config": {"evidence_policy": "strict", "accepted_classes": ["supporting", "contradictory"]},
+  "cases": [
+    {"id": "object", "split": "primary", "query": "compass", "candidates": [
+      {"index": 17, "text": "A brass compass rested on the desk.", "expected": ["supporting"]}
+    ]},
+    {"id": "entity", "split": "primary", "query": "Nila", "candidates": [
+      {"index": 4, "text": "Nila maintains the town clock.", "expected": ["supporting"]}
+    ]},
+    {"id": "location", "split": "primary", "query": "Alder Bay", "candidates": [
+      {"index": 9, "text": "Alder Bay lies north of the ferry terminal.", "expected": ["supporting"]}
+    ]},
+    {"id": "description", "split": "primary", "query": "a person with a silver braid", "candidates": [
+      {"index": 8, "text": "The visitor wore her silver hair in a long braid.", "expected": ["supporting"]}
+    ]},
+    {"id": "paraphrase", "split": "primary", "query": "Who restored the timepiece?", "candidates": [
+      {"index": 21, "text": "Oren repaired the broken clock.", "expected": ["supporting"]}
+    ]},
+    {"id": "association", "split": "primary", "query": "Nila carrying a lantern", "candidates": [
+      {"index": 6, "text": "Nila crossed the courtyard with a lantern in her hand.", "expected": ["supporting"]},
+      {"index": 2, "text": "Nila watched as Oren carried the lantern away.", "expected": ["contradictory", "topically_related", "contextual", "ambiguous"]}
+    ]},
+    {"id": "pronoun", "split": "primary", "query": "Nila opened the gate", "candidates": [
+      {"index": 31, "text": "Nila reached the locked gate. She turned the key and pushed it open.", "expected": ["supporting"]}
+    ]},
+    {"id": "unsupported-event", "split": "primary", "query": "Oren stole the compass", "candidates": [
+      {"index": 3, "text": "Oren catalogued the compass before leaving the museum.", "expected": ["topically_related", "contextual", "ambiguous"]}
+    ]},
+    {"id": "contradiction", "split": "primary", "query": "The ferry departed on Tuesday", "candidates": [
+      {"index": 5, "text": "The ferry did not depart on Tuesday; it remained in port all day.", "expected": ["contradictory"]}
+    ]},
+    {"id": "hypothetical", "split": "primary", "query": "Nila crossed the river", "candidates": [
+      {"index": 12, "text": "If Nila crossed the river tomorrow, she could visit the mill.", "expected": ["topically_related", "contextual", "ambiguous"]}
+    ]},
+    {"id": "actual", "split": "primary", "query": "Nila crossed the river", "candidates": [
+      {"index": 7, "text": "Yesterday Nila crossed the river and arrived at the mill.", "expected": ["supporting"]}
+    ]},
+    {"id": "implicit", "split": "primary", "query": "Was the workshop empty?", "candidates": [
+      {"index": 13, "text": "Every worker had left the workshop; nobody remained inside.", "expected": ["supporting"]},
+      {"index": 29, "text": "The bakery opens at dawn.", "expected": ["unrelated"]}
+    ]},
+    {"id": "heldout-object", "split": "heldout", "query": "telescope", "candidates": [
+      {"index": 71, "text": "A telescope stood on the observatory balcony.", "expected": ["supporting"]}
+    ]},
+    {"id": "heldout-scope", "split": "heldout", "query": "Ivo repaired the roof", "candidates": [
+      {"index": 24, "text": "Ivo repaired the fence while Lena inspected the roof.", "expected": ["topically_related", "contextual", "ambiguous"]}
+    ]},
+    {"id": "heldout-pronoun", "split": "heldout", "query": "Lena carried the parcel", "candidates": [
+      {"index": 42, "text": "Lena collected the parcel. She carried it upstairs.", "expected": ["supporting"]}
+    ]},
+    {"id": "heldout-denial", "split": "heldout", "query": "Ivo entered the tower", "candidates": [
+      {"index": 66, "text": "Ivo never entered the tower.", "expected": ["contradictory"]}
+    ]}
+  ],
+  "equivalence_repeats": [
+    {"case": "object", "indices_in_original_order": [203]},
+    {"case": "association", "indices_in_original_order": [109, 51], "reverse_order": true}
+  ],
+  "instructions": [
+    "Run primary cases once, then equivalence repeats, then heldout cases once without tuning.",
+    "Send only index and text from candidates, never expected labels, split or case names.",
+    "Use the same approved profile and optional caller instruction throughout; record both.",
+    "Check exact source-substring quotations, complete unique mapping, positive preservation and non-support for unsupported cases.",
+    "Record first and final validity, attempt diagnostics, recovery count, latency and cleanup. Malformed is failure, never a correct negative.",
+    "Separate ordinary hybrid and hybrid-rerank qualification must prove zero verifier generations; this file covers verification only."
+  ]
+}

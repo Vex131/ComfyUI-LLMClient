@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Opt-in evaluation of frozen generic evidence labels; never tunes a threshold."""
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -9,10 +10,12 @@ from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
+import aiohttp
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "evidence_verification.json"
 HELDOUT_FIXTURE = ROOT / "tests" / "fixtures" / "evidence_verification_heldout.json"
+RELIABILITY_FIXTURE = ROOT / "tests/fixtures/verification_reliability.json"
 LABELS = frozenset({"supporting", "contradictory", "contextual", "topically_related",
                     "unrelated", "ambiguous"})
 ACCEPTED = frozenset({"supporting", "contradictory"})
@@ -31,16 +34,17 @@ def validate_response(result, items, policy):
     selected = result.get("selected_indices")
     if not isinstance(candidates, list) or len(candidates) != len(items) or not isinstance(selected, list):
         return "invalid_response", None
+    originals = {item.get("index", i): item for i, item in enumerate(items)}
     mapped = {}
     for candidate in candidates:
         if not isinstance(candidate, dict):
             return "invalid_response", None
         index = candidate.get("index")
         label, quotes = candidate.get("classification"), candidate.get("quotes")
-        if (type(index) is not int or not 0 <= index < len(items) or index in mapped
+        if (type(index) is not int or index not in originals or index in mapped
                 or not isinstance(label, str) or label not in LABELS
                 or not isinstance(quotes, list) or len(quotes) > 4
-                or any(not isinstance(q, str) or not q or len(q) > 1024 or q not in items[index]["text"]
+                or any(not isinstance(q, str) or not q or len(q) > 1024 or q not in originals[index]["text"]
                        for q in quotes)):
             return "invalid_response", None
         if policy == "strict" and ((label in ACCEPTED and not quotes)
@@ -61,14 +65,134 @@ def read_response(stream):
     return json.loads(payload), len(payload)
 
 
+def trials(fixture):
+    primary = [case for case in fixture["cases"] if case["split"] == "primary"]
+    heldout = [case for case in fixture["cases"] if case["split"] == "heldout"]
+    repeated = []
+    for repeat in fixture["equivalence_repeats"]:
+        original = next(case for case in primary if case["id"] == repeat["case"])
+        rows = [dict(row, index=index) for row, index in zip(
+            original["candidates"], repeat["indices_in_original_order"], strict=True)]
+        repeated.append({**original, "id": original["id"] + "-equivalent",
+                         "candidates": list(reversed(rows)) if repeat.get("reverse_order") else rows})
+    return primary + repeated + heldout
+
+
+def assess(case, result):
+    """Separate model quality from independently validated mapping and grounding."""
+    status, mapped = validate_response(result, case["candidates"], "strict")
+    valid = status == "ok"
+    correct = valid and all(mapped[row["index"]]["classification"] in row["expected"]
+                            for row in case["candidates"])
+    return {"valid": valid, "mapping": valid, "grounded": valid,
+            "expected_classification": bool(correct)}
+
+
+async def _reliability_request(provider, body, headers, timeout):
+    # Unlike a socket-idle timeout, this includes the entire response read.
+    async with asyncio.timeout(timeout):
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(
+                total=timeout, ceil_threshold=float("inf"))) as session:
+            async with session.post(provider.rstrip("/") + "/llmclient/v1/verify",
+                                    json=body, headers=headers, allow_redirects=False) as response:
+                raw = bytearray()
+                async for chunk in response.content.iter_chunked(16384):
+                    raw.extend(chunk)
+                    if len(raw) > RESPONSE_BYTES:
+                        raise ValueError("Oversized response.")
+                return response.status, json.loads(raw)
+
+
+async def run_reliability(args):
+    data = RELIABILITY_FIXTURE.read_bytes()
+    fixture = json.loads(data)
+    cases = trials(fixture)
+    if len(cases) > args.max_requests:
+        raise ValueError("Frozen qualification exceeds the request cap.")
+    started = time.monotonic()
+    deadline = started + args.max_seconds
+    output = {"status": "PARTIAL", "scope": "Standalone verifier only; not full retrieval acceptance.",
+              "fixture_sha256": hashlib.sha256(data).hexdigest(),
+              "caps": {"requests": args.max_requests, "generations": args.max_generations,
+                       "seconds": args.max_seconds, "conservative_token_units": 294912},
+              "cases": [], "requests": 0, "generations": 0}
+    token = os.environ.get("COMFYUI_LLMCLIENT_QUALIFICATION_TOKEN")
+    if token and (len(token) > 512 or any(c.isspace() for c in token)):
+        raise ValueError("Invalid private qualification credential.")
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+
+    try:
+        for case in cases:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or output["generations"] + 2 > args.max_generations:
+                output["stop_reason"] = "authorization_cap"
+                break
+            config = {**fixture["config"], "profile": args.profile}
+            if args.instruction:
+                config["instruction"] = args.instruction
+            body = {"query": case["query"], "candidates": [
+                {"index": row["index"], "text": row["text"]} for row in case["candidates"]],
+                "config": config}
+            begin = time.monotonic()
+            output["requests"] += 1
+            try:
+                status, result = await _reliability_request(
+                    args.provider, body, headers, min(remaining, 125))
+                if not isinstance(result, dict):
+                    raise ValueError("Invalid response shape.")
+            except Exception:
+                output["stop_reason"] = "transport_or_response_uncertain"
+                output["uncertain_request"] = case["id"]
+                break
+            attempts = result.get("attempts")
+            if type(attempts) is not int or not 0 <= attempts <= 2:
+                output["stop_reason"] = "corrected_backend_not_loaded_or_contract_invalid"
+                break
+            output["generations"] += attempts
+            measurement = assess(case, result) if 200 <= status < 300 else {
+                "valid": False, "mapping": False, "grounded": False, "expected_classification": False}
+            entry = {"case": case["id"], "split": case["split"], "http_status": status,
+                     "seconds": time.monotonic() - begin, **measurement}
+            entry["result"] = {key: result.get(key) for key in (
+                "status", "error_code", "validation_category", "attempts", "attempt_diagnostics",
+                "resource_state", "remote_state", "profile_identity", "selected_indices", "candidates")}
+            output["cases"].append(entry)
+            if (result.get("remote_state") not in ("completed", "not_started")
+                    or result.get("resource_state") != "available"):
+                output["stop_reason"] = "resource_uncertain"
+                break
+        entries = output["cases"]
+        output["summary"] = {
+            "completed_requests": len(entries), "planned_requests": len(cases),
+            "first_attempt_malformed": sum(bool(e["result"]["attempt_diagnostics"]) and
+                e["result"]["attempt_diagnostics"][0]["status"] == "malformed" for e in entries),
+            "recovered": sum(e["result"]["attempts"] == 2 and e["valid"] for e in entries),
+            "final_valid": sum(e["valid"] for e in entries),
+            "quality_expected": sum(e["expected_classification"] for e in entries)}
+    finally:
+        output["elapsed_seconds"] = time.monotonic() - started
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"status": output["status"], "summary": output.get("summary"),
+                      "stop_reason": output.get("stop_reason")}))
+    return 0 if output.get("summary", {}).get("quality_expected") == len(cases) else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provider", required=True)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--authorize-live", action="store_true")
-    parser.add_argument("--fixture", choices=("development", "heldout"), default="development")
+    parser.add_argument("--fixture", choices=("development", "heldout", "reliability"), default="development")
     parser.add_argument("--evidence-policy", choices=("classification", "strict"), default="classification")
+    parser.add_argument("--resources-confirmed", action="store_true")
+    parser.add_argument("--instruction", default="")
+    parser.add_argument("--max-requests", type=int, default=18)
+    parser.add_argument("--max-generations", type=int, default=36)
+    parser.add_argument("--max-seconds", type=float, default=900)
     args = parser.parse_args(argv)
     if not args.authorize_live:
         parser.error("Real verification requires explicit --authorize-live and isolated operator-approved resources.")
@@ -78,6 +202,13 @@ def main(argv=None):
         parser.error("Use a provider origin without credentials, query or fragment.")
     if args.output.exists():
         parser.error("Output already exists; preserve previous measurements.")
+    if args.fixture == "reliability":
+        if not args.resources_confirmed:
+            parser.error("Confirm reconciled quarantine, idle queues and non-competing GPU routes.")
+        if not (1 <= args.max_requests <= 20 and 1 <= args.max_generations <= 36
+                and 0 < args.max_seconds <= 900):
+            parser.error("Caps exceed this bounded qualification scope.")
+        return asyncio.run(run_reliability(args))
     data = (HELDOUT_FIXTURE if args.fixture == "heldout" else FIXTURE).read_bytes()
     fixture = json.loads(data)
     token = os.environ.get("COMFYUI_LLMCLIENT_QUALIFICATION_TOKEN")

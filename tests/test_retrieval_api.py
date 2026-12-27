@@ -616,11 +616,22 @@ class EmbeddingsHTTPTests(AioHTTPTestCase):
                     self.assertEqual(verified["data"][0]["evidence_role"], "primary")
                     self.assertEqual(verified["data"][0]["verification"]["classification"], "supporting")
                     self.assertEqual(verified["verification"]["coverage"]["covered_candidates"], 1)
-                response = await self.client.post(url + "/search", json={
-                    "query": "hello", "mode": "hybrid_rerank", "model": "org/model",
-                    "rerank_model": "org/rank", "filters": {"source": "test", "page": 1},
-                    "exact_phrase": True, "lexical_candidates": 10, "semantic_candidates": 10,
-                    "neighbors": 1, "context_bytes": 100, "context_tokens": 100, "passage_limit": 5})
+                with mock.patch.object(self.api, "_verify_evidence", side_effect=AssertionError(
+                        "ordinary search cannot invoke a verifier")) as no_verify:
+                    for mode in ("hybrid", "hybrid_rerank"):
+                        body = {"query": "hello", "mode": mode, "model": "org/model",
+                                "filters": {"source": "test", "page": 1},
+                                "exact_phrase": True, "lexical_candidates": 10, "semantic_candidates": 10,
+                                "neighbors": 1, "context_bytes": 100, "context_tokens": 100, "passage_limit": 5}
+                        if mode == "hybrid_rerank":
+                            body["rerank_model"] = "org/rank"
+                        response = await self.client.post(url + "/search", json=body)
+                        self.assertEqual(response.status, 200, await response.text())
+                        unverified = await response.json()
+                        self.assertTrue(unverified["data"])
+                        self.assertNotIn("verification", unverified)
+                        self.assertNotIn("verification", unverified["data"][0])
+                    no_verify.assert_not_called()
                 self.assertEqual(response.status, 200)
                 ranked = await response.json()
                 self.assertEqual(ranked["data"][0]["rerank_score"], 0.9)

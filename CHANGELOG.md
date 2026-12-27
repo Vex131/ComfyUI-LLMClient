@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Clarified optional retrieval/reranking versus separately requested evidence
+  verification, without changing saved retrieval modes or node controls.
+- Corrected generic verification instructions for information needs versus
+  propositions; added sanitized validation diagnostics and one bounded recovery
+  for completed schema-invalid output. Recovery preserves deadlines, admission,
+  cancellation and strict grounding. Verification profiles can use the existing
+  native/local JSON enforcement policy. Live provider quality remains PARTIAL
+  until a fresh authorized qualification.
+
 - Shared embedding and reranking services, explicit local model profiles and a
   disabled-by-default `/llmclient/v1` retrieval provider with optional bearer
   authentication or explicitly configured trusted anonymous/proxy access.

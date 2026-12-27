@@ -140,6 +140,8 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_malformed_releases_resource(self):
         response = '{"candidates":[{"index":0,"classification":"supporting","quotes":["x"]}]}'
-        with patch.object(v, "_generate", AsyncMock(side_effect=["invalid", response])):
+        with patch.object(v, "_generate", AsyncMock(side_effect=["invalid", "invalid", response])) as generate:
             self.assertEqual((await v.verify("q", ["x"], CONFIG))["status"], "malformed")
+            self.assertEqual(generate.await_count, 2)
             self.assertEqual((await v.verify("q", ["x"], CONFIG))["status"], "ok")
+            self.assertEqual(generate.await_count, 3)

@@ -28,6 +28,7 @@ Model inference runs on your configured provider.
   attachment remains opt-in and **PARTIAL**, with live model/provider
   qualification pending. Qwen3 rerankers support operator-selected precision
   and optional instructions; live model qualification remains separate.
+  Hybrid retrieval and optional reranking need no generative verifier.
   Optional text evidence verification uses an explicitly selected verifier; it
   can require meaningful exact quotes in strict mode, but is not a guarantee of
   factual truth. Shared retrieval defaults and limits can be configured by the

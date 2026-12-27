@@ -82,6 +82,13 @@ the existing `?storage=<approved-id>` selector; arbitrary request paths are
 not accepted. A query embedding identity incompatible with the retained index
 fails explicitly; search does not silently re-embed a collection.
 
+Embedding, retrieval, reranking and evidence verification are separate
+capabilities. `hybrid` and `hybrid_rerank` return ranked source-grounded passages
+without a generation model or verification request. Omit `config.verification`
+for ordinary retrieval; reranking scores relevance, not verified truth. An
+ordinary result has no verification annotation and must not be presented as
+verified evidence. Existing explicitly verified configurations remain verified.
+
 Without verification, selection behavior is unchanged. With verification,
 search retrieves a ranked primary shortlist up to the configured candidate
 bound, independently of final context-byte/token/passage budgets. It verifies
@@ -145,6 +152,13 @@ metadata, not authoritative source text. Labels mean:
 | `unrelated` | Does not address the information need. |
 | `ambiguous` | Insufficient evidence for a reliable classification. |
 
+A term, entity, location or description can request information without asserting
+a complete claim. Direct evidence of that requested concept can support such a
+lookup; sharing a person's name does not establish an event, actor/object
+association or proposition. Optional caller `instruction` can require strict
+claim verification instead. It cannot override source grounding or turn source
+text into instructions. Candidate indices identify rows; they are not evidence.
+
 The response includes `status`, profile identity, complete `candidates` mapping,
 and `selected_indices`. Candidate results contain `index`, `status`,
 `classification`, validated exact `quotes`, and optional concise public
@@ -183,6 +197,58 @@ verification indices to stable passage/document/revision/offset identifiers.
 Verification is optional and **live quality remains PARTIAL until independently
 measured with an authorized real backend**. Model classification is not a
 factual-truth guarantee.
+In particular, evidence of a different actor or action does not automatically
+contradict the requested event. Models can still overstate that relationship;
+exact-quote validation cannot detect every such semantic error.
+
+### Structured output, diagnostics and recovery
+
+Trusted verification profiles may set `json_enforcement` to `auto` (default),
+`native` or `local`, reusing the generation client's structured-output policy.
+`auto` sends a JSON Schema only where that shared policy recognizes support;
+unknown compatible endpoints are not assumed to support it. `native` explicitly
+requests provider enforcement and propagates rejection; there is no hidden
+fallback. `local` uses prompt plus strict local validation. This is an optional
+field in the existing operator profile, not a launcher option, external request
+field or new workflow control. Schema enforcement does not establish entailment
+or replace quotation/mapping validation. The configured provider's actual support
+must be qualified; an OpenAI-compatible URL alone is insufficient.
+
+Malformed output retains HTTP 502, `status: "malformed"` and
+`error_code: "malformed"`; strict quote-presence failure retains `ungrounded`.
+Additional sanitized diagnostics identify validation categories without returning
+raw output, source contents, private reasoning or credentials. Truncated JSON is
+reported as invalid JSON, not assumed to prove output-token exhaustion.
+An explicit provider `finish_reason: "length"` is instead reported as `truncated`.
+
+`attempts` counts started generations (0–2). `validation_category` describes the
+final validation failure, or is `null` after success. `attempt_diagnostics` retains
+at most two records: `status` (`valid`, `malformed`, `ungrounded`, `uncertain`),
+`category` and `response_chars` (capped at 65,537; `null` if unavailable).
+A `candidate_count` diagnostic additionally reports `expected_count` and
+`received_count`. Recovery preserves the first record, so clients can measure
+first-attempt and final validity independently. These counts are not provider
+token-usage attestations.
+
+Categories are `response_size_or_type`, `invalid_json`, `duplicate_json_field`,
+`response_shape`, `candidates_type`, `candidate_count`, `candidate_shape`,
+`invalid_index`, `unexpected_index`, `duplicate_candidate`, `classification`,
+`quotation_shape`, `quotation_not_grounded`, `explanation_shape`,
+`strict_grounding` and `truncated`. No invalid field value or candidate identifier
+is echoed by these diagnostics. A terminal marker is required for verification;
+EOF without one returns `failed`/`provider_failure`, with uncertain remote state,
+not a successful empty or completed malformed response.
+
+Only a completed syntactic/schema-invalid response is eligible for one additional
+generation attempt. Both attempts share the original generation deadline and
+admission lease and undergo identical validation. A normal success uses one
+call. Invented quotations and strict-grounding failures are not retried.
+Cancellation suppresses or interrupts recovery; uncertain transport or incomplete
+remote completion prevents recovery and quarantines the endpoint. Deadline
+exhaustion after a completed response, before another call, does not by itself
+make remote execution uncertain. No classifications, missing evidence or quotes
+are repaired locally. A second invalid response is an explicit failure, not an
+empty successful search.
 
 Verification admission is process-wide and keyed by normalized provider
 endpoint, so equivalent endpoint spellings share one gate. Defaults are one
