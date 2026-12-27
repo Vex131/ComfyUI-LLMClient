@@ -2,8 +2,24 @@
 
 ## Unreleased
 
+- Added the current compact `LLMRagConfigV3`, displayed as **LLM RAG Config**,
+  coordinating optional document, shared visual, and audio RAG modality nodes.
+  At least one modality is required; retrieval/persistence options are
+  conditional and shared budgets are advanced controls. The original
+  `LLMRagConfig`, V2, separate image/video RAG nodes and `LLMMediaSources` are
+  deprecated but retain their compatibility contracts, including legacy native
+  verification. Saved editor
+  and API graphs are not automatically rewritten. Audio generation transport
+  remains unsupported by current adapters.
+- Added opt-in video soundtrack preparation (`include_audio`, default off) for
+  supported source components/files. Sources without available audio remain
+  visual-only; image-only components cannot restore missing audio. Live modality
+  model/provider qualification remains pending.
 - Clarified optional retrieval/reranking versus separately requested evidence
   verification, without changing saved retrieval modes or node controls.
+- Unified mixed-file-folder discovery and attachment routing: documents and
+  images can be direct without RAG, while unconfigured folder video/audio are
+  metadata-only inventory. Explicit retrieval failures do not fall back.
 - Corrected generic verification instructions for information needs versus
   propositions; added sanitized validation diagnostics and one bounded recovery
   for completed schema-invalid output. Recovery preserves deadlines, admission,

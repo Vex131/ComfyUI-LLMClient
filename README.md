@@ -14,7 +14,9 @@ Model inference runs on your configured provider.
 - **Generate text:** use Generate directly, or connect Agent Config for
   tool calling and local document retrieval (RAG).
 - **Work with media:** submit ordered image batches and supported documents;
-  inspect video through bounded sampled frames.
+  inspect video through bounded sampled frames. Mixed folders can be sent
+  directly or routed by modality into retrieval. Native audio preparation is
+  available for retrieval; generation adapters do not transport audio.
 - **Structure results:** validate JSON output against an optional schema and use
   bounded repair requests for invalid results.
 - **Build multi-step workflows:** connect sessions, extract typed values, and
@@ -29,10 +31,11 @@ Model inference runs on your configured provider.
   qualification pending. Qwen3 rerankers support operator-selected precision
   and optional instructions; live model qualification remains separate.
   Hybrid retrieval and optional reranking need no generative verifier.
-  Optional text evidence verification uses an explicitly selected verifier; it
-  can require meaningful exact quotes in strict mode, but is not a guarantee of
-  factual truth. Shared retrieval defaults and limits can be configured by the
-  operator without requiring a launcher environment variable.
+  The deprecated monolithic RAG node retains optional native text evidence
+  verification; V2 does not expose a generative verifier. The separate
+  verification API remains independently configured. Neither provides a
+  guarantee of factual truth. Shared retrieval defaults and limits can be
+  configured by the operator without requiring a launcher environment variable.
 - **Serve retrieval inference:** an opt-in embedding, reranking,
   collection and partial media API runs independently of generation workflows.
   Choose optional tokens or explicit trusted anonymous/proxy access; no duplicate
@@ -131,7 +134,7 @@ for tested combinations and capability limits.
 
 ## Public nodes
 
-The extension provides sixteen user-facing nodes:
+The extension provides twenty-one user-facing nodes:
 
 | Node | What it does |
 | --- | --- |
@@ -141,9 +144,13 @@ The extension provides sixteen user-facing nodes:
 | **LLM Image Config** | Control explicit image input packaging: pixel-area limits, batch labels, and PNG metadata; connect through Model Config. |
 | **LLM Context Management** | Plan context capacity and optionally compact eligible older history. |
 | **LLM Agent Config** | Choose tool registration/protocol and enable authorized tools; connect optional retrieval settings. |
-| **Load Files** | Select supported server-local files or uploaded documents for Generate. |
-| **LLM RAG Config** | Configure local embedding-based retrieval for an Agent workflow. |
-| **LLM Media Sources** | Provide typed server-local image, video, or PCM WAV sources for partial multimodal retrieval. |
+| **Load Files** | Select server-local files/directories or upload mixed folders for Generate. |
+| **LLM RAG Config** | Configure retrieval through the current V3 coordinator; connect one or more typed modality configs. |
+| **LLM Document RAG Config** | Set document embedding, device, chunking, and optional execution-profile settings. |
+| **LLM Visual RAG Config** | Select an installed image/text profile for images and opt-in sampled video frames. |
+| **LLM Audio RAG Config** | Select the installed audio/text retrieval profile. |
+| **LLM Audio Config** | Bound native audio preparation and choose channel handling; it does not add generation audio transport. |
+| **LLM Media Sources** | **Deprecated** compatibility node retained for existing graphs; not for new workflows. |
 | **LLM Pattern Extract** | Extract declared JSON paths or regex values into STRING outputs. |
 | **LLM Typed Pattern Extract** | Extract declared values into fixed STRING, INT, FLOAT, and BOOLEAN outputs. |
 | **LLM Unload** | Request supported provider resource release/offload operations. |
@@ -159,13 +166,16 @@ and limitations.
 
 - **Agent tools:** connect Agent Config to enable a tool loop with explicitly
   configured permissions. See [Agent tools](docs/agent-tools.md).
-- **Files and retrieval:** send complete readable files, or connect RAG Config
-   through Agent Config for local embedding-based retrieval. Retrieved passages
-   are sent to the generation provider. See [Files and RAG](docs/files-and-rag.md).
-- **Media retrieval:** connect LLM Media Sources to RAG Config for the current
-   partial media indexing/search path. Agent `search_documents` can opt into
-   visual evidence attachment where supported; OCR, automatic captions, and
-   temporal video understanding are not implemented.
+- **Files and retrieval:** connect typed modality configs to the current
+   `LLMRagConfigV3` (displayed as LLM RAG Config), then through Agent Config.
+   Without document/image RAG, those files remain direct; folder video/audio
+   are inventory-only. Retrieval failures do not fall back to direct mode.
+   Retrieved passages are sent to the generation provider. See [Files and RAG](docs/files-and-rag.md).
+- **Media retrieval:** connect the desired Document/Image/Video/Audio RAG Config
+   nodes to V2. New workflows do not use LLM Media Sources. Image retrieval and
+   direct image handling use the configured native image encoder; video retrieval
+   uses sampled frames, not temporal understanding. Audio needs Audio RAG because
+   generation audio transport is unsupported.
   See [multimodal retrieval](docs/multimodal-retrieval.md).
 - **JSON output:** parse JSON, validate against an optional schema, and configure
   repair attempts. See [Structured output](docs/structured-output.md).
