@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "evidence_verification.json"
 HELDOUT_FIXTURE = ROOT / "tests" / "fixtures" / "evidence_verification_heldout.json"
 RELIABILITY_FIXTURE = ROOT / "tests/fixtures/verification_reliability.json"
+SCALE_FIXTURE = ROOT / "tests/fixtures/verification_scale.json"
 LABELS = frozenset({"supporting", "contradictory", "contextual", "topically_related",
                     "unrelated", "ambiguous"})
 ACCEPTED = frozenset({"supporting", "contradictory"})
@@ -82,10 +83,86 @@ def assess(case, result):
     """Separate model quality from independently validated mapping and grounding."""
     status, mapped = validate_response(result, case["candidates"], "strict")
     valid = status == "ok"
+    items = case["candidates"]
+    candidates = result.get("candidates") if isinstance(result, dict) and result.get("status") == "ok" else None
+    indices = [row["index"] for row in items]
+    candidate_indices = [row.get("index") for row in candidates if isinstance(row, dict)] if isinstance(candidates, list) else []
+    mapping = (isinstance(candidates, list) and len(candidates) == len(items)
+               and len(candidate_indices) == len(items)
+               and all(type(i) is int for i in candidate_indices)
+               and len(set(candidate_indices)) == len(indices)
+               and set(candidate_indices) == set(indices))
+    grounded = None
+    if mapping:
+        originals = {row["index"]: row["text"] for row in items}
+        grounded = all(
+            isinstance(row.get("quotes"), list) and len(row["quotes"]) <= 4
+            and all(isinstance(q, str) and bool(q) and len(q) <= 1024
+                    and q in originals[row["index"]] and any(c.isalnum() for c in q)
+                    for q in row["quotes"])
+            and (not isinstance(row.get("classification"), str)
+                 or row["classification"] not in ACCEPTED or bool(row["quotes"]))
+            for row in candidates)
     correct = valid and all(mapped[row["index"]]["classification"] in row["expected"]
                             for row in case["candidates"])
-    return {"valid": valid, "mapping": valid, "grounded": valid,
-            "expected_classification": bool(correct)}
+    # Legacy fixtures intentionally have no binary gold labels. A permissible
+    # classification is not a substitute for a selection ground truth.
+    selection_labeled = all(type(row.get("expected_selected")) is bool for row in case["candidates"])
+    false_accept = false_reject = selection_correct = None
+    if valid and selection_labeled:
+        actual = set(result["selected_indices"])
+        false_accept = sum(row["index"] in actual and not row["expected_selected"]
+                           for row in case["candidates"])
+        false_reject = sum(row["index"] not in actual and row["expected_selected"]
+                           for row in case["candidates"])
+        selection_correct = false_accept == false_reject == 0
+    return {"valid": valid, "mapping": mapping, "grounded": grounded,
+            "expected_classification": bool(correct), "expected_selection": selection_correct,
+            "classification_correct_count": sum(mapped[row["index"]]["classification"] in row["expected"]
+                                                for row in items) if valid else None,
+            "selection_correct_count": len(items) - false_accept - false_reject if valid and selection_labeled else None,
+            "candidate_count": len(items),
+            "false_accept_count": false_accept, "false_reject_count": false_reject}
+
+
+def scale_cases(fixture):
+    """Expand independently labeled synthetic rows into bounded batch cases."""
+    cases = []
+    rows = fixture["candidates"]
+    for size in fixture["sizes"]:
+        if type(size) is not int or size not in (6, 16, 32):
+            raise ValueError("Invalid scale size.")
+        candidates = [dict(rows[i % len(rows)], index=100 + i * 7) for i in range(size)]
+        if any(type(row.get("expected_selected")) is not bool for row in candidates):
+            raise ValueError("Scale candidates require explicit selection labels.")
+        cases.append({"id": "scale-" + str(size), "split": "scale",
+                      "query": fixture["query"], "candidates": candidates})
+    return cases
+
+
+def scale_preflight(case, config):
+    """Check a locally resolved profile; never assert a remote profile matches it.
+
+    Output reservation is a conservative one-byte-per-token bound for a
+    representative complete response, not a guarantee of model output length.
+    """
+    from services.retrieval import verification
+
+    items = [{"index": row["index"], "text": row["text"]} for row in case["candidates"]]
+    _, sampling, _, _, _, _ = verification._resolve(config)
+    representative = {"candidates": [
+        {"index": row["index"], "classification": "topically_related",
+         "quotes": [row["text"]], "explanation": "Evidence classification."}
+        for row in items]}
+    output_bound = len(json.dumps(representative, ensure_ascii=False).encode("utf-8"))
+    if sampling["max_output_tokens"] < output_bound:
+        return {"fits": False, "reason": "output_budget", "output_bound": output_bound}
+    try:
+        prefix, coverage = verification.prepare_candidates(case["query"], items, config)
+    except verification.VerificationBudgetError:
+        return {"fits": False, "reason": "context_or_candidate_budget", "output_bound": output_bound}
+    return {"fits": len(prefix) == len(items), "reason": coverage["limiting_reason"],
+            "output_bound": output_bound}
 
 
 async def _reliability_request(provider, body, headers, timeout):
@@ -152,7 +229,10 @@ async def run_reliability(args):
                 break
             output["generations"] += attempts
             measurement = assess(case, result) if 200 <= status < 300 else {
-                "valid": False, "mapping": False, "grounded": False, "expected_classification": False}
+                "valid": False, "mapping": False, "grounded": None, "expected_classification": False,
+                "expected_selection": None, "classification_correct_count": None,
+                "selection_correct_count": None, "candidate_count": len(case["candidates"]),
+                "false_accept_count": None, "false_reject_count": None}
             entry = {"case": case["id"], "split": case["split"], "http_status": status,
                      "seconds": time.monotonic() - begin, **measurement}
             entry["result"] = {key: result.get(key) for key in (
@@ -170,14 +250,26 @@ async def run_reliability(args):
                 e["result"]["attempt_diagnostics"][0]["status"] == "malformed" for e in entries),
             "recovered": sum(e["result"]["attempts"] == 2 and e["valid"] for e in entries),
             "final_valid": sum(e["valid"] for e in entries),
-            "quality_expected": sum(e["expected_classification"] for e in entries)}
+            "quality_expected": sum(e["expected_classification"] for e in entries),
+            "selection_labeled_cases": sum(e["expected_selection"] is not None for e in entries),
+            "selection_correct_cases": sum(e["expected_selection"] is True for e in entries),
+            "classification_labeled_candidates": sum(e["candidate_count"] for e in entries if e["valid"]),
+            "classification_correct_candidates": sum(e["classification_correct_count"] or 0 for e in entries),
+            "selection_labeled_candidates": sum(e["candidate_count"] for e in entries if e["expected_selection"] is not None),
+            "selection_correct_candidates": sum(e["selection_correct_count"] or 0 for e in entries),
+            "false_accept_count": (sum(e["false_accept_count"] or 0 for e in entries)
+                                   if any(e["expected_selection"] is not None for e in entries) else None),
+            "false_reject_count": (sum(e["false_reject_count"] or 0 for e in entries)
+                                   if any(e["expected_selection"] is not None for e in entries) else None)}
     finally:
         output["elapsed_seconds"] = time.monotonic() - started
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"status": output["status"], "summary": output.get("summary"),
                       "stop_reason": output.get("stop_reason")}))
-    return 0 if output.get("summary", {}).get("quality_expected") == len(cases) else 1
+    summary = output.get("summary", {})
+    return 0 if (summary.get("quality_expected") == len(cases)
+                 and summary.get("selection_correct_cases") == summary.get("selection_labeled_cases")) else 1
 
 
 def main(argv=None):

@@ -1,0 +1,11 @@
+{
+  "purpose": "Synthetic batch-size and selection-accounting regression; not live model evidence.",
+  "query": "Nila carried the lantern",
+  "sizes": [6, 16, 32],
+  "candidates": [
+    {"text": "Nila carried the lantern through the gate.", "expected": ["supporting"], "expected_selected": true},
+    {"text": "Nila did not carry the lantern.", "expected": ["contradictory"], "expected_selected": true},
+    {"text": "Nila watched Oren carry the lantern.", "expected": ["contradictory", "topically_related", "contextual", "ambiguous"], "expected_selected": false},
+    {"text": "The bakery opens at dawn.", "expected": ["unrelated"], "expected_selected": false}
+  ]
+}
