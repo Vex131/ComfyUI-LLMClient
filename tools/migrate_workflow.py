@@ -427,6 +427,309 @@ def convert(data):
     return migrate_api_workflow(data)
 
 
+def convert_modular_rag(data):
+    """Explicit API-prompt conversion; ambiguous editor arrays remain untouched.
+
+    This operation only moves document settings. Existing coordinator settings,
+    source connections and node IDs stay intact. It never edits its input object.
+    """
+    from copy import deepcopy
+    result = deepcopy(data)
+    report = []
+    if isinstance(result, dict) and isinstance(result.get("nodes"), list):
+        return result, [
+            "  Editor graph retained unchanged: load/save with compatibility widgets, "
+            "export API format, then use --modular-rag on that disposable export."
+        ], False
+    prompt = result.get("prompt", result) if isinstance(result, dict) else None
+    if not isinstance(prompt, dict) or not all(
+            isinstance(node, dict) and "class_type" in node for node in prompt.values()):
+        raise ValueError("Expected an API prompt mapping.")
+    changed = False
+    next_id = max((int(key) for key in prompt if str(key).isdigit()), default=0) + 1
+    for identifier, node in list(prompt.items()):
+        if node.get("class_type") != "LLMRagConfig":
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict) or "document_rag" in inputs:
+            continue
+        if "media_sources" in inputs:
+            report.append("  node {}: legacy Media Sources retained; modular conversion skipped "
+                          "to preserve its enabled modalities and annotations.".format(identifier))
+            continue
+        model = inputs.get("embedding_model")
+        if model is None:
+            report.append("  node {}: no explicit embedding selector; retained unchanged.".format(identifier))
+            continue
+        document = {"embedding_model": deepcopy(model)}
+        for key in ("device", "embedding_config", "chunk_size", "chunk_overlap"):
+            if key in inputs:
+                document[key] = deepcopy(inputs[key])
+        new_id = str(next_id)
+        while new_id in prompt:
+            next_id += 1
+            new_id = str(next_id)
+        next_id += 1
+        prompt[new_id] = {"class_type": "LLMDocumentRagConfig", "inputs": document}
+        # Leave legacy values present so existing linked inputs are not removed.
+        # The connected document node overrides exactly these same settings.
+        inputs["document_rag"] = [new_id, 0]
+        report.append("  node {}: document configuration copied to node {}; "
+                      "legacy values and all source/shared controls retained.".format(identifier, new_id))
+        changed = True
+    return result, report, changed
+
+
+VISUAL_PRESETS = {
+    "openai/clip-vit-base-patch32": "CLIP ViT-B/32 | ~151M params | ~605 MB download",
+    "openai/clip-vit-large-patch14": "CLIP ViT-L/14 | ~428M params | ~1.7 GB download",
+    "google/siglip-base-patch16-224": "SigLIP Base | ~203M params | ~816 MB download",
+    "google/siglip-so400m-patch14-384": "SigLIP So400m | ~878M params | ~3.5 GB download",
+}
+DEFAULT_VISUAL_MODEL = "openai/clip-vit-base-patch32"
+VISUAL_SOURCES = (("image_rag", "LLMImageRagConfig"), ("video_rag", "LLMVideoRagConfig"))
+
+
+def _visual_selection(settings):
+    """Recognize historical raw model settings without assuming custom IDs are paths."""
+    models = [value.get("visual_model", DEFAULT_VISUAL_MODEL) for value in settings]
+    if len(models) == 2 and models[0] != models[1]:
+        return None, "image/video visual model conflict; align the model IDs before migration"
+    for key in ("device", "execution_profile", "visual_execution", "native_media_models"):
+        if len(settings) == 2 and settings[0].get(key) != settings[1].get(key):
+            return None, "image/video {} conflict; align settings before migration".format(key)
+    if any(set(value) - {"visual_model"} for value in settings):
+        return None, "unsupported visual device/profile settings; retain V2 or migrate manually"
+    model = models[0]
+    if not isinstance(model, str) or model not in VISUAL_PRESETS:
+        return None, ("custom or unknown visual profile cannot be mapped safely; retain V2 "
+                      "or configure an approved local model manually")
+    return VISUAL_PRESETS[model], None
+
+
+def _editor_visual_rag(result):
+    """Convert only fully validated classic link-array graphs, leaving legacy nodes."""
+    nodes = result.get("nodes")
+    links = result.get("links")
+    report = []
+    if (not isinstance(links, list) or
+            any(not isinstance(node, dict) or type(node.get("id")) is not int for node in nodes) or
+            any(not isinstance(link, list) or len(link) != 6 or
+                any(type(link[index]) is not int for index in range(5)) for link in links) or
+            any(type(result.get(key, 0)) is not int for key in ("last_node_id", "last_link_id"))):
+        return result, ["  Editor graph has an unsupported node/link shape; retained unchanged."], False
+    by_id = {node["id"]: node for node in nodes}
+    by_link = {link[0]: link for link in links}
+    if len(by_id) != len(nodes) or len(by_link) != len(links):
+        return result, ["  Editor graph has duplicate node/link IDs; retained unchanged."], False
+    changed = False
+    for node in list(nodes):
+        if node.get("type") != "LLMRagConfigV2":
+            continue
+        identifier = node["id"]
+        inputs = node.get("inputs")
+        position = node.get("pos", [0, 0])
+        if (not isinstance(inputs, list) or any(not isinstance(entry, dict) for entry in inputs) or
+                not isinstance(position, list) or len(position) != 2 or
+                any(type(value) not in (int, float) for value in position)):
+            report.append("  node {}: unsupported coordinator inputs; retained unchanged.".format(identifier))
+            continue
+        names = [entry.get("name") for entry in inputs]
+        if (any(not isinstance(name, str) for name in names) or len(set(names)) != len(names) or
+                "visual_rag" in names or names[:4] !=
+                ["document_rag", "image_rag", "video_rag", "audio_rag"]):
+            report.append("  node {}: unsupported coordinator socket layout; retained unchanged.".format(identifier))
+            continue
+        # Every incident link must agree with both saved endpoint records.
+        error = None
+        for slot, entry in enumerate(inputs):
+            link_id = entry.get("link")
+            matches = [link for link in links if link[3] == identifier and link[4] == slot]
+            if link_id is None:
+                if matches:
+                    error = "inconsistent input links"
+                    break
+            elif (len(matches) != 1 or matches[0][0] != link_id or
+                  by_link.get(link_id) is not matches[0]):
+                error = "inconsistent input links"
+                break
+        if any(link[3] == identifier and not 0 <= link[4] < len(inputs) for link in links):
+            error = "invalid target slot"
+        visual_links, settings = [], []
+        if not error:
+            for name, expected in VISUAL_SOURCES:
+                slot = names.index(name)
+                link_id = inputs[slot].get("link")
+                if link_id is None:
+                    continue
+                edge = by_link[link_id]
+                source = by_id.get(edge[1])
+                outputs = source.get("outputs") if isinstance(source, dict) else None
+                source_inputs = source.get("inputs") if isinstance(source, dict) else None
+                values = source.get("widgets_values") if isinstance(source, dict) else None
+                named = source.get("widgets_values_named") if isinstance(source, dict) else None
+                if (not source or source.get("type") != expected or edge[2] != 0 or
+                        edge[5] != ("LLM_IMAGE_RAG_CONFIG" if name == "image_rag" else "LLM_VIDEO_RAG_CONFIG") or
+                        not isinstance(outputs, list) or len(outputs) != 1 or
+                        not isinstance(outputs[0], dict) or
+                        outputs[0].get("type") != edge[5] or
+                        not isinstance(outputs[0].get("links"), list) or
+                        outputs[0]["links"].count(link_id) != 1 or
+                        not isinstance(source_inputs, list) or
+                        _input_names(source) != ["visual_model"] or
+                        source_inputs[0].get("link") is not None or
+                        not isinstance(values, list) or len(values) != 1 or
+                        (named is not None and (not isinstance(named, dict) or
+                         set(named) != {"visual_model"} or named["visual_model"] != values[0]))):
+                    error = "unsupported or connected visual widget layout"
+                    break
+                visual_links.append((name, edge, source))
+                settings.append({"visual_model": values[0]})
+        if error or not visual_links:
+            if error:
+                report.append("  node {}: {}; retained unchanged.".format(identifier, error))
+            continue
+        selection, error = _visual_selection(settings)
+        if error:
+            report.append("  node {}: {}; retained unchanged.".format(identifier, error))
+            continue
+        device = "GPU"
+        doc_link = inputs[0].get("link")
+        if doc_link is not None:
+            edge = by_link[doc_link]
+            document = by_id.get(edge[1])
+            named = document.get("widgets_values_named") if isinstance(document, dict) else None
+            doc_inputs = document.get("inputs") if isinstance(document, dict) else None
+            doc_device = next((entry for entry in doc_inputs or []
+                               if isinstance(entry, dict) and entry.get("name") == "device"), None)
+            if (not document or document.get("type") != "LLMDocumentRagConfig" or edge[2] != 0 or
+                    not isinstance(named, dict) or named.get("device") not in ("CPU", "GPU") or
+                    not doc_device or doc_device.get("link") is not None):
+                report.append("  node {}: document device cannot be determined; retained unchanged.".format(identifier))
+                continue
+            device = named["device"]
+        new_id = max(result.get("last_node_id", 0), max(by_id, default=0)) + 1
+        new_link_id = max(result.get("last_link_id", 0), max(by_link, default=0)) + 1
+        flags = {name for name, _, _ in visual_links}
+        values = [selection, device, "image_rag" in flags, "video_rag" in flags, ""]
+        visual_node = {
+            "id": new_id, "type": "LLMVisualRagConfig",
+            "pos": [position[0] - 400, position[1]],
+            "size": [340, 180], "flags": {}, "order": node.get("order", 0), "mode": 0,
+            "inputs": [_widget_entry(name, kind, name == "execution_profile") for name, kind in (
+                ("embedding_model", "COMFY_DYNAMICCOMBO_V3"), ("device", "COMBO"),
+                ("index_images", "BOOLEAN"), ("index_videos", "BOOLEAN"),
+                ("execution_profile", "STRING"))],
+            "outputs": [{"localized_name": "visual_rag", "name": "visual_rag",
+                         "type": "LLM_VISUAL_RAG_CONFIG", "links": [new_link_id]}],
+            "properties": {"Node name for S&R": "LLMVisualRagConfig"},
+            "widgets_values": values,
+            "widgets_values_named": dict(zip(
+                ("embedding_model", "device", "index_images", "index_videos", "execution_profile"), values)),
+        }
+        for _, edge, source in visual_links:
+            source["outputs"][0]["links"].remove(edge[0])
+            if not source["outputs"][0]["links"]:
+                source["outputs"][0]["links"] = None
+            links.remove(edge)
+            del by_link[edge[0]]
+        for edge in links:
+            if edge[3] == identifier and edge[4] >= 3:
+                edge[4] -= 1
+        visual_socket = _socket_entry("visual_rag", "LLM_VISUAL_RAG_CONFIG", True, new_link_id)
+        node["inputs"] = inputs[:1] + [visual_socket] + inputs[3:]
+        node["type"] = "LLMRagConfigV3"
+        if isinstance(node.get("properties"), dict):
+            node["properties"]["Node name for S&R"] = "LLMRagConfigV3"
+        edge = [new_link_id, new_id, 0, identifier, 1, "LLM_VISUAL_RAG_CONFIG"]
+        links.append(edge)
+        nodes.append(visual_node)
+        by_id[new_id] = visual_node
+        by_link[new_link_id] = edge
+        result["last_node_id"] = max(result.get("last_node_id", 0), new_id)
+        result["last_link_id"] = max(result.get("last_link_id", 0), new_link_id)
+        report.append("  node {}: visual settings copied to node {}; legacy nodes retained.".format(identifier, new_id))
+        changed = True
+    return result, report, changed
+
+
+def convert_visual_rag(data):
+    """Consolidate recognized V2 graphs without mutating the original."""
+    from copy import deepcopy
+    result = deepcopy(data)
+    report = []
+    if isinstance(result, dict) and isinstance(result.get("nodes"), list):
+        return _editor_visual_rag(result)
+    prompt = result.get("prompt", result) if isinstance(result, dict) else None
+    if not isinstance(prompt, dict) or not all(
+            isinstance(node, dict) and "class_type" in node for node in prompt.values()):
+        raise ValueError("Expected an API prompt mapping.")
+    changed = False
+    next_id = max((int(key) for key in prompt if str(key).isdigit()), default=0) + 1
+    for identifier, node in list(prompt.items()):
+        if node.get("class_type") != "LLMRagConfigV2":
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        if "visual_rag" in inputs:
+            report.append("  node {}: existing visual_rag input conflicts; retained unchanged.".format(identifier))
+            continue
+        sources = {}
+        source_settings = []
+        error = None
+        for name, expected in (("image_rag", "LLMImageRagConfig"),
+                               ("video_rag", "LLMVideoRagConfig")):
+            if name not in inputs:
+                continue
+            link = inputs[name]
+            source = prompt.get(link[0]) if isinstance(link, list) and len(link) == 2 and link[1] == 0 and isinstance(link[0], str) else None
+            if not isinstance(source, dict) or source.get("class_type") != expected:
+                error = "unrecognized visual connection"
+                break
+            settings = source.get("inputs")
+            if not isinstance(settings, dict):
+                error = "unrecognized visual settings; retain V2 or migrate manually"
+                break
+            sources[name] = True
+            source_settings.append(settings)
+        if not sources:
+            if error:
+                report.append("  node {}: {}; retained unchanged.".format(identifier, error))
+            continue
+        selection, selection_error = _visual_selection(source_settings)
+        if error or selection_error:
+            report.append("  node {}: {}; retained unchanged.".format(
+                identifier, error or selection_error))
+            continue
+        # V2 inherits its device from a connected document config, if present.
+        device = "GPU"
+        if "document_rag" in inputs:
+            link = inputs["document_rag"]
+            document = prompt.get(link[0]) if isinstance(link, list) and len(link) == 2 and link[1] == 0 and isinstance(link[0], str) else None
+            settings = document.get("inputs") if isinstance(document, dict) and document.get("class_type") == "LLMDocumentRagConfig" else None
+            if not isinstance(settings, dict) or settings.get("device", "GPU") not in ("GPU", "CPU"):
+                report.append("  node {}: document device cannot be determined; retained unchanged.".format(identifier))
+                continue
+            device = settings.get("device", "GPU")
+        new_id = str(next_id)
+        while new_id in prompt:
+            next_id += 1
+            new_id = str(next_id)
+        next_id += 1
+        prompt[new_id] = {"class_type": "LLMVisualRagConfig", "inputs": {
+            "embedding_model": selection,
+            "device": device, "index_images": "image_rag" in sources,
+            "index_videos": "video_rag" in sources, "execution_profile": ""}}
+        inputs.pop("image_rag", None)
+        inputs.pop("video_rag", None)
+        inputs["visual_rag"] = [new_id, 0]
+        node["class_type"] = "LLMRagConfigV3"
+        report.append("  node {}: visual settings copied to node {}; legacy nodes retained.".format(identifier, new_id))
+        changed = True
+    return result, report, changed
+
+
 def _target_path(path):
     return path.with_name(path.stem + ".migrated" + path.suffix)
 
@@ -438,9 +741,19 @@ def main(argv=None):
     parser.add_argument("--in-place", action="store_true",
                         help="overwrite each file after saving a .json.bak copy")
     parser.add_argument("--check", action="store_true", help="print the report without writing")
+    parser.add_argument("--modular-rag", action="store_true",
+                        help="explicitly split document configuration in an API prompt; editor graphs stay unchanged")
+    parser.add_argument("--visual-rag", action="store_true",
+                        help="explicitly consolidate recognized V2 visual configuration into a separate copy")
     args = parser.parse_args(argv)
     if args.in_place and args.check:
         parser.error("--in-place and --check cannot be combined.")
+    if args.in_place and args.modular_rag:
+        parser.error("--modular-rag writes a separate acceptance copy; --in-place is not permitted.")
+    if args.in_place and args.visual_rag:
+        parser.error("--visual-rag writes a separate acceptance copy; --in-place is not permitted.")
+    if args.modular_rag and args.visual_rag:
+        parser.error("Select only one explicit migration at a time.")
 
     failed = False
     for raw in args.workflows:
@@ -449,7 +762,8 @@ def main(argv=None):
         try:
             original = path.read_text(encoding="utf-8")
             data = json.loads(original)
-            new, report, changed = convert(data)
+            new, report, changed = (convert_visual_rag(data) if args.visual_rag else
+                                    convert_modular_rag(data) if args.modular_rag else convert(data))
         except (OSError, ValueError) as exc:
             print("  error: {}".format(exc))
             failed = True
@@ -470,7 +784,16 @@ def main(argv=None):
             print("  wrote {} (backup: {})".format(path, backup))
         else:
             target = _target_path(path)
-            target.write_text(dumped, encoding="utf-8")
+            try:
+                if args.visual_rag:
+                    with target.open("x", encoding="utf-8") as output:
+                        output.write(dumped)
+                else:
+                    target.write_text(dumped, encoding="utf-8")
+            except OSError as exc:
+                print("  error writing {}: {}".format(target, exc))
+                failed = True
+                continue
             print("  wrote {}".format(target))
     return 2 if failed else 0
 

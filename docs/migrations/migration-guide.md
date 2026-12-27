@@ -21,6 +21,32 @@ Generate** node and extends the rest of the pack.
 | LLM Unload node | Kept | The `wake_up` mode was removed; `release_all` is the default. A text passthrough input/output was added. |
 | (none) | LLM Context Management, LLM Agent Config, Load Files, LLM RAG Config, LLM Pattern Extract, LLM Typed Pattern Extract, LLM Text Preview, LLM Debug Config, LLM Image Config, LLM Video Config, Free ComfyUI Models | New in 1.0.0. |
 
+## RAG configuration compatibility
+
+New workflows use `LLMRagConfigV3`, displayed as **LLM RAG Config**, connected
+to one or more typed modality configuration nodes. The original
+`LLMRagConfig` is deprecated but remains registered with its exact historical
+schema and execute behavior, including explicit native verification, legacy
+embedding settings, and the `media_sources` socket. `LLMMediaSources` is also
+deprecated and retains its ID, type, paths, and annotations. Existing editor
+graphs and API prompts are not rewritten automatically, preserving legacy
+verification behavior. V2 and the separate image/video RAG nodes are also
+retained as deprecated compatibility nodes. Do not use those deprecated IDs in
+new examples.
+
+`python tools/migrate_workflow.py WORKFLOW.json --visual-rag` creates a separate
+`.migrated.json` acceptance copy for recognized V2 API prompts and classic
+editor graphs with validated node, widget and link layouts. It maps the
+registered CLIP and SigLIP visual presets to their current selector labels,
+retains legacy config nodes and shared settings, and reports conflicting models,
+devices or profiles rather than discarding them. Unknown custom profile IDs,
+connected visual widgets and other ambiguous layouts are retained unchanged:
+keep V2 or manually configure the approved model in the new node. No custom
+profile ID is assumed to be a local path. The old audio node is not rewritten.
+`--check` reports without writing, `--in-place` is not allowed, and an existing
+acceptance copy is not overwritten. Check the converted graph and installed
+model before running it.
+
 Version 0.1.0 had no session feature, so workflows installed from the
 registry carry no session files to migrate. Users who installed from a git
 checkout before 1.0.0 may have session files under
