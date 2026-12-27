@@ -1,5 +1,10 @@
 # LLM Media Sources
 
+**Deprecated compatibility node.** Keep it only when loading historical
+workflows; use typed modality RAG Config nodes with `LLMRagConfigV3` in new
+graphs. Its registered ID, output type, source path, and annotation behavior
+remain available for existing workflows.
+
 Prepare a typed server-local media source descriptor for retrieval.
 This does not change **Load Files** or Generate's image/video inputs.
 

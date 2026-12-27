@@ -156,11 +156,14 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "generate": ["LLMGenerate"], "config": ["LLMModelConfig"],
             "context": ["LLMContextManagement"], "extract": ["LLMPatternExtract", "LLMTypedPatternExtract", "LLMExtractOutput"],
             "free_models": ["ComfyFreeModels"], "provider": ["LLMProvider"],
-            "rag": ["LoadDocuments", "LLMRagConfig", "LLMMediaSources"], "unload": ["LLMUnload"],
+            "rag": ["LoadDocuments", "LLMRagConfig", "LLMMediaSources", "LLMRagConfigV2", "LLMRagConfigV3"], "unload": ["LLMUnload"],
             "text_preview": ["LLMTextPreview"],
             "debug_config": ["LLMDebugConfig"],
             "video_config": ["LLMVideoConfig"],
             "image_config": ["LLMImageConfig"],
+            "audio_config": ["LLMAudioConfig"],
+            "rag_modalities": ["LLMDocumentRagConfig", "LLMImageRagConfig",
+                               "LLMVideoRagConfig", "LLMAudioRagConfig", "LLMVisualRagConfig", "LLMAudioRagConfigV2"],
         }
         modules = {}
         for module_name, names in groups.items():
@@ -190,10 +193,14 @@ class ExplicitNodeRegistry(unittest.TestCase):
             "LLMImageConfig",
             "LLMExtractOutput",
             "LLMMediaSources",
+            "LLMDocumentRagConfig", "LLMImageRagConfig", "LLMVideoRagConfig", "LLMAudioRagConfig",
+            "LLMAudioConfig",
+            "LLMRagConfigV2",
+            "LLMVisualRagConfig", "LLMRagConfigV3", "LLMAudioRagConfigV2",
         ])
         result = module.node_list()
         result.clear()
-        self.assertEqual(len(module.node_list()), 17)
+        self.assertEqual(len(module.node_list()), 26)
 
     def test_duplicate_or_invalid_ids_rejected(self):
         module = self.load_registry()

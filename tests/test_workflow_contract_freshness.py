@@ -34,7 +34,7 @@ EXTERNAL_NODES = frozenset({
 
 # LLM Model Config socket inputs; every other input it declares is a widget the
 # editor templates must carry.
-MODEL_CONFIG_SOCKETS = frozenset({"image_config", "video_config"})
+MODEL_CONFIG_SOCKETS = frozenset({"image_config", "video_config", "audio_config"})
 
 # The provider-Default state for the sampling controls (see nodes/config.py).
 SAMPLING_DEFAULTS = {
@@ -68,7 +68,37 @@ def _declared_inputs():
                 for kw in call.keywords:
                     if kw.arg != "inputs":
                         continue
+                    # Compact schemas may select existing declarations by a
+                    # literal ordered name tuple instead of duplicating fields.
+                    for comprehension in (item for item in ast.walk(kw.value)
+                                          if isinstance(item, ast.ListComp)):
+                        for generator in comprehension.generators:
+                            if not isinstance(generator.iter, ast.Name):
+                                continue
+                            for statement in fn.body:
+                                if (isinstance(statement, ast.Assign)
+                                        and any(isinstance(target, ast.Name)
+                                                and target.id == generator.iter.id
+                                                for target in statement.targets)
+                                        and isinstance(statement.value, (ast.Tuple, ast.List))):
+                                    selected = ast.literal_eval(statement.value)
+                                    if all(isinstance(name, str) for name in selected):
+                                        names.update(selected)
                     for sub in ast.walk(kw.value):
+                        if (isinstance(sub, ast.Subscript) and isinstance(sub.value, ast.Name)
+                                and sub.value.id == "fields" and isinstance(sub.slice, ast.Constant)
+                                and isinstance(sub.slice.value, str)):
+                            names.add(sub.slice.value)
+                        if (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
+                                and sub.func.id == "_media_inputs"):
+                            helper = next(item for item in tree.body
+                                          if isinstance(item, ast.FunctionDef)
+                                          and item.name == "_media_inputs")
+                            names.update(item.args[0].value for item in ast.walk(helper)
+                                         if isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute)
+                                         and item.func.attr == "Input" and item.args
+                                         and isinstance(item.args[0], ast.Constant)
+                                         and isinstance(item.args[0].value, str))
                         if (isinstance(sub, ast.Call)
                                 and isinstance(sub.func, ast.Attribute)
                                 and sub.func.attr == "Input" and sub.args
@@ -76,6 +106,18 @@ def _declared_inputs():
                                 and isinstance(sub.args[0].value, str)):
                             names.add(sub.args[0].value)
                 contracts[node_id] = names
+    # DynamicCombo API prompts use dotted widget paths; these are not literal
+    # schema Input IDs. The installed-host test separately exercises grouping.
+    contracts["LLMDocumentRagConfig"].add("embedding_model.embedding_model_path")
+    contracts["LLMRagConfigV2"].update({
+        "persistence.collection_name", "persistence.storage",
+        "persistence.storage.location",
+    })
+    contracts["LLMRagConfigV3"].update({
+        name for name in contracts["LLMRagConfigV2"] if name.startswith("persistence.")
+    })
+    for node in ("LLMVisualRagConfig", "LLMAudioRagConfigV2"):
+        contracts[node].add("embedding_model.model_path")
     return contracts
 
 
@@ -193,7 +235,7 @@ class WorkflowContractFreshnessTests(unittest.TestCase):
                 seen += 1
                 with self.subTest(file=path.name, node=key):
                     _assert_default_sampling(self, node["inputs"], path.name)
-        self.assertEqual(seen, 2, "expected the two API model-config recipes")
+        self.assertEqual(seen, 3, "expected the three API model-config recipes")
 
 
 if __name__ == "__main__":

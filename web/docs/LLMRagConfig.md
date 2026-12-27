@@ -5,11 +5,12 @@ Lexical-only mode uses conservative UTF-8 byte units without loading a model.
 This budget is separate from `context_bytes`, passage count and the generation
 model's own context window.
 
-Connect `rag_config` to **LLM Agent Config**. RAG is used for files connected to Generate; it does not itself load files.
-Connect an optional `media_sources` descriptor from **LLM Media Sources**
-when using partial multimodal retrieval. In Agent searches, `include_media=true`
-opts `search_documents` into compatible visual evidence; text-only search remains
-the default.
+This help page describes deprecated `LLMRagConfig`, retained for compatibility
+with saved workflows. New workflows use [`LLMRagConfigV3`](LLMRagConfigV3.md),
+displayed as **LLM RAG Config**, with typed modality config nodes. The original
+node's schema and execution are unchanged, including explicit native
+verification, legacy embedding fields, and `media_sources`. **LLM Media Sources**
+is also deprecated. No graph rewrite occurs automatically.
 
 ## Inputs
 
@@ -50,6 +51,10 @@ the default.
 | `media_sources` | Optional `LLM_MEDIA_SOURCES` | Typed image/video/WAV source from LLM Media Sources; does not change the document-only `files` socket. |
 | `visual_model` | `openai/clip-vit-base-patch32` | Installed registered image/text adapter for images and sampled frames; not a temporal video encoder; live qualification is pending. |
 | `audio_model` | `laion/clap-htsat-unfused` | Installed registered audio/text adapter; distinct from speech transcription; live qualification is pending. |
+| `document_rag` | Optional `LLM_DOCUMENT_RAG_CONFIG` | Modality node for document model/device/chunk settings and optional trusted execution profile. |
+| `image_rag` | Optional `LLM_IMAGE_RAG_CONFIG` | Modality node selecting the installed image/text profile. |
+| `video_rag` | Optional `LLM_VIDEO_RAG_CONFIG` | Modality node selecting the image/text profile for sampled frames, not a temporal encoder. |
+| `audio_rag` | Optional `LLM_AUDIO_RAG_CONFIG` | Modality node selecting the installed audio/text profile; similarity is not transcription. |
 | `media_limit` | 4; 1–16 | Maximum distinct media references in retrieval output, not inline payloads. |
 | `lexical_candidates` | 0; 0–200 | Optional lexical-stage budget; `0` inherits `candidate_count`. Positive values cannot exceed `candidate_count` or the operator ceiling. |
 | `semantic_candidates` | 0; 0–200 | Optional semantic-stage budget; `0` inherits `candidate_count`. Positive values cannot exceed `candidate_count` or the operator ceiling. |
@@ -69,8 +74,8 @@ LLM RAG Config.rag_config → LLM Agent Config.rag_config
 
 Choose an embedding preset, connect this node to Agent Config's `rag_config`, then connect Load Files output to Generate's `files`. Ask Generate to search those documents for a specific answer.
 
-For partial multimodal retrieval, connect **LLM Media Sources** to
-`media_sources`. See the [multimodal retrieval guide](../../docs/multimodal-retrieval.md).
+For new workflows, connect typed modality configs to V3; do not use Media
+Sources. See the [current RAG Config help](LLMRagConfigV3.md).
 
 ## Limitations and common mistakes
 

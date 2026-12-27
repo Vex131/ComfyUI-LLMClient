@@ -92,26 +92,134 @@ class HostFileCompatibility(unittest.TestCase):
         with self.assertRaises(TypeError):
             self.loader.execute(document_path="a.txt")
 
+    def test_legacy_media_sources_remains_registered_and_deprecated(self):
+        module = importlib.import_module("file_host_fixture.nodes.rag")
+        schema = module.LLMMediaSources.GET_SCHEMA()
+        self.assertEqual(schema.node_id, "LLMMediaSources")
+        self.assertTrue(schema.is_deprecated)
+        self.assertEqual([entry.id for entry in schema.inputs], ["source_path", "annotation"])
+
+    def test_compact_rag_schema_and_execution_keep_legacy_separate(self):
+        module = importlib.import_module("file_host_fixture.nodes.rag")
+        legacy = self.rag_config.GET_SCHEMA()
+        compact = module.LLMRagConfigV2.GET_SCHEMA()
+        self.assertEqual(legacy.node_id, "LLMRagConfig")
+        self.assertTrue(legacy.is_deprecated)
+        self.assertTrue(compact.is_deprecated)
+        current = module.LLMRagConfigV3.GET_SCHEMA()
+        self.assertFalse(current.is_deprecated)
+        self.assertEqual([field.id for field in current.inputs][:6], [
+            "document_rag", "visual_rag", "audio_rag", "top_k", "retrieval", "persistence"])
+        self.assertEqual([field.id for field in compact.inputs], [
+            "document_rag", "image_rag", "video_rag", "audio_rag", "top_k",
+            "retrieval", "persistence", "candidate_count", "context_bytes", "neighbor_count",
+            "context_tokens", "media_limit", "lexical_candidates", "semantic_candidates",
+            "rerank_candidates",
+        ])
+        self.assertTrue({"embedding_model", "device", "verification", "media_sources"}
+                        <= {field.id for field in legacy.inputs})
+        with self.assertRaisesRegex(ValueError, "Connect at least one"):
+            module.LLMRagConfigV2.execute()
+        image = {"visual_model": "clip"}
+        result = module.LLMRagConfigV2.execute(image_rag=image, top_k=3).result[0]
+        self.assertEqual(result["native_modalities"], ["image"])
+        self.assertEqual(result["embedding_model_path"], "")
+        self.assertEqual(result["top_k"], 3)
+        config = {"chunk_size": 900, "chunk_overlap": 100,
+                  "embedding_model_path": "fixture-local", "device": "CPU"}
+        result = module.LLMRagConfigV2.execute(document_rag=config).result[0]
+        self.assertEqual(result["native_modalities"], ["document"])
+        self.assertEqual(result["chunk_size"], 900)
+
+    def test_compact_rag_api_link_validation_and_resolution(self):
+        module = importlib.import_module("file_host_fixture.nodes.rag")
+        modalities = importlib.import_module("file_host_fixture.nodes.rag_modalities")
+        classes = {"LLMRagConfigV2": module.LLMRagConfigV2,
+                   "LLMImageRagConfig": modalities.LLMImageRagConfig}
+        for cls in classes.values():
+            cls.GET_SCHEMA()
+        prompt = {
+            "1": {"class_type": "LLMImageRagConfig", "inputs": {"visual_model": "clip"}},
+            "2": {"class_type": "LLMRagConfigV2", "inputs": {
+                "image_rag": ["1", 0], "top_k": 3}},
+        }
+        with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS, classes):
+            validation = asyncio.run(self.host["validate_inputs"]("p", prompt, "2", {}))
+            self.assertTrue(validation[0], validation)
+            cache = SimpleNamespace(get_cache=lambda node, _: SimpleNamespace(
+                outputs=[({"visual_model": "clip"},)]))
+            values, _, _ = self.host["get_input_data"](
+                prompt["2"]["inputs"], module.LLMRagConfigV2, "2", execution_list=cache)
+        self.assertEqual(values["image_rag"], ({"visual_model": "clip"},))
+        self.assertEqual(module.LLMRagConfigV2.execute(
+            image_rag=values["image_rag"][0], top_k=values["top_k"][0]
+        ).result[0]["native_modalities"], ["image"])
+
+    def test_historical_audio_prompt_keeps_its_registered_schema(self):
+        modalities = importlib.import_module("file_host_fixture.nodes.rag_modalities")
+        legacy = modalities.LLMAudioRagConfig
+        schema = legacy.GET_SCHEMA()
+        self.assertTrue(schema.is_deprecated)
+        self.assertEqual([field.id for field in schema.inputs], ["audio_model"])
+        classes = {"LLMAudioRagConfig": legacy}
+        prompt = {"1": {"class_type": "LLMAudioRagConfig",
+                        "inputs": {"audio_model": "trusted-custom-clap"}}}
+        with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS, classes):
+            result = asyncio.run(self.host["validate_inputs"]("legacy", prompt, "1", {}))
+            self.assertTrue(result[0], result)
+            values, _, _ = self.host["get_input_data"](prompt["1"]["inputs"], legacy, "1")
+            self.assertEqual(values["audio_model"], ["trusted-custom-clap"])
+        self.assertEqual(legacy.execute("trusted-custom-clap").result[0],
+                         {"audio_model": "trusted-custom-clap"})
+        for node in (modalities.LLMImageRagConfig, modalities.LLMVideoRagConfig):
+            self.assertTrue(node.GET_SCHEMA().is_deprecated)
+
     def test_new_retrieval_api_workflows_validate_with_installed_host(self):
         rag_module = importlib.import_module("file_host_fixture.nodes.rag")
         agent_module = importlib.import_module("file_host_fixture.nodes.agent_config")
+        modalities = importlib.import_module("file_host_fixture.nodes.rag_modalities")
+        model_config = importlib.import_module("file_host_fixture.nodes.config")
+        video_config = importlib.import_module("file_host_fixture.nodes.video_config")
         classes = {"LLMMediaSources": rag_module.LLMMediaSources,
-                   "LLMRagConfig": self.rag_config,
-                   "LLMAgentConfig": agent_module.LLMAgentConfig}
+                    "LLMRagConfig": self.rag_config,
+                    "LLMRagConfigV2": rag_module.LLMRagConfigV2,
+                    "LLMRagConfigV3": rag_module.LLMRagConfigV3,
+                   "LLMAgentConfig": agent_module.LLMAgentConfig,
+                   "LLMModelConfig": model_config.LLMModelConfig,
+                   "LLMVideoConfig": video_config.LLMVideoConfig,
+                   **{name: getattr(modalities, name) for name in (
+                       "LLMDocumentRagConfig", "LLMImageRagConfig",
+                        "LLMVideoRagConfig", "LLMAudioRagConfig", "LLMAudioRagConfigV2",
+                        "LLMVisualRagConfig")}}
         for cls in classes.values():
             cls.GET_SCHEMA()
         with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS, classes):
-            for name in ("mixed-media-rag.json", "persistent-rag.json"):
+            for name in ("mixed-media-rag.json", "persistent-rag.json",
+                         "modular-document-rag.json", "video-audio-rag.json"):
                 with self.subTest(recipe=name):
                     prompt = json.loads((ROOT / "examples/api" / name).read_text(encoding="utf-8"))["prompt"]
                     # Provider model options depend on private live connection
                     # state; only this existing provider node is prevalidated.
-                    validated = {"4": (True, [], "4")}
+                    validated = {key: (True, [], key) for key, node in prompt.items()
+                                 if node["class_type"] in ("LLMProvider", "LoadVideo")}
                     class Provider:
                         RETURN_TYPES = ("LLM_PROVIDER",)
-                    with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS, {"LLMProvider": Provider}):
-                        result = asyncio.run(self.host["validate_inputs"]("recipe", prompt, "5", validated))
-                    self.assertTrue(result[0], result)
+                    class Video:
+                        RETURN_TYPES = ("VIDEO",)
+                    for node in prompt.values():
+                        node_class = classes.get(node["class_type"])
+                        inputs = node["inputs"]
+                        if node_class is not None and any(
+                                name in inputs for name in ("embedding_model", "retrieval", "persistence")):
+                            values, _, _ = self.host["get_input_data"](inputs, node_class, "fixture")
+                            for field in ("embedding_model", "retrieval", "persistence"):
+                                if field in inputs:
+                                    self.assertIn(field, values, "Use flattened host DynamicCombo inputs: " + name)
+                    target = next(key for key, node in prompt.items() if node["class_type"] == "LLMGenerate")
+                    with patch.dict(self.host["nodes"].NODE_CLASS_MAPPINGS,
+                                    {"LLMProvider": Provider, "LoadVideo": Video}):
+                        result = asyncio.run(self.host["validate_inputs"]("recipe", prompt, target, validated))
+                    self.assertTrue(result[0], (result, validated))
 
     def test_rag_optional_policy_and_stage_controls_serialize_with_host_schema(self):
         rag_module = importlib.import_module("file_host_fixture.nodes.rag")
@@ -200,7 +308,8 @@ class HostFileCompatibility(unittest.TestCase):
                 if node is self.generate:
                     self.assertTrue(math.isnan(values[0]))
 
-        with patch.object(documents, "document_fingerprint", side_effect=fingerprint), \
+        native_media = importlib.import_module("file_host_fixture.services.retrieval.native_media")
+        with patch.object(native_media, "file_sources_fingerprint", side_effect=fingerprint), \
              patch.object(documents, "model_fingerprint", side_effect=fingerprint):
             asyncio.run(exercise())
         self.assertEqual(len(worker_threads), 2)

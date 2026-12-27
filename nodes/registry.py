@@ -7,12 +7,15 @@ from .context import LLMContextManagement
 from .extract import LLMPatternExtract, LLMTypedPatternExtract, LLMExtractOutput
 from .free_models import ComfyFreeModels
 from .provider import LLMProvider
-from .rag import LoadDocuments, LLMRagConfig, LLMMediaSources
+from .rag import LoadDocuments, LLMRagConfig, LLMRagConfigV2, LLMRagConfigV3, LLMMediaSources
 from .unload import LLMUnload
 from .text_preview import LLMTextPreview
 from .debug_config import LLMDebugConfig
 from .video_config import LLMVideoConfig
 from .image_config import LLMImageConfig
+from .rag_modalities import (LLMDocumentRagConfig, LLMImageRagConfig, LLMVisualRagConfig,
+                             LLMVideoRagConfig, LLMAudioRagConfig, LLMAudioRagConfigV2)
+from .audio_config import LLMAudioConfig
 
 
 NODE_CLASSES = (
@@ -33,6 +36,15 @@ NODE_CLASSES = (
     LLMImageConfig,
     LLMExtractOutput,
     LLMMediaSources,
+    LLMDocumentRagConfig,
+    LLMImageRagConfig,
+    LLMVideoRagConfig,
+    LLMAudioRagConfig,
+    LLMAudioConfig,
+    LLMRagConfigV2,
+    LLMVisualRagConfig,
+    LLMRagConfigV3,
+    LLMAudioRagConfigV2,
 )
 
 

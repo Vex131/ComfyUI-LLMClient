@@ -3,6 +3,30 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const loadUI = require("./ui_modules.cjs");
 
+test("upload rejects collections over the aggregate limit before sending", async () => {
+    const extensions = [], pickers = [], alerts = [], requests = [];
+    const document = { createElement() {
+        const picker = { setAttribute() {}, click() {} };
+        pickers.push(picker);
+        return picker;
+    } };
+    loadUI({ app: { registerExtension: extension => extensions.push(extension) },
+        api: { fetchApi: async (...args) => { requests.push(args); return { ok: true }; } },
+        document, alert: message => alerts.push(message), console });
+    const node = { comfyClass: "LLMLoadDocuments", widgets: [], setDirtyCanvas() {},
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback };
+            this.widgets.push(widget);
+            return widget;
+        } };
+    extensions.find(extension => extension.name === "LLMClient.LoadDocuments").nodeCreated(node);
+    pickers[0].files = Array.from({ length: 6 }, (_, index) =>
+        ({ name: `${index}.txt`, size: 20 * 1024 * 1024 }));
+    await pickers[0].onchange();
+    assert.match(alerts[0], /100 MB/);
+    assert.equal(requests.length, 0);
+});
+
 test("local web access switch follows web tool visibility and retains its value", () => {
     const extensions = [];
     const app = { registerExtension: extension => extensions.push(extension) };
@@ -192,6 +216,379 @@ test("RAG saves and restores current DynamicCombo children by name", () => {
     assert.equal(retrieval.value, "hybrid_rerank");
     assert.equal(node.widgets.find(w => w.name === "retrieval.reranking_device").value, "GPU");
     assert.equal(node.widgets.find(w => w.name === "retrieval.reranking_model").value, "installed");
+});
+
+test("RAG legacy local-model arrays restore finite numeric values through the layout entry point", () => {
+    const extensions = [];
+    loadUI.registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const values = [["embedding_model", "Local path / local model"], ["embedding_model.embedding_model_path", ""],
+        ["top_k", 5], ["device", "GPU"], ["embedding_config", "model-default"],
+        ["retrieval", "semantic"], ["chunk_size", 800]];
+    const node = { comfyClass: "LLMRagConfig", properties: {}, widgets: values.map(([name, value]) => ({ name, value, type: "text" })),
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        },
+        onConfigure(info) {
+            this.widgets.forEach((widget, index) => { if (index < info.widgets_values.length) widget.value = info.widgets_values[index]; });
+        } };
+    const layout = extensions.find(e => e.name === "LLMClient.NodeLayouts");
+    layout.nodeCreated(node);
+    const saved = { widgets_values: ["Local path / local model", "/models/embed", 7, "CPU", "Download selected embedding model"] };
+    node.onConfigure(saved);
+    const get = name => node.widgets.find(w => w.name === name);
+    assert.equal(get("embedding_model.embedding_model_path").value, "/models/embed");
+    assert.equal(get("top_k").value, 7);
+    assert.equal(get("device").value, "CPU");
+    assert.equal(get("embedding_config").value, "model-default");
+    assert.equal(Number.isFinite(get("chunk_size").value), true);
+    const result = {};
+    node.onSerialize(result);
+    assert.equal(result.widgets_values_named.download_embedding, undefined);
+    assert.equal(result.widgets_values_named.rag_advanced, undefined);
+    layout.loadedGraphNode(node);
+    node.onConfigure(saved);
+    assert.equal(node.widgets.filter(w => w.name === "download_embedding").length, 1);
+});
+
+test("RAG compatibility controls preserve values across toggle, sockets and recreated children", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const node = { comfyClass: "LLMRagConfig", properties: {}, inputs: [{ name: "document_rag", link: null }],
+        widgets: [], addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    const model = node.addWidget("combo", "embedding_model", "preset", value => {
+        node.widgets = node.widgets.filter(w => w.name !== "embedding_model.embedding_model_path");
+        if (value === "local") node.addWidget("text", "embedding_model.embedding_model_path", "/kept");
+    });
+    const chunk = node.addWidget("number", "chunk_size", 900);
+    const retrieval = node.addWidget("combo", "retrieval", "semantic");
+    const feature = extensions.find(e => e.name === "LLMClient.RagConfig");
+    feature.nodeCreated(node);
+    feature.nodeCreated(node);
+    const toggle = node.widgets.find(w => w.name === "rag_advanced");
+    assert.equal(chunk.type, "hidden");
+    assert.equal(retrieval.type, "combo");
+    toggle.callback(true);
+    assert.equal(chunk.type, "number");
+    model.value = "local"; model.callback("local");
+    const child = node.widgets.find(w => w.name === "embedding_model.embedding_model_path");
+    assert.equal(child.type, "text");
+    node.inputs[0].link = 1; node.onConnectionsChange(1, 0, true);
+    assert.equal(chunk.type, "hidden");
+    assert.equal(model.type, "hidden");
+    assert.equal(node.widgets.find(w => w.name === "download_embedding").type, "hidden");
+    assert.equal(chunk.value, 900);
+    toggle.callback(false);
+    assert.equal(child.type, "hidden");
+    node.inputs[0].link = null; node.onConnectionsChange(1, 0, false);
+    toggle.callback(true);
+    assert.equal(child.value, "/kept");
+    assert.equal(chunk.type, "number");
+    assert.equal(node.widgets.filter(w => w.name === "download_embedding").length, 1);
+});
+
+test("compact RAG layout collapses shared budgets and retains them on save", () => {
+    const extensions = [], scheduled = [];
+    loadUI.registerFrontend({ app: { registerExtension: e => extensions.push(e) },
+        api: {}, setTimeout(fn) { scheduled.push(fn); } });
+    const node = { comfyClass: "LLMRagConfigV2", properties: {}, inputs: [], widgets: [],
+        size: [400, 500], computeSize() { return [400, this.properties.llm_rag_advanced ? 400 : 200]; },
+        setSize(size) { this.size = size; }, setDirtyCanvas() {},
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    const top = node.addWidget("number", "top_k", 5);
+    const retrieval = node.addWidget("combo", "retrieval", "hybrid_rerank",
+        function(value) { this.value = value; });
+    const budget = node.addWidget("number", "context_bytes", 12000);
+    const rerank = node.addWidget("number", "rerank_candidates", 12);
+    extensions.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
+    assert.equal(top.type, "number");
+    assert.equal(budget.type, "hidden");
+    assert.equal(rerank.type, "hidden");
+    assert.equal(node.widgets.some(w => w.name === "download_embedding"), false);
+    const toggle = node.widgets.find(w => w.name === "rag_advanced");
+    toggle.callback(true);
+    assert.equal(budget.type, "number");
+    assert.equal(rerank.type, "number");
+    retrieval.callback("semantic");
+    assert.equal(rerank.type, "hidden");
+    const saved = {};
+    node.onSerialize(saved);
+    assert.equal(saved.widgets_values_named.context_bytes, 12000);
+    assert.equal(saved.widgets_values_named.rerank_candidates, 12);
+    assert.equal(saved.widgets_values_named.rag_advanced, undefined);
+    toggle.callback(false);
+    scheduled.forEach(fn => fn());
+    assert.equal(node.size[1], 200);
+});
+
+test("RAG collapses native initial and restored height without cumulative growth", () => {
+    const extensions = [], scheduled = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {},
+        setTimeout(fn) { scheduled.push(fn); } });
+    const node = { comfyClass: "LLMRagConfig", properties: {}, widgets: [], size: [360, 610],
+        computeSize() { return [210, this.properties.llm_rag_advanced ? 350 : 178]; },
+        setSize(size) { this.size = size; },
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    node.addWidget("combo", "embedding_model", "preset");
+    node.addWidget("number", "chunk_size", 800);
+    extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
+    node.size[1] = 610; // Native construction writes its initial size after the hook.
+    scheduled.at(-1)();
+    assert.deepEqual(node.size, [360, 178]);
+    const toggle = node.widgets.find(w => w.name === "rag_advanced");
+    toggle.callback(true);
+    assert.equal(node.size[1], 350);
+    toggle.callback(false);
+    for (let i = 0; i < 3; i++) node.onConfigure({});
+    assert.deepEqual(node.size, [360, 178]);
+    assert.equal(node.widgets.find(w => w.name === "chunk_size").value, 800);
+});
+
+test("unrecognized legacy arrays retain original text and warn instead of submitting NaN", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {}, alert() {} });
+    const node = { comfyClass: "LLMRagConfig", properties: {}, widgets: [
+        { name: "embedding_model", value: "preset", type: "combo" },
+        { name: "top_k", value: 5, type: "number" },
+        { name: "device", value: "GPU", type: "combo" },
+        { name: "chunk_size", value: 800, type: "number" },
+    ], addWidget(type, name, value, callback) {
+        const w = { type, name, value, callback }; this.widgets.push(w); return w;
+    }, onConfigure(info) {
+        this.widgets[3].value = Number(info.widgets_values[3]);
+    } };
+    extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
+    const original = ["preset", 5, "CPU", "Download selected embedding model", "source annotation"];
+    node.onConfigure({ widgets_values: original });
+    assert.equal(node.widgets.find(w => w.name === "chunk_size").value, 800);
+    assert.deepEqual(node.properties.llm_rag_unresolved_widgets_values, original);
+    assert.equal(node.widgets.filter(w => w.name === "rag_recovery_warning").length, 1);
+    const saved = {};
+    node.onSerialize(saved);
+    assert.equal(saved.widgets_values_named.rag_recovery_warning, undefined);
+});
+
+test("monolithic positional RAG values restore nested settings around repeated button labels", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const label = "Download selected embedding model";
+    const names = [
+        ["embedding_model", "preset"], ["embedding_model.embedding_model_path", ""], ["top_k", 5], ["device", "GPU"],
+        ["embedding_config", "model-default"], ["embedding_config.execution_profile", ""],
+        ["retrieval", "semantic"], ["retrieval.reranking_model", ""], ["retrieval.reranking_precision", "model-default"],
+        ["retrieval.reranking_instruction", ""], ["retrieval.reranking_device", "inherit"],
+        ["retrieval.reranking_execution_profile", ""], ["persistence", "ephemeral"],
+        ["persistence.collection_name", ""], ["persistence.storage", "default"], ["persistence.storage.path", ""],
+        ["chunk_size", 800], ["chunk_overlap", 150], ["candidate_count", 40], ["context_bytes", 16000],
+        ["neighbor_count", 0], ["context_tokens", 4096], ["exact_phrase", false], ["cosine_filter", "disabled"],
+        ["cosine_filter.relevance_threshold", 0], ["verification", "disabled"], ["verification.profile", ""],
+        ["verification.verification_instruction", ""], ["verification.verification_candidates", 16],
+        ["verification.evidence_selection", "broad"], ["verification.evidence_policy", "classification"],
+        ["visual_model", ""], ["audio_model", ""], ["media_limit", 4], ["lexical_candidates", 0],
+        ["semantic_candidates", 0], ["rerank_candidates", 0],
+    ];
+    const node = { comfyClass: "LLMRagConfig", properties: {}, widgets: names.map(([name, value]) => ({ name, value, type: "text" })),
+        addWidget(type, name, value, callback) { const w = { type, name, value, callback }; this.widgets.push(w); return w; },
+        onConfigure(info) { this.widgets.forEach((w, i) => { if (i < info.widgets_values.length) w.value = info.widgets_values[i]; }); } };
+    extensions.find(e => e.name === "LLMClient.RagConfig").nodeCreated(node);
+    node.onConfigure({ widgets_values: ["Local path / local model", "/models/custom", 8, "CPU", label,
+        "custom", "profile-a", "hybrid_rerank", "reranker", "bf16", "instruction", "GPU", "profile-b",
+        "collection", "my collection", "custom", "/indexes", label,
+        900, 100, 50, 12000, 1, 2048, true, "enabled", 0.25, "profile", "verify-a",
+        "verify instruction", 12, "support_only", "strict", "visual", "audio", 3, 10, 20, 30, label] });
+    const get = name => node.widgets.find(w => w.name === name).value;
+    assert.equal(get("embedding_model.embedding_model_path"), "/models/custom");
+    assert.equal(get("device"), "CPU");
+    assert.equal(get("retrieval.reranking_device"), "GPU");
+    assert.equal(get("persistence.storage.path"), "/indexes");
+    assert.equal(get("verification.profile"), "verify-a");
+    assert.equal(get("verification.evidence_policy"), "strict");
+    assert.equal(get("chunk_size"), 900);
+    assert.equal(get("semantic_candidates"), 20);
+    assert.equal(get("rerank_candidates"), 30);
+    const saved = {};
+    node.onSerialize(saved);
+    assert.equal(saved.widgets_values_named["verification.evidence_policy"], "strict");
+    assert.equal(saved.widgets_values_named["verification.profile"], "verify-a");
+});
+
+test("document modality owns one model download action and retrieval visibility follows mode", () => {
+    const extensions = [];
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const make = comfyClass => ({ comfyClass, properties: {}, widgets: [],
+        addWidget(type, name, value, callback) { const w = { type, name, value, callback }; this.widgets.push(w); return w; } });
+    const feature = extensions.find(e => e.name === "LLMClient.RagConfig");
+    const doc = make("LLMDocumentRagConfig");
+    doc.addWidget("combo", "embedding_model", "preset");
+    feature.nodeCreated(doc); feature.nodeCreated(doc);
+    assert.equal(doc.widgets.filter(w => w.name === "download_embedding").length, 1);
+    assert.equal(doc.widgets.find(w => w.name === "download_embedding").serialize, false);
+    const node = make("LLMRagConfig");
+    const retrieval = node.addWidget("combo", "retrieval", "lexical", function(value) { this.value = value; });
+    const cosine = node.addWidget("combo", "cosine_filter", "enabled");
+    const semantic = node.addWidget("number", "semantic_candidates", 11);
+    const rerank = node.addWidget("number", "rerank_candidates", 7);
+    feature.nodeCreated(node);
+    node.widgets.find(w => w.name === "rag_advanced").callback(true);
+    assert.equal(cosine.type, "hidden"); assert.equal(semantic.type, "hidden"); assert.equal(rerank.type, "hidden");
+    retrieval.callback("hybrid_rerank");
+    assert.equal(cosine.type, "combo"); assert.equal(semantic.type, "number"); assert.equal(rerank.type, "number");
+    assert.equal(semantic.value, 11); assert.equal(rerank.value, 7);
+    retrieval.callback("semantic");
+    assert.equal(rerank.type, "hidden");
+});
+
+test("multimodal layout restores recreated model children and advanced values by name", () => {
+    for (const comfyClass of ["LLMVisualRagConfig", "LLMAudioRagConfigV2"]) {
+        const extensions = [];
+        loadUI.registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+        const node = { comfyClass, properties: {}, widgets: [], setDirtyCanvas() {},
+            addWidget(type, name, value, callback) {
+                const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+            } };
+        const model = node.addWidget("combo", "embedding_model", "preset", value => {
+            node.widgets = node.widgets.filter(w => w.name !== "embedding_model.model_path");
+            if (value === "Local path / local model") node.addWidget("text", "embedding_model.model_path", "");
+        });
+        node.addWidget("combo", "device", "GPU");
+        if (comfyClass === "LLMVisualRagConfig") {
+            node.addWidget("toggle", "index_images", true);
+            node.addWidget("toggle", "index_videos", false);
+        }
+        const profile = node.addWidget("text", "execution_profile", "");
+        const layout = extensions.find(e => e.name === "LLMClient.NodeLayouts");
+        layout.nodeCreated(node); layout.loadedGraphNode(node);
+        const get = name => node.widgets.find(w => w.name === name);
+        assert.equal(profile.type, "hidden");
+        get("rag_advanced").callback(true);
+        assert.equal(profile.type, "text");
+        profile.value = "trusted-profile";
+        model.value = "Local path / local model"; model.callback(model.value);
+        get("embedding_model.model_path").value = "/models/local";
+        get("device").value = "CPU";
+        if (get("index_videos")) get("index_videos").value = true;
+        assert.equal(get("download_embedding").type, "hidden");
+        const saved = {};
+        node.onSerialize(saved);
+        assert.equal(saved.widgets_values_named.rag_advanced, undefined);
+        assert.equal(saved.widgets_values_named.download_embedding, undefined);
+        model.value = "preset"; model.callback(model.value);
+        profile.value = ""; get("device").value = "GPU";
+        if (get("index_videos")) get("index_videos").value = false;
+        node.onConfigure(saved);
+        assert.equal(get("embedding_model.model_path").value, "/models/local");
+        assert.equal(get("device").value, "CPU");
+        assert.equal(profile.value, "trusted-profile");
+        if (get("index_videos")) assert.equal(get("index_videos").value, true);
+        assert.equal(get("download_embedding").type, "hidden");
+        assert.equal(node.widgets.filter(w => w.name === "download_embedding").length, 1);
+    }
+});
+
+test("multimodal download is explicit, modality-specific, and refreshes status", async () => {
+    for (const [comfyClass, modality] of [["LLMVisualRagConfig", "visual"], ["LLMAudioRagConfigV2", "audio"]]) {
+        const extensions = [], scheduled = [], requests = [], alerts = [];
+        let installed = false;
+        const api = { clientId: "client", addEventListener() {}, removeEventListener() {},
+            async fetchApi(path, request) {
+                requests.push([path, request]);
+                if (request) { installed = true; return { ok: true, json: async () => ({ path: "/models/preset" }) }; }
+                return { ok: true, json: async () => ({
+                    models: ["preset", "Local path / local model"],
+                    aliases: { preset: "org/model" },
+                    status_aliases: { preset: installed ? "preset | Downloaded" : "preset" },
+                }) };
+            } };
+        loadUI.registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api,
+            setTimeout: fn => scheduled.push(fn), confirm: () => true, alert: text => alerts.push(text),
+            crypto: { getRandomValues: values => values.fill(1) } });
+        const node = { comfyClass, widgets: [], properties: {}, setDirtyCanvas() {},
+            addWidget(type, name, value, callback) {
+                const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+            } };
+        const model = node.addWidget("combo", "embedding_model", "preset", function(value) {
+            assert.ok(this.options.values.includes(value));
+            this.value = value;
+        });
+        model.options = { values: ["preset", "Local path / local model", "Installed: /models/other"] };
+        extensions.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
+        const button = node.widgets.find(w => w.name === "download_embedding");
+        assert.equal(button.type, "button");
+        assert.equal(requests.length, 0);
+        await button.callback();
+        assert.equal(requests[0][0], "/llmclient/embedding-models/download");
+        assert.equal(JSON.parse(requests[0][1].body).modality, modality);
+        assert.equal(requests[1][0], `/llmclient/embedding-models?modality=${modality}`);
+        assert.equal(model.value, "preset", "Installation must not change serialized DynamicCombo keys");
+        assert.ok(model.options.values.includes("preset"));
+        assert.ok(!model.options.values.includes("preset | Downloaded"));
+        assert.equal(model._llmInstalled, true);
+        assert.match(model.label, /Downloaded/);
+        assert.equal(button.type, "hidden");
+        assert.match(alerts[0], /downloaded/);
+        model.callback("Installed: /models/other"); assert.equal(button.type, "hidden");
+        model.callback("Local path / local model"); assert.equal(button.type, "hidden");
+    }
+});
+
+test("V3 coordinator preserves compact retrieval settings through its layout entry point", () => {
+    const extensions = [];
+    loadUI.registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const node = { comfyClass: "LLMRagConfigV3", properties: {}, inputs: [], widgets: [],
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    const top = node.addWidget("number", "top_k", 5);
+    const budget = node.addWidget("number", "context_bytes", 12000);
+    const candidates = node.addWidget("number", "candidate_count", 40);
+    extensions.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
+    assert.equal(top.type, "number");
+    assert.equal(budget.type, "hidden");
+    assert.equal(candidates.type, "hidden");
+    node.widgets.find(w => w.name === "rag_advanced").callback(true);
+    assert.equal(budget.type, "number");
+    assert.equal(candidates.type, "number");
+    const saved = {};
+    node.onSerialize(saved);
+    assert.equal(saved.widgets_values_named.context_bytes, 12000);
+    assert.equal(saved.widgets_values_named.candidate_count, 40);
+    assert.equal(saved.widgets_values_named.rag_advanced, undefined);
+});
+
+test("legacy audio RAG retains its original layout without model downloader", () => {
+    const extensions = [];
+    loadUI.registerFrontend({ app: { registerExtension: e => extensions.push(e) }, api: {}, setTimeout() {} });
+    const audio = { name: "audio_model", value: "laion/clap-htsat-unfused", type: "text" };
+    const node = { comfyClass: "LLMAudioRagConfig", widgets: [audio],
+        addWidget(type, name, value, callback) {
+            const widget = { type, name, value, callback }; this.widgets.push(widget); return widget;
+        } };
+    extensions.find(e => e.name === "LLMClient.NodeLayouts").nodeCreated(node);
+    assert.deepEqual(node.widgets, [audio]);
+    assert.equal(audio.value, "laion/clap-htsat-unfused");
+    assert.equal(node.widgets.some(widget => widget.name === "download_embedding"), false);
+});
+
+test("Load Files accepts mixed supported media without relaxing upload checks", async () => {
+    const extensions = [], pickers = [], requests = [];
+    class FormData { append() {} }
+    const document = { createElement() { const item = { setAttribute() {}, click() {} }; pickers.push(item); return item; } };
+    loadUI({ app: { registerExtension: e => extensions.push(e) }, document, FormData, setTimeout() {},
+        crypto: { getRandomValues: a => a.fill(1) }, alert() {},
+        api: { fetchApi: async (...args) => { requests.push(args); return { ok: true }; } } });
+    const node = { comfyClass: "LLMLoadDocuments", widgets: [{ name: "file_path", value: "" }], setDirtyCanvas() {},
+        addWidget(type, name, value, callback) { const w = { type, name, value, callback }; this.widgets.push(w); return w; } };
+    extensions.find(e => e.name === "LLMClient.LoadDocuments").nodeCreated(node);
+    for (const ext of ["png", "jpg", "jpeg", "webp", "bmp", "mp4", "mkv", "webm", "mov", "avi", "wav"])
+        assert.ok(pickers[0].accept.split(",").includes(`.${ext}`), ext);
+    pickers[0].files = ["a.txt", "b.PNG", "c.mp4", "d.wav", "e.mp3"].map(name => ({ name, size: 1 }));
+    await pickers[0].onchange();
+    assert.equal(requests.length, 4);
 });
 
 test("folder upload sends a basename and keeps the folder in subfolder", async () => {

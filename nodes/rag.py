@@ -3,6 +3,8 @@ import asyncio
 from comfy_api.latest import io
 
 from ..services import documents as rag
+from .rag_modalities import (LLMDocumentRagConfigType, LLMImageRagConfigType, LLMVisualRagConfigType,
+                             LLMVideoRagConfigType, LLMAudioRagConfigType)
 
 LLMDocumentsType = io.Custom("LLM_DOCUMENTS")
 LLMRagConfigType = io.Custom("LLM_RAG_CONFIG")
@@ -62,16 +64,17 @@ class LoadDocuments(io.ComfyNode):
             category="LLM Client",
             inputs=[
                 io.String.Input("file_path", default="", optional=True,
-                                tooltip="Path to a file or folder on the ComfyUI server. Use the upload buttons for files on your own computer. Generate sends extracted text and source IDs to the provider; Agent Config with RAG sends searched passages instead."),
+                                tooltip="File or mixed folder on the ComfyUI server, or use the upload buttons. Generate routes documents/images directly unless their RAG modality is configured; unconfigured folder video/audio stays metadata-only."),
             ],
-            outputs=[LLMDocumentsType.Output("files", tooltip="Connect to Generate's files input to read these documents directly or search them with an attached RAG configuration.")],
+            outputs=[LLMDocumentsType.Output("files", tooltip="General attachment collection for Generate files: documents, images, videos, audio and a bounded unsupported-file inventory. This node performs no extraction or inference.")],
         )
 
     @classmethod
     async def fingerprint_inputs(cls, file_path=None):
         if file_path is None:
             return float("nan")
-        return await asyncio.to_thread(rag.document_fingerprint, file_path)
+        from ..services.retrieval.native_media import file_sources_fingerprint
+        return await asyncio.to_thread(file_sources_fingerprint, file_path)
 
     @classmethod
     def execute(cls, file_path=None):
@@ -89,10 +92,11 @@ class LLMRagConfig(io.ComfyNode):
                        if name != rag.DIRECT_MODEL)
         return io.Schema(
             node_id="LLMRagConfig",
-            display_name="LLM RAG Config",
+            display_name="LLM RAG Config (Legacy)",
             category="LLM Client",
+            is_deprecated=True,
             inputs=[
-                io.DynamicCombo.Input("embedding_model", options=options,
+                io.DynamicCombo.Input("embedding_model", options=options, optional=True,
                                       tooltip="Local model used to turn document passages and search queries into embeddings for matching. Choose a preset and use the download button if needed, or supply a local model folder. Listed sizes are approximate download sizes."),
                 io.Int.Input("top_k", default=5, min=1, max=20,
                              tooltip="Maximum selected evidence items per search: passages for text-only retrieval, or shared text/media evidence for mixed collections. Not the number of source files."),
@@ -183,7 +187,15 @@ class LLMRagConfig(io.ComfyNode):
                 io.Int.Input("semantic_candidates", default=0, min=0, max=200, optional=True, advanced=True,
                              tooltip="Semantic shortlist size. Zero inherits candidate_count; independent of final evidence count."),
                 io.Int.Input("rerank_candidates", default=0, min=0, max=200, optional=True, advanced=True,
-                             tooltip="Maximum fused primary candidates reranked once. Zero inherits candidate_count; verification and final context budgets remain separate."),
+                              tooltip="Maximum fused primary candidates reranked once. Zero inherits candidate_count; verification and final context budgets remain separate."),
+                LLMDocumentRagConfigType.Input("document_rag", optional=True,
+                                               tooltip="Optional document extraction, text embedding and chunk settings; overrides legacy document controls."),
+                LLMImageRagConfigType.Input("image_rag", optional=True,
+                                            tooltip="Enable shared image indexing for supplied image and file sources with this visual embedding model."),
+                LLMVideoRagConfigType.Input("video_rag", optional=True,
+                                            tooltip="Enable bounded sampled-video retrieval; uses the shared visual embedding runtime."),
+                LLMAudioRagConfigType.Input("audio_rag", optional=True,
+                                            tooltip="Enable audio embedding retrieval for supplied audio; does not imply transcription or direct audio inference."),
             ],
             outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config to search files. Retrieved passages and source IDs are sent to the generation provider.")],
         )
@@ -204,16 +216,73 @@ class LLMRagConfig(io.ComfyNode):
             return float("nan")
 
     @classmethod
-    def execute(cls, embedding_model, top_k=5, device="GPU", retrieval=None, persistence=None,
+    def execute(cls, embedding_model=None, top_k=5, device="GPU", retrieval=None, persistence=None,
                 chunk_size=800, chunk_overlap=150, candidate_count=40,
                 context_bytes=16000, neighbor_count=0, context_tokens=4096,
                 media_sources=None, visual_model="openai/clip-vit-base-patch32",
                 audio_model="laion/clap-htsat-unfused", media_limit=4,
                 embedding_config=None, exact_phrase=False, cosine_filter=None, verification=None,
-                lexical_candidates=0, semantic_candidates=0, rerank_candidates=0):
-        model_path = rag.resolve_model(embedding_model["embedding_model"],
-                                       embedding_model.get("embedding_model_path", ""))
+                 lexical_candidates=0, semantic_candidates=0, rerank_candidates=0,
+                 document_rag=None, image_rag=None, video_rag=None, audio_rag=None):
+        if document_rag is not None and (not isinstance(document_rag, dict)
+                or not {"chunk_size", "chunk_overlap"} <= set(document_rag)
+                or set(document_rag) - {"chunk_size", "chunk_overlap", "embedding_model_path", "device", "embedding_config"}):
+            raise ValueError("Invalid modality RAG config.")
+        for value, model, execution in ((image_rag, "visual_model", "visual_execution"),
+                                       (video_rag, "visual_model", "visual_execution"),
+                                       (audio_rag, "audio_model", "audio_execution")):
+            if value is not None and (not isinstance(value, dict) or model not in value
+                    or set(value) - {model, execution, "native_media_models"}):
+                raise ValueError("Invalid modality RAG config.")
+        if document_rag is not None:
+            chunk_size = document_rag["chunk_size"]
+            chunk_overlap = document_rag["chunk_overlap"]
+        if image_rag is not None and video_rag is not None and image_rag["visual_model"] != video_rag["visual_model"]:
+            raise ValueError("Image and video RAG must use the same visual model.")
+        if image_rag is not None and video_rag is not None:
+            for key in ("visual_execution", "native_media_models"):
+                if image_rag.get(key) != video_rag.get(key):
+                    raise ValueError("Legacy image/video RAG execution settings conflict; align their device and execution profile before converting to Visual RAG.")
+        if image_rag is not None or video_rag is not None:
+            visual_model = (image_rag or video_rag)["visual_model"]
+        if audio_rag is not None:
+            audio_model = audio_rag["audio_model"]
+        if document_rag is not None and "embedding_model_path" in document_rag:
+            model_path = document_rag["embedding_model_path"]
+        elif (document_rag is None and any(value is not None for value in (image_rag, video_rag, audio_rag))
+              and (embedding_model is None or embedding_model == {
+                  "embedding_model": rag.DIRECT_MODEL, "embedding_model_path": ""})):
+            # A media-only graph must not require an unrelated text model.
+            model_path = ""
+        elif isinstance(embedding_model, dict):
+            model_path = rag.resolve_model(embedding_model["embedding_model"],
+                                           embedding_model.get("embedding_model_path", ""))
+        else:
+            raise ValueError("Connect LLM Document RAG Config or select a legacy embedding model.")
+        if document_rag is not None and "device" in document_rag:
+            device = document_rag["device"]
         config = {"embedding_model_path": model_path, "top_k": top_k, "device": device}
+        for value in (image_rag, video_rag, audio_rag):
+            if value is None:
+                continue
+            for field in ("visual_execution", "audio_execution"):
+                if field in value:
+                    config[field] = value[field]
+            for key, profile in value.get("native_media_models", {}).items():
+                profiles = config.setdefault("native_media_models", {})
+                if key in profiles and profiles[key] != profile:
+                    raise ValueError("Conflicting native media model profiles.")
+                profiles[key] = profile
+        modalities = [name for name, value in (("document", document_rag), ("image", image_rag),
+                                                 ("video", video_rag), ("audio", audio_rag))
+                      if value is not None]
+        if (modalities and document_rag is None and isinstance(embedding_model, dict)
+                and model_path):
+            # An explicitly retained legacy text model means historical document
+            # retrieval remains enabled alongside newly attached media settings.
+            modalities.insert(0, "document")
+        if modalities:
+            config["native_modalities"] = modalities
         if retrieval is not None:
             retrieval = dict(retrieval)
             if not retrieval.get("reranking_execution_profile"):
@@ -237,6 +306,10 @@ class LLMRagConfig(io.ComfyNode):
                        if embedding_config.get(key) and embedding_config[key] != "model-default"}
             if options:
                 config["embedding_config"] = options
+        if document_rag is not None and "embedding_config" in document_rag:
+            config.pop("embedding_config", None)
+            if document_rag["embedding_config"]:
+                config["embedding_config"] = document_rag["embedding_config"]
         if cosine_filter and cosine_filter.get("cosine_filter") == "enabled":
             config["relevance_threshold"] = cosine_filter["relevance_threshold"]
         if verification and verification.get("verification") in ("profile", "native"):
@@ -266,9 +339,98 @@ class LLMRagConfig(io.ComfyNode):
         if media_sources is not None:
             config.update(media_sources=media_sources, visual_model=visual_model,
                           audio_model=audio_model, media_limit=media_limit)
+        elif image_rag is not None or video_rag is not None or audio_rag is not None:
+            config.update(visual_model=visual_model, audio_model=audio_model, media_limit=media_limit)
         from ..services.retrieval.native import normalize_config
         normalize_config(config)
         return io.NodeOutput(config)
+
+
+class LLMRagConfigV2(io.ComfyNode):
+    """Compact coordinator; the original node remains available for old graphs."""
+
+    @classmethod
+    def define_schema(cls):
+        legacy = LLMRagConfig.define_schema()
+        fields = {field.id: field for field in legacy.inputs}
+        names = (
+            "document_rag", "image_rag", "video_rag", "audio_rag",
+            "top_k", "retrieval", "persistence",
+            "candidate_count", "context_bytes", "neighbor_count", "context_tokens",
+            "media_limit", "lexical_candidates", "semantic_candidates", "rerank_candidates",
+        )
+        return io.Schema(
+            node_id="LLMRagConfigV2",
+            display_name="LLM RAG Config",
+            category="LLM Client",
+            is_deprecated=True,
+            inputs=[fields[name] for name in names],
+            outputs=[LLMRagConfigType.Output(
+                "rag_config", tooltip="Connect to LLM Agent Config to search the enabled modalities.")],
+        )
+
+    @classmethod
+    def execute(cls, document_rag=None, image_rag=None, video_rag=None, audio_rag=None,
+                top_k=5, retrieval=None, persistence=None, candidate_count=40,
+                context_bytes=16000, neighbor_count=0, context_tokens=4096,
+                media_limit=4, lexical_candidates=0, semantic_candidates=0,
+                rerank_candidates=0):
+        if all(value is None for value in (document_rag, image_rag, video_rag, audio_rag)):
+            raise ValueError("Connect at least one document, image, video, or audio RAG config.")
+        return LLMRagConfig.execute(
+            document_rag=document_rag, image_rag=image_rag, video_rag=video_rag,
+            audio_rag=audio_rag, top_k=top_k, retrieval=retrieval,
+            persistence=persistence, candidate_count=candidate_count,
+            context_bytes=context_bytes, neighbor_count=neighbor_count,
+            context_tokens=context_tokens, media_limit=media_limit,
+            lexical_candidates=lexical_candidates, semantic_candidates=semantic_candidates,
+            rerank_candidates=rerank_candidates,
+        )
+
+
+class LLMRagConfigV3(io.ComfyNode):
+    """Normal coordinator; historical socket contracts remain registered."""
+
+    @classmethod
+    def define_schema(cls):
+        legacy = LLMRagConfig.define_schema()
+        fields = {field.id: field for field in legacy.inputs}
+        names = (
+            "audio_rag", "top_k", "retrieval", "persistence",
+            "candidate_count", "context_bytes", "neighbor_count", "context_tokens",
+            "media_limit", "lexical_candidates", "semantic_candidates", "rerank_candidates",
+        )
+        return io.Schema(
+            node_id="LLMRagConfigV3", display_name="LLM RAG Config", category="LLM Client",
+            inputs=[
+                fields["document_rag"],
+                LLMVisualRagConfigType.Input("visual_rag", optional=True,
+                                            tooltip="Optional shared image/video embedding settings; content enters through Generate."),
+                *[fields[name] for name in names],
+            ],
+            outputs=[LLMRagConfigType.Output("rag_config", tooltip="Connect to LLM Agent Config.")],
+        )
+
+    @classmethod
+    def execute(cls, document_rag=None, visual_rag=None, audio_rag=None, **kwargs):
+        image = video = None
+        if visual_rag is not None:
+            if (not isinstance(visual_rag, dict) or "visual_model" not in visual_rag
+                    or set(visual_rag) - {"visual_model", "visual_execution", "native_media_models",
+                                         "index_images", "index_videos"}):
+                raise ValueError("Invalid Visual RAG config.")
+            images, videos = visual_rag.get("index_images"), visual_rag.get("index_videos")
+            if type(images) is not bool or type(videos) is not bool or not (images or videos):
+                raise ValueError("Enable index_images or index_videos, or disconnect Visual RAG.")
+            shared = {key: value for key, value in visual_rag.items()
+                      if key not in ("index_images", "index_videos")}
+            image = shared if images else None
+            video = shared if videos else None
+        if "image_rag" in kwargs or "video_rag" in kwargs:
+            raise ValueError("Use visual_rag on this coordinator; retain V2 for legacy image/video sockets.")
+        return LLMRagConfigV2.execute(
+            document_rag=document_rag, image_rag=image, video_rag=video,
+            audio_rag=audio_rag, **kwargs)
 
 
 class LLMMediaSources(io.ComfyNode):
@@ -278,6 +440,7 @@ class LLMMediaSources(io.ComfyNode):
             node_id="LLMMediaSources",
             display_name="LLM Media Sources",
             category="LLM Client",
+            is_deprecated=True,
             inputs=[
                 io.String.Input("source_path", default="",
                                 tooltip="Image, video, PCM WAV file or bounded folder on the ComfyUI server. Original files are referenced in place; symlinks and junctions are rejected."),
